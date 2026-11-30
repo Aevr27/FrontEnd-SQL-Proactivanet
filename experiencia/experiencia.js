@@ -737,7 +737,7 @@ function tarjetaVolumenActual(vol, cats){
 const AYUDA_SIN_AUTOMATIZAR='Aproximación: tickets registrados en el periodo menos cierres de incidentes masivos '
   +'en el mismo periodo. Los cierres de incidentes masivos no necesariamente son un subconjunto del volumen registrado.';
 function tarjetaSinAutomatizar(vol){
-  const l='Volumen - Cierres de incidentes masivos';
+  const l='Volumen menos Cierres de incidentes masivos';
   const tarjeta=(v, f)=>({l, v, f, s:null, t:AYUDA_SIN_AUTOMATIZAR});
   const a=automatizadosDe(modoTiempo);
   if(!a || a.estado==='cargando') return tarjeta('…', 'consultando SLA');
@@ -752,10 +752,10 @@ function tarjetaSinAutomatizar(vol){
   if(modoTiempo==='mes'){
     const pron=pronosticoVista(dif);
     // Como Volumen Actual: el real de la tarjeta primero, luego su desglose.
-    const pie=`Volumen Real: `+aviso+`${FMT(vol)} - ${FMT(auto)} = ${FMT(dif)}`;
+    const pie=`Volumen Real: `+aviso+`${FMT(vol)} menos ${FMT(auto)} = ${FMT(dif)}`;
     return pron!=null ? {l:l+TAG_PRON, v:FMT(pron), f:pie, s:null, t:AYUDA_SIN_AUTOMATIZAR} : tarjeta(FMT(dif), pie);
   }
-  const f=aviso+`${FMT(vol)} − ${FMT(auto)} Cierres de incidentes masivos`;
+  const f=aviso+`${FMT(vol)} menos ${FMT(auto)} Cierres de incidentes masivos`;
   return tarjeta(FMT(dif), f);
 }
 
