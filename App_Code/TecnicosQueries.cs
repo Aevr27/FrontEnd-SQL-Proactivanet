@@ -1,7 +1,8 @@
 // Lectura de los cuatro procedimientos de la pestaña Tecnicos.
 //
-// Solo acceso a datos: ejecuta cada SP con @FechaInicio/@FechaFin y entrega
-// sus result sets a TecnicosContrato.Preparar. Nada de presentacion ni de
+// Solo acceso a datos: ejecuta cada SP con @FechaInicio/@FechaFin (y los
+// filtros que haya, ver FILTROS) y entrega sus result sets a
+// TecnicosContrato.Preparar. Nada de presentacion ni de
 // HTTP (eso es de tecnicos/tecnicos.js y handlers/tecnicos.ashx).
 //
 // UN PROCEDIMIENTO QUE FALLA NO TUMBA A LOS DEMAS
@@ -20,6 +21,15 @@
 // FECHAS
 //   Viajan como SqlDbType.Date, siempre las dos (TecnicosContrato.Rango nunca
 //   deja una en null: con NULL estos SP leerian todo el historial).
+//
+// FILTROS (Servicio / Grupo / Lider)
+//   Los de BacklogUtil.Filtros, como en QARE: "C1", "Grupos",
+//   "Lideres", cada uno una lista separada por comas o null. El MISMO
+//   diccionario llega a los cuatro SP como @C1/@Grupos/@Lideres
+//   (sql/48_tecnicos_filtros_org.sql), que los aplican en una fuente comun
+//   (dbo.tvf_QARE_CalidadCaptura): ningun bloque puede quedar filtrado
+//   distinto de los demas. Un filtro en null NO se manda, asi que sin
+//   filtros la llamada es la de siempre y funciona sin sql/48 aplicado.
 
 using System;
 using System.Collections.Generic;
@@ -48,7 +58,17 @@ public static class TecnicosQueries
 {
     private const int TimeoutComandoSegundos = 90;
 
+    // Nombres de los filtros: claves de BacklogUtil.Filtros y parametros de
+    // los SP (sin la @). Los mismos nombres que usa QARE.
+    public static readonly string[] Filtros = { "C1", "Grupos", "Lideres" };
+
     public static TecnicosResultado Consultar(DateTime inicio, DateTime fin)
+    {
+        return Consultar(inicio, fin, null);
+    }
+
+    public static TecnicosResultado Consultar(DateTime inicio, DateTime fin,
+                                              IDictionary<string, object> filtros)
     {
         var cadena = DashboardDb.CadenaConexion();   // sin Web.config revienta aqui, una vez
 
@@ -57,7 +77,7 @@ public static class TecnicosQueries
         for (int i = 0; i < procs.Length; i++)
         {
             var procedimiento = procs[i];
-            tareas[i] = Task.Run(() => Ejecutar(cadena, procedimiento, inicio, fin));
+            tareas[i] = Task.Run(() => Ejecutar(cadena, procedimiento, inicio, fin, filtros));
         }
         try { Task.WaitAll(tareas); }
         catch (AggregateException) { /* cada tarea se revisa abajo */ }
@@ -83,10 +103,30 @@ public static class TecnicosQueries
             Repartir(procs[i], bloques, tareas[i].Result, r);
         }
 
-        if (r.Fallos.Count == procs.Length)
+        // Con filtros y sin sql/48 fallan los cuatro (8145): se contesta
+        // con el mensaje de cada bloque (dice que falta sql/48) en vez del
+        // 500 generico, que esconderia la causa.
+        if (r.Fallos.Count == procs.Length && !TodosSinFiltros(r.Fallos))
             throw r.Fallos[0].Value;
 
         return r;
+    }
+
+    private static bool TodosSinFiltros(List<KeyValuePair<string, Exception>> fallos)
+    {
+        foreach (var f in fallos)
+        {
+            var sql = f.Value as SqlException;
+            if (sql == null || !ParametroDesconocido(sql)) return false;
+        }
+        return true;
+    }
+
+    // 8145: "@X no es parametro del procedimiento" (lo que da un SP sin
+    // sql/48 al recibir un filtro por nombre); 8144: demasiados argumentos.
+    private static bool ParametroDesconocido(SqlException sql)
+    {
+        return sql.Number == 8145 || sql.Number == 8144;
     }
 
     /* Los result sets de un SP -> sus bloques. Publico para la prueba, que
@@ -112,7 +152,8 @@ public static class TecnicosQueries
     }
 
     private static List<List<Dictionary<string, object>>> Ejecutar(
-        string cadena, string procedimiento, DateTime inicio, DateTime fin)
+        string cadena, string procedimiento, DateTime inicio, DateTime fin,
+        IDictionary<string, object> filtros)
     {
         var sets = new List<List<Dictionary<string, object>>>();
         using (var cn = new SqlConnection(cadena))
@@ -122,6 +163,12 @@ public static class TecnicosQueries
             cmd.CommandTimeout = TimeoutComandoSegundos;
             cmd.Parameters.Add("@FechaInicio", SqlDbType.Date).Value = inicio.Date;
             cmd.Parameters.Add("@FechaFin", SqlDbType.Date).Value = fin.Date;
+            foreach (var nombre in Filtros)
+            {
+                object valor;
+                if (filtros == null || !filtros.TryGetValue(nombre, out valor) || valor == null) continue;
+                cmd.Parameters.Add("@" + nombre, SqlDbType.NVarChar, -1).Value = valor;
+            }
 
             cn.Open();
             using (var rd = cmd.ExecuteReader())
@@ -154,6 +201,10 @@ public static class TecnicosQueries
             case 208:    // objeto inexistente (la vista)
                 return "El sitio no puede ejecutar " + procedimiento +
                        " (error " + numero + "): falta el procedimiento o el permiso EXECUTE.";
+            case 8145:   // filtros sin sql/48 aplicado (ver ParametroDesconocido)
+            case 8144:
+                return procedimiento + " no acepta los filtros @C1/@Grupos/@Lideres" +
+                       " (error " + numero + "): falta aplicar sql/48_tecnicos_filtros_org.sql en la base.";
             case 50001:  // THROW de los SP: inicio > fin (el handler ya lo evita)
                 return procedimiento + " rechazo el rango de fechas (error " + numero + ").";
             case -2:

@@ -17,9 +17,13 @@
     Tabla por tecnico         dbo.usp_QARE_CalidadCaptura_Tecnicos
     Evidencia                 dbo.usp_QARE_DetalleEvidencia
 
-  Filtro: solo el rango de fechas, que aceptan los cuatro SP. La busqueda, el
-  estado, el tecnico elegido y la paginacion de la evidencia trabajan sobre
-  las filas que ya llegaron; no piden nada nuevo al servidor.
+  Filtros: los de QARE (qare/qare.html), con sus mismos rotulos, listas
+  (handlers/backlog_catalogos.ashx) y control multiselect: rango de fechas,
+  Servicio (C1), Grupos y Lideres. Viajan en la misma peticion a los cuatro
+  SP, que los aplican en una fuente comun (sql/48_tecnicos_filtros_org.sql).
+  "Limpiar" quita solo los tres multiselect; las fechas se quedan, como en
+  QARE. La busqueda, el estado, el tecnico elegido y la paginacion de la
+  evidencia trabajan sobre las filas que ya llegaron; no piden nada nuevo.
 -->
 <html lang="es">
 <head>
@@ -31,6 +35,9 @@
        manda la copia del tablero. -->
   <script src="../assets/vendor/chart.umd.min.js"></script>
   <script src="../assets/js/escape.js"></script>
+  <script src="../assets/js/catalogos.js"></script>
+  <script src="../assets/js/desplegable.js"></script>
+  <link rel="stylesheet" href="../assets/css/desplegable.css">
   <script src="../assets/js/paleta.js"></script>
   <script src="../assets/js/barras.js"></script>
   <script src="../assets/js/grafica.js"></script>
@@ -55,7 +62,7 @@
       </div>
       <div class="acciones-top">
         <button type="button" class="btn linea chico kpis-fijar" data-kpis-fijar="tec-kpis" aria-pressed="false" title="Mantener los KPIs de esta pestaña a la vista al bajar">Fijar KPIs</button>
-        <button type="button" class="btn linea chico" id="tec-btn-actualizar" title="Volver a consultar los datos con el mismo rango">Actualizar</button>
+        <button type="button" class="btn linea chico" id="tec-btn-actualizar" title="Volver a consultar los datos con los mismos filtros">Actualizar</button>
         <div class="estado" id="tec-estado"></div>
       </div>
     </header>
@@ -78,13 +85,24 @@
           <button class="btn linea chico" type="button" data-dias="30">30 dias</button>
         </div>
       </div>
-      <!-- Por que no hay Grupo ni Tecnico aqui: usp_QARE_CalidadCaptura_KPIs
-           solo acepta fechas, asi que las tarjetas no se moverian con ellos y
-           los bloques dejarian de cuadrar (sql/docs/PROPUESTA_qare_tecnicos.md
-           14.3-14.4, X4/X5). -->
+      <!-- Los tres filtros de QARE, con sus mismos rotulos y listas. Vacio = todos. -->
+      <div class="campo">
+        <label for="tec-f-c1">Servicio / C1 (elige varios)</label>
+        <select id="tec-f-c1" multiple></select>
+      </div>
+      <div class="campo">
+        <label for="tec-f-grupos">Grupos (elige varios)</label>
+        <select id="tec-f-grupos" multiple></select>
+      </div>
+      <div class="campo">
+        <label for="tec-f-lideres">Lideres (elige varios)</label>
+        <select id="tec-f-lideres" multiple></select>
+      </div>
+      <div class="campo acciones">
+        <button class="btn gris" id="tec-btn-limpiar" type="button">Limpiar</button>
+      </div>
       <p class="tec-nota-filtros">
-        El rango de fechas (fecha de firma de la solución) aplica a todos los bloques.
-        Grupo y técnico no se ofrecen como filtro general: el procedimiento de los KPIs no los acepta.
+        Las fechas (firma de la solución) y los filtros aplican a todos los bloques.
         Para ver la evidencia de un técnico, elígelo en su tabla.
       </p>
     </section>
@@ -113,9 +131,13 @@
 
     <section class="card tec-seccion">
       <h3>Principales patrones de solución<span class="hint" id="tec-hint-pareto"></span></h3>
-      <div class="lienzo tec-lienzo-pareto">
-        <canvas id="tec-chart-pareto"></canvas>
-        <p class="tec-msg" id="tec-msg-pareto">Calculando…</p>
+      <!-- Con muchos patrones el lienzo crece a lo ancho (anchoPareto en
+           tecnicos.js) y esta caja se desplaza, para no encimar los nombres. -->
+      <div class="tec-pareto-scroll">
+        <div class="lienzo tec-lienzo-pareto" id="tec-lienzo-pareto">
+          <canvas id="tec-chart-pareto"></canvas>
+          <p class="tec-msg" id="tec-msg-pareto">Calculando…</p>
+        </div>
       </div>
     </section>
 
