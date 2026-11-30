@@ -4,18 +4,18 @@
 // handlers/experiencia_ti.ashx por categoria y periodo; con el boton,
 // camposVolumenTipo los resta del volumen de cada categoria. Lo que fija:
 //
-//   I)  abre con ellos: boton "Incluidos" deshabilitado hasta tener datos,
-//       casilla de permisos marcada;
+//   I)  abre con ellos: boton "Incluidos" deshabilitado hasta tener datos;
+//       no hay casilla de permisos;
 //   A)  apagado, con o sin datos, pinta lo mismo que antes;
 //   Q)  con el boton: tarjeta, evolucion, detalle, Con / Sin Iniciativa y
 //       folio, todo sin ellos; el pie de la tarjeta dice cuantos;
-//   P)  sin la casilla, los de permisos se quedan;
+//   P)  los de permisos se quitan siempre con los demas;
 //   T)  con el tipo: Requerimientos tambien baja, Incidentes no cambia;
 //   M)  "Ver por" Mes usa la serie del mes;
 //   D)  sin duplicados: KPI-2 + KPI-5 = hojas = tarjeta, C1 = sus rutas;
 //   C)  nunca negativo (las dos lecturas no son la misma consulta);
 //   R)  apagarlo deja el payload como llego;
-//   U)  lo que se pide al servidor (automatizados y descarga) y su llave;
+//   U)  lo que se pide al servidor (automatizados; la descarga no) y su llave;
 //   L)  "Limpiar" y volver a la pestaña lo regresan; la regla del servidor
 //       es la del 89 y SLA no la ofrece.
 //
@@ -149,7 +149,7 @@ function arnes(payload) {
     COMUNES.map(function (n) { return recortar(fuente, n); }).join('') +
     '\nreturn {' +
     ' ti: tiATi,' +
-    ' poner: function (sin, perm) { return ponerTIaTI(sin, perm); },' +
+    ' poner: function (sin) { return ponerTIaTI(sin); },' +
     ' tipo: function (t) { aplicarTipoRegistro(t); },' +
     ' filtrar: function (d) { fDir = d || ""; },' +
     ' modo: function (m) { modoTiempo = m; },' +
@@ -176,11 +176,13 @@ function pie(kpis) { var m = /<div class="foot">([^<]*)<\/div>/.exec(kpis); retu
 var bTi = /<button[^>]*id="btnTiATi"[^>]*>([^<]*)<\/button>/.exec(html);
 Check('I1 el boton abre "Incluidos", data-estado todos, deshabilitado hasta tener datos',
   ['Incluidos', true, true], [bTi && bTi[1], /data-estado="todos"/.test(bTi[0]), /\sdisabled[\s>]/.test(bTi[0])]);
-Check('I2 la casilla de permisos abre marcada', true, /id="chkTiPermisos" checked/.test(html));
+Check('I2 no hay casilla de permisos ni nada que la lea', [false, false, false],
+  [/chkTiPermisos|grpTiPermisos|lblTiPermisos|de permisos/.test(html), /tiATi\.permisos|ti_permisos|chkTiPerm/.test(fuente),
+   /permisos_slot|permisos_mes/.test(fuente)]);
 Check('I3 la nota de que quito empieza escondida', true, /id="notaTiATi" hidden/.test(html));
 var A = arnes(copia(PAYLOAD));
-Check('I4 estado inicial: con ellos, permisos marcada, sin datos', [false, true, null, 'pendiente'],
-  [A.ti.sin, A.ti.permisos, A.ti.datos, A.ti.estado]);
+Check('I4 estado inicial: con ellos, sin datos y sin estado de permisos', [false, false, null, 'pendiente'],
+  [A.ti.sin, 'permisos' in A.ti, A.ti.datos, A.ti.estado]);
 
 // ---- A) apagado = como antes ----
 var antes = A.pintar();
@@ -190,7 +192,7 @@ Check('A1 con datos y apagado pinta lo mismo', JSON.stringify(antes), JSON.strin
 Check('A2 apagado: lo que quitaria en el SLOT 0 (5 de 18)', [18, 5], [conDatos.tarjeta, A.cuantos()]);
 
 // ---- Q) con el boton ----
-Check('Q0 poner cambia algo', true, A.poner(true, true));
+Check('Q0 poner cambia algo', true, A.poner(true));
 var sin = A.pintar();
 Check('Q1 tarjeta sin TI a TI: 18 - 5', 13, sin.tarjeta);
 Check('Q2 evolucion SLOT: [10-1, 18-5]', [9, 13], sin.evol);
@@ -199,20 +201,21 @@ Check('Q4 detalle y Sin iniciativa cambian', [true, true], [sin.det !== conDatos
 Check('Q5 Con / Sin Iniciativa (Switch reduce 4 sobre 8)', [4, 9], [sin.con, sin.sinIni]);
 Check('Q6 volumen del folio P1 (Switch 10 - 2)', 8, sin.folio);
 Check('Q7 lo que quita = lo que se ve de menos', conDatos.tarjeta - sin.tarjeta, A.cuantos());
-Check('Q8 poner lo mismo otra vez no cambia nada', false, A.poner(true, true));
+Check('Q8 poner lo mismo otra vez no cambia nada', false, A.poner(true));
 
 // ---- D) sin duplicados ----
 Check('D1 KPI-2 + KPI-5 = hojas = tarjeta', [13, 13], [sin.con + sin.sinIni, sin.hojas]);
 
-// ---- P) la casilla de permisos ----
-A.poner(true, false);
+// ---- P) los de permisos van con los demas ----
+// TI trae permisos_slot (el handler aun los cuenta); la pestaña ya no los
+// lee: se quitan los 5, el de permisos incluido.
 var perm = A.pintar();
-Check('P1 sin la casilla se quedan los de permisos: 18 - 4', [14, 4], [perm.tarjeta, A.cuantos()]);
-Check('P2 evolucion: el SLOT 1 no tiene de permisos', [9, 14], perm.evol);
-Check('P3 texto del estado', 'Sin TI a TI (con los de permisos)', A.estadoTexto());
+Check('P1 los de permisos se quitan con los demas: 18 - 5', [13, 5], [perm.tarjeta, A.cuantos()]);
+Check('P2 evolucion igual a Q2', [9, 13], perm.evol);
+Check('P3 texto del estado', 'Sin TI a TI', A.estadoTexto());
 
 // ---- T) con el tipo ----
-A.poner(true, true);
+A.poner(true);
 A.tipo('req');
 var req = A.pintar();
 Check('T1 Requerimientos sin TI a TI: (3-2) + (5-3)', [3, 5], [req.tarjeta, A.cuantos()]);
@@ -239,7 +242,7 @@ raro.categorias_v2['/Sorx/Bot'] = T(9, 0, 9, 0);
 raro.categorias['Sorx'] = T(9, 0, 9, 0);
 raro.categorias['/Sorx/Bot'] = T(9, 0, 9, 0);
 B.ti.datos = raro; B.ti.estado = 'listo';
-B.poner(true, true);
+B.poner(true);
 var cr = B.pintar();
 Check('C1 una categoria con mas TI a TI que volumen queda en 0, no negativa', [10, 8], [cr.tarjeta, B.cuantos()]);
 
@@ -247,7 +250,7 @@ Check('C1 una categoria con mas TI a TI que volumen queda en 0, no negativa', [1
 var R = arnes(copia(PAYLOAD));
 R.ti.datos = copia(TI); R.ti.estado = 'listo';
 var r0 = R.pintar();
-R.poner(true, true); R.tipo('req'); R.poner(true, false); R.tipo('todos'); R.poner(false, true);
+R.poner(true); R.tipo('req'); R.poner(true); R.tipo('todos'); R.poner(false);
 var r1 = R.pintar();
 Check('R1 encender, cambiar de tipo y apagar pinta lo mismo que al abrir', JSON.stringify(r0), JSON.stringify(r1));
 
@@ -255,25 +258,29 @@ Check('R1 encender, cambiar de tipo y apagar pinta lo mismo que al abrir', JSON.
 var U = arnes(copia(PAYLOAD));
 Check('U1 apagado: sin parametros y la llave de siempre', [[], 'slot', 'mes'], [U.params(), U.clave('slot'), U.clave('mes')]);
 U.ti.datos = copia(TI); U.ti.estado = 'listo';
-U.poner(true, true);
+U.poner(true);
 Check('U2 sin TI a TI', [[['ti', 'excluir']], 'slot|ti=excluir'], [U.params(), U.clave('slot')]);
-U.poner(true, false); U.tipo('req');
-Check('U3 dejando permisos, con tipo', [[['ti', 'excluir'], ['ti_permisos', 'dejar']], 'mes:req|ti=excluir&ti_permisos=dejar'],
+U.poner(true); U.tipo('req');
+Check('U3 con tipo', [[['ti', 'excluir']], 'mes:req|ti=excluir'],
   [U.params(), U.clave('mes')]);
 var pedir = recortar(fuente, 'pedirAutomatizados');
 Check('U4 automatizados: manda los parametros y solo repinta si la llave sigue igual', [true, true],
   [/parametrosTIaTI\(\)\.forEach\(\(\[k,v\]\)=>url\.searchParams\.set\(k, v\)\)/.test(pedir),
    /claveAutomatizados\(modo\)!==clave\) return;/.test(pedir)]);
 var exp = fuente.slice(fuente.indexOf('async function pedirTicketsExport('), fuente.indexOf('let xlsxCargando='));
-Check('U5 la descarga manda los mismos parametros', true, /parametrosTIaTI\(\)\.forEach/.test(exp));
-Check('U6 el libro dice el estado del boton en su cabecera', true, /\['TI a TI', textoEstadoTIaTI\(\)\]/.test(fuente));
+Check('U5 la descarga no manda TI a TI ni dueños: solo el periodo', [false, false, true],
+  [/parametrosTIaTI|tiATi/.test(exp), /fDir|fPO|fMgr|fSO/.test(exp), /periodo\.params/.test(exp)]);
+var libro = fuente.slice(fuente.indexOf('async function descargarTickets('),
+  fuente.indexOf('const nombre=', fuente.indexOf('async function descargarTickets(')));
+Check('U6 el libro dice que va sin filtros y no lee los de la pestaña', [true, false],
+  [/\['Filtros', 'Ninguno: todos los tickets del periodo'\]/.test(libro), /fDir|fPO|fMgr|fSO|textoEstadoTIaTI/.test(libro)]);
 
 // ---- L) Limpiar, volver a la pestaña y el servidor ----
 var reset = fuente.slice(fuente.indexOf("document.getElementById('btnReset').onclick=()=>{"));
 reset = reset.slice(0, reset.indexOf('\n};\n'));
 Check('L1 Limpiar regresa TI a TI antes de repintar', true, /limpiarTIaTI\(\);[\s\S]*renderAll\(\);\s*$/.test(reset));
 Check('L2 el modulo publica alVolver y regresa a Incluidos', true,
-  /alVolver: \(\)=>\{ if\(ponerTIaTI\(false, true\)\) renderAll\(\); \}/.test(fuente));
+  /alVolver: \(\)=>\{ if\(ponerTIaTI\(false\)\) renderAll\(\); \}/.test(fuente));
 var dash = leer('dashboard.js');
 Check('L3 dashboard.js lo llama solo al venir de otra pestaña', [true, true],
   [/MODULOS\[nombre\]\.redimensionar\(anterior !== nombre\);/.test(dash),

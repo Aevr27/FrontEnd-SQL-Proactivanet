@@ -17,8 +17,8 @@ servicio** (las SorIA Peticiones no) que cumplen una de dos condiciones:
   algún dígito y ninguna `\` (las cuentas de dominio la llevan). CEDIS y
   City Club se quedan.
 
-La casilla «También los de permisos» abre marcada y quita también las de
-**S-Acceso Aplicaciones - Permisos**. Sin marcar, esas se quedan.
+Las de **S-Acceso Aplicaciones - Permisos** que cumplen la regla se quitan
+igual que las demás: no hay opción para dejarlas.
 
 Cómo se comporta en la pantalla:
 
@@ -28,12 +28,11 @@ Cómo se comporta en la pantalla:
 - **Qué cambia.** Con el botón puesto cambian:
   - las tarjetas, gráficas y tablas;
   - el histórico y el pronóstico;
-  - «Volumen − Automatizado»;
-  - la descarga de tickets. El libro dice en su cabecera «TI a TI: Sin TI a TI».
+  - «Volumen - Cierres de incidentes masivos» y su serie en la Evolución.
 - **La nota.** Arriba de las tarjetas aparece una nota con cuántos se quitaron
   y qué incluye.
-- **Qué no cambia.** Tickets Reduce, % Efectividad Reducción y las listas de
-  iniciativas.
+- **Qué no cambia.** Tickets Reduce, % Efectividad Reducción, las listas de
+  iniciativas y la descarga de tickets, que siempre va sin filtros.
 - **Cuándo vuelve a «Incluidos».** Con «Limpiar», al cambiar de pestaña y al
   volver a abrir el tablero. No se guarda en ningún lado.
 
@@ -46,10 +45,10 @@ Cómo se comporta en la pantalla:
 | `App_Code/TicketTIaTI.cs` | **Nuevo.** La regla, en un solo lugar. |
 | `App_Code/ExperienciaTIaTI.cs` | **Nuevo.** Cuántos de TI a TI hay por categoría y periodo. |
 | `handlers/experiencia_ti.ashx` | **Nuevo.** Lo sirve a la pestaña. |
-| `App_Code/ExperienciaQueries.cs` | La descarga trae y aplica la clase de TI a TI. |
+| `App_Code/ExperienciaQueries.cs` | La descarga trae la clase de TI a TI (el handler pide siempre «Todos»). |
 | `App_Code/ExperienciaAutomatizados.cs`, `App_Code/DashboardQueries.cs` | Los automatizados aceptan el botón. SLA no lo ofrece. |
-| `handlers/experiencia_automatizados.ashx`, `handlers/experiencia_exportar.ashx` | Leen `?ti=excluir` y `?ti_permisos=dejar`. |
-| `experiencia/experiencia.js`, `.html`, `.css` | El botón, la casilla, la nota y la ayuda. |
+| `handlers/experiencia_automatizados.ashx` | Lee `?ti=excluir`. `experiencia_exportar.ashx` no lo lee: la descarga va sin filtros. |
+| `experiencia/experiencia.js`, `.html`, `.css` | El botón, la nota y la ayuda. |
 | `dashboard.js` | Avisa a Experiencia al volver a su pestaña desde otra. |
 
 Hay que copiar todo `App_Code` junto: si falta `TicketTIaTI.cs` o
@@ -65,7 +64,7 @@ Hay que copiar todo `App_Code` junto: si falta `TicketTIaTI.cs` o
    y `categorias_v2`.
 3. Pica el botón. «Volumen Actual» debe bajar exactamente lo que decía el
    rótulo, y la nota debe aparecer.
-4. Revisa «Volumen − Automatizado». Si dice «Error al consultar SLA» solo con
+4. Revisa «Volumen - Cierres de incidentes masivos». Si dice «Error al consultar SLA» solo con
    el botón puesto, la cuenta del sitio no puede ejecutar `dbo.fn_CategoriaC1`
    (con el botón, los automatizados la usan directo). Concentración ya llama
    igual a `dbo.fn_CategoriaC1C2`. Prueba
@@ -83,7 +82,7 @@ respaldo (sin handler), el botón no aparece.
 ## Cómo se probó
 
 - `tools/tests/TiATiExperienciaSmoke.js` (node). Con datos inventados prueba
-  el volumen con y sin el botón, la casilla, el tipo de registro, el modo Mes,
+  el volumen con y sin el botón, el tipo de registro, el modo Mes,
   que nada quede negativo, que todo vuelva igual al apagarlo, lo que se pide
   al servidor, «Limpiar» y la vuelta a la pestaña. Si `89_mapa_reduccion.sql`
   está junto a la raíz del repositorio, compara las constantes de la regla
@@ -92,7 +91,7 @@ respaldo (sin handler), el botón no aparece.
   el SQL del sitio sobre tickets escritos a mano, cada uno con la clase que
   la regla le debe dar: la columna del export, la lectura de
   `experiencia_ti.ashx` por SLOT y por mes, y el predicado de los
-  automatizados con y sin los de permisos. Las vistas son réplicas y la
+  automatizados con y sin el botón. Las vistas son réplicas y la
   colación es la de LocalDB: no sustituye la comprobación en QA de arriba.
 - El arnés de Docker original, `pruebas/correr_ti_a_ti_experiencia.sh`
   (comparaba contra los tickets de la prueba del 89), **no está en este

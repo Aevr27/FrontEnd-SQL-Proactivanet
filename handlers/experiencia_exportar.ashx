@@ -3,8 +3,8 @@
 // Tickets del boton "⬇ Descargar Tickets" del Tablero de Experiencia
 // (descargarTickets en experiencia/experiencia.js).
 //
-// Devuelve SOLO los tickets que van al libro: los del periodo que muestra el
-// tablero y de los dueños filtrados. El XLSX lo sigue armando el navegador
+// Devuelve SOLO los tickets que van al libro: TODOS los del periodo pedido,
+// sin filtros de la pestana. El XLSX lo sigue armando el navegador
 // (LibroTickets); aqui no se genera ningun archivo. La consulta y la
 // resolucion de dueños viven en ExperienciaQueries.ExportarTickets.
 //
@@ -21,13 +21,11 @@
 //                     solo modo rango; aaaa-mm-dd, los dos dias incluidos.
 //                     inicio <= fin y como mucho DIAS_MAX_RANGO dias. Lo usan
 //                     "Año" (1-ene..31-dic) y "Rango personalizado".
-//     director=, po=, manager=, so=
-//                     opcionales; vacio = sin restriccion. Viajan como
-//                     valores a comparar en memoria, nunca como SQL.
-//     ti=excluir [&ti_permisos=dejar]
-//                     opcional: el boton "Sin TI a TI" de la pestana. Quita
-//                     los de TI a TI (TicketTIaTI), o todos menos los de
-//                     permisos. Sin el, el libro de siempre.
+//
+// La descarga va sin filtros por decision de negocio: director, po, manager,
+// so, ti y cualquier otro parametro se IGNORAN aunque lleguen en la URL, para
+// que una pestana vieja en cache o una URL armada a mano no bajen un libro
+// recortado.
 //
 // Respuesta:
 //
@@ -47,10 +45,6 @@ using System.Web.Script.Serialization;
 
 public class ExperienciaExportar : IHttpHandler
 {
-    // Los nombres que salen del select del tablero son cortos; esto solo
-    // evita que una URL armada a mano mande un texto enorme.
-    private const int LARGO_MAX_FILTRO = 200;
-
     private sealed class ParametroInvalido : Exception
     {
         public ParametroInvalido(string mensaje) : base(mensaje) { }
@@ -100,15 +94,9 @@ public class ExperienciaExportar : IHttpHandler
                         "El rango no puede pasar de {0} dias.", ExperienciaQueries.DIAS_MAX_RANGO));
             }
 
-            var director = Filtro(q["director"], "director");
-            var po = Filtro(q["po"], "po");
-            var manager = Filtro(q["manager"], "manager");
-            var so = Filtro(q["so"], "so");
-            var ti = TicketTIaTI.Desde(context.Request);
-
             var tickets = modo == ExperienciaQueries.MODO_RANGO
-                ? ExperienciaQueries.ExportarTicketsRango(inicio, fin, director, po, manager, so, ti)
-                : ExperienciaQueries.ExportarTickets(modo, anio, mes, director, po, manager, so, ti);
+                ? ExperienciaQueries.ExportarTicketsRango(inicio, fin, null, null, null, null, TicketTIaTI.Modo.Todos)
+                : ExperienciaQueries.ExportarTickets(modo, anio, mes, null, null, null, null, TicketTIaTI.Modo.Todos);
             bool esRango = modo == ExperienciaQueries.MODO_RANGO;
 
             var salida = new Dictionary<string, object>
@@ -175,15 +163,6 @@ public class ExperienciaExportar : IHttpHandler
     private static string Dia(DateTime d)
     {
         return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    }
-
-    // Vacio o solo espacios = sin filtro (null).
-    private static string Filtro(string valor, string nombre)
-    {
-        if (string.IsNullOrWhiteSpace(valor)) return null;
-        if (valor.Length > LARGO_MAX_FILTRO)
-            throw new ParametroInvalido("El filtro '" + nombre + "' es demasiado largo.");
-        return valor;
     }
 
     public bool IsReusable { get { return false; } }
