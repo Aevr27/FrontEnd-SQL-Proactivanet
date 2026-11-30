@@ -8,9 +8,10 @@
 //
 // DE DONDE SALE CADA COSA
 // -----------------------
-//   volumen por slot     dbo.vw_TBSlotCAT                  (script "Descargar
-//                                                           script v2 usando
-//                                                           vw_Tickets.sql")
+//   volumen por slot     lo que da dbo.vw_TBSlotCAT        (script "Descargar
+//                        (Slot, [Categoria V2]), leido     script v2 usando
+//                        de dbo.vw_Tickets en una pasada:  vw_Tickets.sql")
+//                        ver LECTURA_SLOT_CAT
 //   volumen por mes      dbo.vw_TBMesCAT                   (09_slots_por_mes.sql)
 //
 //   Los niveles C1 y C1&C2 ya NO se piden a vw_TBSlotC1 / _C2 ni a
@@ -51,7 +52,8 @@
 //
 // UNA SOLA PASADA POR LAS VISTAS DE VOLUMEN
 // -----------------------------------------
-// De las seis vistas de volumen solo se consultan DOS: vw_TBSlotCAT y
+// De las seis vistas de volumen solo se leen DOS agregaciones: la de
+// vw_TBSlotCAT (reproducida sobre vw_Tickets, ver LECTURA_SLOT_CAT) y
 // vw_TBMesCAT. Las de C1 y C1&C2 se repliegan en memoria (ver Replegar).
 //
 // No es un atajo: las seis salen de la misma vista base y C1 / C1&C2 son
@@ -290,6 +292,53 @@ public static partial class ExperienciaQueries
         };
     }
 
+    // LA LECTURA SLOT POR [Categoria V2], EN UNA PASADA
+    // -------------------------------------------------
+    // Devuelve exactamente lo que daria "SELECT ... FROM dbo.vw_TBSlotCAT GROUP
+    // BY Slot, [Categoria V2]" (mismas filas, llaves y conteos, mismas columnas
+    // y tipos), pero lee dbo.vw_Tickets y normaliza la categoria una vez por
+    // valor crudo distinto, no por ticket: en QA (2026-11-30) 2.8 s contra 6.0 s.
+    //   1) por (Slot, Categoria cruda exacta -BIN2-) cuenta los tickets de cada
+    //      tipo con las MISMAS condiciones que vw_TBSlotCAT sobre el TipoTicket
+    //      de vw_TicketsSlotsBase;
+    //   2) fn_NormalizaCategoria una vez por grupo (NVARCHAR(500), intercalacion
+    //      de la base, como en la vista) y se suma por (Slot, llave) con la
+    //      intercalacion de la base, como el GROUP BY de la vista. Dos crudos
+    //      iguales en BIN2 solo difieren en espacios al final, que la funcion
+    //      recorta.
+    // ACOPLAMIENTO: el WHERE es una copia del de vw_TicketsSlotsBase y las
+    // condiciones de tipo, de vw_TBSlotCAT (definiciones de QA del 2026-11-30).
+    // Si cambia cualquiera de las dos vistas, o fn_NormalizaCategoria, esto no
+    // las sigue solo: hay que cambiarlo igual y volver a correr
+    // sql/diag/qa_equivalencia_completa.sql (exige filas identicas).
+    // ORDEN: la lectura por la vista no tenia ORDER BY; el plan de QA la
+    // entregaba por [Categoria V2] DESC, Slot DESC. Se pide ese orden explicito.
+    // Ninguna salida depende de el (C# y experiencia.js ordenan por valor), pero
+    // fija los empates, que antes dependian del plan.
+    // En una [Categoria V2] con grafias que la intercalacion junta (en QA no hay),
+    // SQL elige una cualquiera, igual que la vista.
+    private const string LECTURA_SLOT_CAT =
+        "SELECT Periodo = g.Slot, Llave = g.Llave, " +
+        "       Inc = SUM(g.Inc), SorInc = SUM(g.SorInc), Pet = SUM(g.Pet), SorPet = SUM(g.SorPet), Total = SUM(g.Total) " +
+        "FROM (SELECT c.Slot, Llave = dbo.fn_NormalizaCategoria(c.Categoria COLLATE DATABASE_DEFAULT), " +
+        "             c.Inc, c.SorInc, c.Pet, c.SorPet, c.Total " +
+        "      FROM (SELECT t.Slot, " +
+        "                   Categoria = CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2, " +
+        "                   Inc = SUM(CASE WHEN x.TipoTicket = N'Incidencia' THEN 1 ELSE 0 END), " +
+        "                   SorInc = SUM(CASE WHEN x.TipoTicket = N'SorIA Incidentes' THEN 1 ELSE 0 END), " +
+        "                   Pet = SUM(CASE WHEN x.TipoTicket IN (N'Petición de Servicio', N'Peticion de Servicio') THEN 1 ELSE 0 END), " +
+        "                   SorPet = SUM(CASE WHEN x.TipoTicket = N'SorIA Peticiones' THEN 1 ELSE 0 END), " +
+        "                   Total = COUNT_BIG(*) " +
+        "            FROM dbo.vw_Tickets AS t " +
+        "            CROSS APPLY (SELECT TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''), N'Sin tipo')) AS x " +
+        "            WHERE t.FechaRegistro IS NOT NULL AND t.Slot IS NOT NULL " +
+        "              AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') " +
+        "                       AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' " +
+        "                       AND t.Estado <> 'Rechazada') " +
+        "            GROUP BY t.Slot, CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2) AS c) AS g " +
+        "GROUP BY g.Slot, g.Llave " +
+        "ORDER BY g.Llave DESC, g.Slot DESC";
+
     // Lee una de las seis vistas de agregado. Todas tienen la misma forma;
     // lo unico que cambia es como se llama la primera columna (Slot o Mes) y
     // la de categoria (C1, [C1&C2] o [Categoria V2]).
@@ -304,26 +353,35 @@ public static partial class ExperienciaQueries
     private static List<Volumen> LeerVolumen(
         SqlConnection cn, string vista, string columnaPeriodo, string columnaLlave, int anio)
     {
-        var sql = new StringBuilder();
-        sql.Append("SELECT Periodo = ").Append(columnaPeriodo)
-           .Append(", Llave = ").Append(columnaLlave)
-           .Append(", Inc = SUM(ISNULL([Incidencia], 0))")
-           .Append(", SorInc = SUM(ISNULL([SorIA Incidentes], 0))")
-           .Append(", Pet = SUM(ISNULL([Petición de Servicio], 0))")
-           .Append(", SorPet = SUM(ISNULL([SorIA Peticiones], 0))")
-           .Append(", Total = SUM([Total general])")
-           .Append(" FROM ").Append(vista);
+        string texto;
+        if (anio <= 0 && vista == "dbo.vw_TBSlotCAT" && columnaPeriodo == "Slot" && columnaLlave == "[Categoria V2]")
+        {
+            texto = LECTURA_SLOT_CAT;
+        }
+        else
+        {
+            var sql = new StringBuilder();
+            sql.Append("SELECT Periodo = ").Append(columnaPeriodo)
+               .Append(", Llave = ").Append(columnaLlave)
+               .Append(", Inc = SUM(ISNULL([Incidencia], 0))")
+               .Append(", SorInc = SUM(ISNULL([SorIA Incidentes], 0))")
+               .Append(", Pet = SUM(ISNULL([Petición de Servicio], 0))")
+               .Append(", SorPet = SUM(ISNULL([SorIA Peticiones], 0))")
+               .Append(", Total = SUM([Total general])")
+               .Append(" FROM ").Append(vista);
 
-        // Las vistas por mes acumulan años; las de slot son ventanas
-        // relativas y no tienen columna Anio.
-        if (anio > 0)
-            sql.Append(" WHERE Anio = @anio");
+            // Las vistas por mes acumulan años; las de slot son ventanas
+            // relativas y no tienen columna Anio.
+            if (anio > 0)
+                sql.Append(" WHERE Anio = @anio");
 
-        sql.Append(" GROUP BY ").Append(columnaPeriodo).Append(", ").Append(columnaLlave);
+            sql.Append(" GROUP BY ").Append(columnaPeriodo).Append(", ").Append(columnaLlave);
+            texto = sql.ToString();
+        }
 
         var filas = new List<Volumen>();
 
-        using (var cmd = new SqlCommand(sql.ToString(), cn))
+        using (var cmd = new SqlCommand(texto, cn))
         {
             cmd.CommandType = CommandType.Text;
             if (anio > 0)
