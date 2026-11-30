@@ -1,8 +1,10 @@
 # Botón «TI a TI» de Experiencia: cómo se instala
 
 El botón **TI a TI** de la pestaña Experiencia quita de toda la pestaña los
-requerimientos de TI a TI. Abre con ellos incluidos («Incluidos») y al
-picarlo cambia a «Sin TI a TI». Funciona como «Sin proveedores» de SLA.
+requerimientos de TI a TI. Abre **sin** ellos («Sin TI a TI»): en cuanto
+llega su conteo se restan solos. Al picarlo cambia a «Incluidos» y los
+vuelve a sumar. Mientras llega el conteo (o si falla) el volumen va completo.
+Funciona como «Sin proveedores» de SLA.
 
 ## Qué quita
 
@@ -33,8 +35,9 @@ Cómo se comporta en la pantalla:
   y qué incluye.
 - **Qué no cambia.** Tickets Reduce, % Efectividad Reducción, las listas de
   iniciativas y la descarga de tickets, que siempre va sin filtros.
-- **Cuándo vuelve a «Incluidos».** Con «Limpiar», al cambiar de pestaña y al
-  volver a abrir el tablero. No se guarda en ningún lado.
+- **Cuándo vuelve a «Sin TI a TI».** Con «Limpiar», al cambiar de pestaña y al
+  volver a abrir el tablero. No se guarda en ningún lado. El estado por
+  omisión es la constante `TI_SIN_POR_OMISION` de `experiencia.js`.
 
 ## Qué se copia al servidor
 
@@ -57,13 +60,15 @@ Hay que copiar todo `App_Code` junto: si falta `TicketTIaTI.cs` o
 ## Cómo se ve que quedó
 
 1. Abre la pestaña Experiencia. El botón aparece deshabilitado con «TI a TI
-   (…)» y en un momento muestra su número. Los datos se piden después de
-   pintar la pestaña, así que la pestaña no tarda más en abrir.
+   (…)» y en un momento muestra su número y cambia a «Sin TI a TI»: «Volumen
+   Actual» baja exactamente lo que dice el rótulo y aparece la nota. Los datos
+   se piden después de pintar la pestaña, así que la pestaña no tarda más en
+   abrir.
 2. Para ver la respuesta directa, abre
    `handlers/experiencia_ti.ashx?anio=2026`. Debe traer `regla`, `categorias`
    y `categorias_v2`.
-3. Pica el botón. «Volumen Actual» debe bajar exactamente lo que decía el
-   rótulo, y la nota debe aparecer.
+3. Pica el botón. Cambia a «Incluidos», «Volumen Actual» vuelve a subir lo
+   mismo y la nota se va.
 4. Revisa «Volumen - Cierres de incidentes masivos». Si dice «Error al consultar SLA» solo con
    el botón puesto, la cuenta del sitio no puede ejecutar `dbo.fn_CategoriaC1`
    (con el botón, los automatizados la usan directo). Concentración ya llama

@@ -279,8 +279,8 @@ Check('U6 el libro dice que va sin filtros y no lee los de la pestaña', [true, 
 var reset = fuente.slice(fuente.indexOf("document.getElementById('btnReset').onclick=()=>{"));
 reset = reset.slice(0, reset.indexOf('\n};\n'));
 Check('L1 Limpiar regresa TI a TI antes de repintar', true, /limpiarTIaTI\(\);[\s\S]*renderAll\(\);\s*$/.test(reset));
-Check('L2 el modulo publica alVolver y regresa a Incluidos', true,
-  /alVolver: \(\)=>\{ if\(ponerTIaTI\(false\)\) renderAll\(\); \}/.test(fuente));
+Check('L2 el modulo publica alVolver y regresa al estado por omision', true,
+  /alVolver: \(\)=>\{ if\(limpiarTIaTI\(\)\) renderAll\(\); \}/.test(fuente));
 var dash = leer('dashboard.js');
 Check('L3 dashboard.js lo llama solo al venir de otra pestaña', [true, true],
   [/MODULOS\[nombre\]\.redimensionar\(anterior !== nombre\);/.test(dash),
@@ -303,5 +303,44 @@ Check('L5 SLA no lo ofrece: Filtros.Desde no lee el boton', false, /TicketTIaTI/
 Check('L6 los automatizados si: Predicados aplica TicketTIaTI.Predicado', true,
   /comunes \+= TicketTIaTI\.Predicado\(cmd, f\.TIaTI, "b\.Tipo", "dbo\.fn_CategoriaC1\(b\.Categoria\)", "b\.Cliente", "b\.Tienda"\);/.test(dq));
 
-console.log(fallos ? '\n' + fallos + ' FALLO(S)' : '\nTODO OK');
-process.exit(fallos ? 1 : 0);
+// ---- O) por omision: Sin TI a TI en cuanto hay datos ----
+// pedirTIaTI y limpiarTIaTI tal cual, con un servidor de mentira. ponerTIaTI
+// es la real; aplicarTipoRegistro y el repintado solo se cuentan.
+function porOmision() {
+  var inicio = fuente.indexOf('const TI_SIN_POR_OMISION=');
+  var codigo =
+    'var errApi=false, tipoRegistro="todos", _cacheHojaPeriodo=null, TI_URL="http://x/ti", P={anio:2026}, pintados=0;\n' +
+    'function aplicarTipoRegistro(){} function renderAll(){ pintados++; } function pintarTIaTI(){} function aggCats(){ return []; }\n' +
+    'var console={warn:function(){}};\n' +
+    fuente.slice(inicio, fuente.indexOf('\n', fuente.indexOf('const tiATi=', inicio)) + 1).split('const ').join('var ') +
+    recortar(fuente, 'ponerTIaTI') +
+    /\nfunction limpiarTIaTI\(\)\{[^\n]*\n/.exec(fuente)[0] +
+    fuente.slice(fuente.indexOf('let tiPidiendo=null;'), fuente.indexOf('\n}\n', fuente.indexOf('function pedirTIaTI(')) + 3)
+      .replace('let ', 'var ') +
+    'return { ti: tiATi, pedir: pedirTIaTI, limpiar: limpiarTIaTI, poner: ponerTIaTI, pintados: function(){ return pintados; } };';
+  function nuevo(respuesta) {
+    return new Function('traer', codigo)(function () {
+      var r = respuesta(); return r instanceof Error ? Promise.reject(r) : Promise.resolve(r);
+    });
+  }
+  var ok = function () { return copia(TI); };
+  var O = nuevo(ok);
+  Check('O1 antes de los datos el volumen va completo', [false, 'pendiente'], [O.ti.sin, O.ti.estado]);
+  return O.pedir().then(function () {
+    Check('O2 al llegar los datos se restan solos y se repinta', [true, 'listo', 1], [O.ti.sin, O.ti.estado, O.pintados()]);
+    O.poner(false);
+    return O.pedir(true);
+  }).then(function () {
+    Check('O3 un refresco respeta que el usuario los volvio a sumar', false, O.ti.sin);
+    Check('O4 Limpiar / volver a la pestaña regresa a Sin TI a TI', [true, true], [O.limpiar(), O.ti.sin]);
+    var E = nuevo(function () { return new Error('500'); });
+    return E.pedir().then(function () {
+      Check('O5 si el handler falla, volumen completo', [false, 'error', false], [E.ti.sin, E.ti.estado, E.limpiar()]);
+    });
+  });
+}
+
+porOmision().catch(function (e) { fallos++; console.log('FAIL  O excepcion: ' + e); }).then(function () {
+  console.log(fallos ? '\n' + fallos + ' FALLO(S)' : '\nTODO OK');
+  process.exit(fallos ? 1 : 0);
+});
