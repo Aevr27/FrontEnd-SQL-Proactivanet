@@ -351,6 +351,38 @@ Para el tamaño por llave sin tocar el contrato, en consola con `P` cargado:
 `categorias[].iniciativas` y para las llaves de `vol_slot` (¿llegan slots
 mayores que 9?).
 
+### 5.3bis Implementado (fase 1)
+
+Lo de §5.1–5.3 ya está en el código: `App_Code/DiagnosticoTiempos.cs`, las
+sobrecargas `Construir(anio, diag)` y `TIaTI(anio, diag)`, los dos handlers
+y el bloque `DIAGNOSTICO` de `experiencia.js`.
+
+**Línea base medida (localhost, DevTools):** `experiencia.ashx` tarda
+10 200 ms esperando al servidor y 17 ms en la descarga; `experiencia_ti.ashx`
+tarda 14 410 ms esperando y 0.7 ms en la descarga. **Los dos son tiempo de
+servidor**, así que §4.1-H2 (descarga) queda descartado en local.
+
+Para encenderlo en local:
+
+1. En el `Web.config` local, dentro de `appSettings`:
+   `<add key="Diagnostico.Experiencia" value="1" />`.
+2. En la consola del navegador: `localStorage.setItem('expDiag','1')`, y
+   recargar.
+3. Revisar DevTools → Network → `experiencia.ashx` / `experiencia_ti.ashx` →
+   *Timing* (sección *Server Timing*), o `console.table(ExperienciaDiag)`.
+
+Para apagarlo: `localStorage.removeItem('expDiag')` y quitar la llave.
+
+| Request | Tramos (`Server-Timing`) |
+|---|---|
+| `experiencia.ashx` | `cn_open`, `vol_slot_exec`, `vol_slot_read` (filas), `vol_mes_exec`, `vol_mes_read` (filas), `replegar` (filas), `ini_check`, `ini_exec`, `ini_read` (filas leídas, con el abanico), `ini` (filas conservadas), `corte`, `dir`, `alinear`, `sueltas` (filas), `efect` (filas), `cal`, `folio` (folios), `cat` (filas), `cat_v2` (filas), `resto`, `serializar` (bytes), `total` |
+| `experiencia_ti.ashx` | `cn_open`, `ti_slot_exec`, `ti_slot_read` (filas), `ti_mes_exec`, `ti_mes_read` (filas), `ti_armar`, `total` (incluye la serialización de `DashboardHandler.Responder`) |
+| Navegador | `<archivo> fetch`, `json`, `espera_servidor`, `descarga` (bytes), `srv:<tramo>`, `renderAll #n` (marca si ya va Sin TI a TI) |
+
+`*_exec` es lo que tarda `ExecuteReader` hasta la primera fila (ejecución
+en SQL Server); `*_read` es recorrer el reader. En una consulta con
+`GROUP BY` casi todo el trabajo cae en `_exec`.
+
 ### 5.4 Medición sin tocar código (Fase 0)
 
 - DevTools → Network → `experiencia.ashx` → **Timing**: *Waiting for

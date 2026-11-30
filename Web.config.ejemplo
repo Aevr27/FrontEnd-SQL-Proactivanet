@@ -151,6 +151,16 @@
          llegara a un servidor, no hace nada fuera de iisexpress.exe, en
          Release (debug="false") ni desde otra maquina. Ver
          App_Code/AccesoDesarrolloLocal.cs. -->
+
+    <!-- DIAGNOSTICO TEMPORAL de tiempos de Experiencia (Server-Timing en
+         experiencia.ashx y experiencia_ti.ashx; ver
+         experiencia/docs/DIAGNOSTICO_RENDIMIENTO.md y
+         App_Code/DiagnosticoTiempos.cs). APAGADO por omision: la clave NO va
+         en este ejemplo. Para medir, en el Web.config agregar dentro de
+         appSettings
+             add key="Diagnostico.Experiencia" value="1"
+         (como elemento XML) y pedir con ?diag=1. Sin las dos cosas no se
+         mide nada. Quitarla al terminar. -->
   </appSettings>
 
   <system.web>
