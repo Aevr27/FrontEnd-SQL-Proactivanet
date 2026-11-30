@@ -254,9 +254,13 @@ const CAMPOS_VOL=['vol_slot','vol_mes','vol_actual','vol_anterior','delta',
 // pronostico- se mueve junto. Solo son peticiones: con "Incidentes" no restan
 // nada. Los de permisos son TI a TI como los demas: no hay opcion para
 // dejarlos.
-//   sin       el boton (abre apagado: con ellos)
+//   sin       se estan restando ahora. Solo puede ser true con datos: hasta
+//             que llegan (o si fallan) el volumen va completo
 //   datos     la respuesta del handler; estado: pendiente | listo | error
 //             | respaldo
+// Por omision la pestaña va SIN TI a TI (decision de negocio): al llegar los
+// datos se restan solos, y "Limpiar" y volver a la pestaña regresan a eso.
+const TI_SIN_POR_OMISION=true;
 const tiATi={sin:false, datos:null, estado:'pendiente'};
 // a - b por periodo, sin bajar de 0: las lecturas del volumen y de TI a TI
 // no son la misma consulta, y un ticket que entra entre las dos no debe dejar
@@ -3098,7 +3102,7 @@ document.getElementById('btnReset').onclick=()=>{
   }
   // Tambien vuelve a "Todos", la vista con la que abre el tablero.
   if(tipoRegistro!=='todos'){ aplicarTipoRegistro('todos'); pintarTipoRegistro(); }
-  // Y "TI a TI" vuelve a Incluidos.
+  // Y "TI a TI" vuelve a su estado por omision (Sin TI a TI).
   limpiarTIaTI();
   // Y quita la tarjeta elegida (PANEL_KPI): el panel abierto se queda, como
   // siempre; solo se va la marca. renderAll repinta las tarjetas.
@@ -3164,9 +3168,10 @@ pintarTipoRegistro();
 // Boton "TI a TI" [TI]: UNO, como "Sin proveedores" de SLA (su data-estado es
 // el estado y su texto lo dice). El rotulo dice cuantos quita o quitaria en
 // lo que se ve. Sus datos los trae pedirTIaTI despues del primer pintado;
-// hasta que llegan esta deshabilitado. Abre con ellos y vuelven con "Limpiar"
-// o al regresar a la pestaña (alVolver). No toca dueños, "Ver por" ni el tipo
-// de registro.
+// hasta que llegan esta deshabilitado. Al llegar se quitan solos
+// (TI_SIN_POR_OMISION); el boton los vuelve a sumar. "Limpiar" y regresar a
+// la pestaña (alVolver) los quitan de nuevo. No toca dueños, "Ver por" ni el
+// tipo de registro.
 const TI_URL = new URL('../handlers/experiencia_ti.ashx', BASE).href;
 const grpTi=document.getElementById('grpTiATi'), btnTi=document.getElementById('btnTiATi'),
   lblTi=document.getElementById('lblTiATi'), notaTi=document.getElementById('notaTiATi');
@@ -3207,7 +3212,8 @@ function ponerTIaTI(sin){
   _cacheHojaPeriodo={modo:null, tipo:null, set:null};
   return true;
 }
-function limpiarTIaTI(){ ponerTIaTI(false); }
+// Al estado por omision; sin datos no hay que restar. true si cambio algo.
+function limpiarTIaTI(){ return ponerTIaTI(TI_SIN_POR_OMISION && tiATi.estado==='listo'); }
 if(btnTi) btnTi.onclick=()=>{
   if(tiATi.estado!=='listo') return;
   ponerTIaTI(!tiATi.sin); renderAll();
@@ -3223,7 +3229,11 @@ function pedirTIaTI(fondo){
   url.searchParams.set('anio', String(P.anio));
   tiPidiendo=traer(url.href).then(datos=>{
     if(!datos || !datos.categorias || !datos.categorias_v2) throw new Error('respuesta sin categorias');
+    // La primera vez que hay datos se aplica el estado por omision; en un
+    // refresco se respeta lo que eligio el usuario.
+    const primera=tiATi.estado!=='listo';
     tiATi.datos=datos; tiATi.estado='listo';
+    if(primera) limpiarTIaTI();
   }).catch(err=>{
     console.warn('[Experiencia] TI a TI:', err);
     if(!fondo || !tiATi.datos){ tiATi.datos=null; tiATi.estado='error'; limpiarTIaTI(); }
@@ -3397,7 +3407,7 @@ window.TableroExperienciaModulo = {
   refrescar,
   // dashboard.js, al volver a la pestaña desde otra: "TI a TI" no se
   // recuerda entre pestañas (decision del dueño), vuelve a Incluidos.
-  alVolver: ()=>{ if(ponerTIaTI(false)) renderAll(); },
+  alVolver: ()=>{ if(limpiarTIaTI()) renderAll(); },
   puedeRefrescar: ()=>!refrescoEnCurso && !MODALES.some(id=>{
     const m=document.getElementById(id); return m && m.classList.contains('show');
   }),
