@@ -15,7 +15,7 @@ Una sola página, `dashboard.html`, con una barra lateral de pestañas (registro
 | Experiencia | `experiencia/` | `moduloEmbebido()` |
 | Calidad de información › QA | `qa/` | `moduloEmbebido()` |
 | Calidad de información › QARE | `qare/` | `moduloEmbebido()` |
-| Calidad de información › Técnicos | `tecnicos/` | `moduloEmbebido()`; independiente de QARE: lee `handlers/tecnicos.ashx` (los cuatro `usp_QARE_*` del prototipo de Daniela; contrato en `App_Code/TecnicosContrato.cs`) |
+| Calidad de información › Técnicos | `tecnicos/` | `moduloEmbebido()`; independiente de QARE: lee `handlers/tecnicos.ashx` (los cuatro `usp_QARE_*` del prototipo de Daniela; contrato en `App_Code/TecnicosContrato.cs`). Mismos filtros que QARE (fechas, Servicio / C1, Grupos, Líderes); los cuatro SP los aplican con `sql/48_tecnicos_filtros_org.sql` (propuesta, sin aplicar: hasta entonces, elegir un filtro deja cada bloque con el aviso de que falta) |
 | Servicios › Vista general de servicios | `concentracion/` | `moduloEmbebido()`, independiente de Análisis de servicios (ver §3bis) |
 | Servicios › Análisis de servicios | `analisis/` | `moduloEmbebido()` |
 | Observabilidad › Observabilidad | `assets/Tablero_Experiencia.html` | `<iframe>` (ver §2.4) |

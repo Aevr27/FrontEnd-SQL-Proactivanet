@@ -1608,8 +1608,8 @@ La firma NULL hoy no pesa: hay 0 en 383 214 tickets (4c).
 | X1 | **Captura 04** ("Patrón reconocido 52 % · Observación de captura 8 % · Sin patrón 40 %"): no la produce ningún objeto, el rótulo "Observación de captura" no existe en SQL, y los números no son los de 05 (48.61 / 10.52 / 40.87 en la misma población). Redondear 48.61 no da 52. | **D** | La barra debe usar `PctConPatron / PctCalidad / PctSinPatron` de Patrones RS3. **H:** es el borrador ASCII que 3.2 ya había identificado, o una ejecución distinta. No se inventa una regla para cuadrarlo |
 | X2 | **El Pareto de 03 llega a 99.00 %** con 13 filas. El SP no excluye patrones y `@Top` vale NULL por defecto (todas las filas). Los 20 tickets que faltan están en las posiciones 14 en adelante. | **C** (código) / **H** (si la captura se recortó o se corrió con `@Top = 13`) | Con `@Top` se ven menos barras, pero los porcentajes siguen siendo sobre el total. En QA (15:23) había 17 patrones |
 | X3 | **Default de fechas:** con NULL/NULL, los cuatro SP leen **todo el historial** (383 214 tickets desde 2025-01-01). La convención QARE del tablero (2.2) es de 15 días. | **D** | El frontend siempre debe mandar las dos fechas, o se ajustan los SP (requiere decisión) |
-| X4 | **Filtros distintos por bloque:** KPIs no recibe grupo ni técnico; Técnicos no recibe técnico; Categoría solo mueve el Detalle. | **D** (H18) | Si la pantalla tiene un filtro de grupo, las tarjetas no lo respetan y la barra y el Pareto sí: los números no cuadran entre bloques |
-| X5 | **Convención de filtros:** un solo valor `VARCHAR` con igualdad, contra la convención QARE de lista por comas (`fn_CorreoBacklog_SplitList`, 2.2). | **D** | Para elegir varios grupos habría que hacer una llamada por grupo y sumar, cosa que **no** debe hacerse con `COUNT(DISTINCT)`. O hay que ajustar los SP |
+| X4 | **Filtros distintos por bloque** (propuesta: `sql/48`, 14.7)**:** KPIs no recibe grupo ni técnico; Técnicos no recibe técnico; Categoría solo mueve el Detalle. | **D** (H18) | Si la pantalla tiene un filtro de grupo, las tarjetas no lo respetan y la barra y el Pareto sí: los números no cuadran entre bloques |
+| X5 | **Convención de filtros** (propuesta: `sql/48`, 14.7)**:** un solo valor `VARCHAR` con igualdad, contra la convención QARE de lista por comas (`fn_CorreoBacklog_SplitList`, 2.2). | **D** | Para elegir varios grupos habría que hacer una llamada por grupo y sumar, cosa que **no** debe hacerse con `COUNT(DISTINCT)`. O hay que ajustar los SP |
 | X6 | **El Detalle no devuelve `TipoClasificacionRespuesta`** (script preparado: `sql/47`, 14.6) (está comentado en el cuerpo). Para pintar "respuesta incompleta" el frontend tendría que saber que `PROBLEMA / NO SOLUCION` y `RESPUESTA SIN ACCION DOCUMENTADA` son de tipo `CALIDAD`. | **D** | Lógica de clasificación duplicada en el cliente, que se rompe si cambia el catálogo. Mejor exponer la columna en SQL |
 | X7 | **El Detalle no devuelve `IdReglaClasificacion` ni `FraseClasificacion`** (comentados), así que la "Regla detectada" del mockup (3.5) no tiene fuente. | **D** | Exponerlas en SQL, o quitarlas del diseño |
 | X8 | **Orden de Técnicos:** solo `TicketsEvaluados DESC`, sin desempate. | **D** menor | Con empates el orden puede cambiar entre llamadas; el frontend no debe depender de él, o se agrega un desempate en SQL |
@@ -1696,3 +1696,33 @@ columnas falla (Msg 213) hasta agregar la 15. Se comprobó en LocalDB. En el rep
 el único caso es `diag_qare_correcciones.sql` 4e (`#D`, `#D2`, `#D3`). No se
 sabe si en QA hay otros consumidores; hay que preguntarle a Daniela antes de
 aplicarlo. Quien lea por nombre de columna no se ve afectado.
+
+### 14.7 `sql/48`: filtros de QARE en los cuatro SP (X4/X5; propuesta, NO ejecutada)
+
+Archivos: `sql/48_tecnicos_filtros_org.sql` y su `_rollback.sql`. El detalle
+(qué cambia, hashes, comprobaciones) está en su encabezado.
+
+- **Qué hace.** Crea `dbo.tvf_QARE_CalidadCaptura(@C1, @Grupos, @Lideres)`: la
+  vista con el filtro de Servicio (C1), Grupos y Líderes de
+  `tvf_CorreoQARE_Base` (`sql/16`), sin `JOIN` (el líder se resuelve con
+  `EXISTS`). Los cuatro SP reciben `@C1/@Grupos/@Lideres NVARCHAR(MAX) = NULL`
+  y cambian solo su `FROM` a esa función. Sin filtros devuelven lo mismo que
+  hoy. Conserva el Detalle con o sin `sql/47`; después de `sql/48`, `sql/47` ya
+  no se puede aplicar (aplicarlo antes si se quiere).
+- **Qué se verificó sin base.** Sintaxis con `SET PARSEONLY` en LocalDB (no
+  crea nada). `tools/tests/TecnicosSql48Smoke.js`: cada SP es su texto de QA
+  más los tres parámetros y el `FROM`, y los hashes corresponden a los cuerpos.
+- **Qué no se ha verificado.** Que filtre bien con datos reales, el
+  rendimiento (la función escalar de C1 se evalúa por fila, como en `sql/16`)
+  y que los hashes de Técnicos y Patrones sigan siendo los de la lectura del
+  2026-11-27. El script comprueba los dos primeros dentro de su transacción
+  (a–e) y se niega si un hash no cuadra.
+- **Después de aplicarlo, a mano.** Patrones no entra en a–e. Con un filtro,
+  `TotalTextoEvaluable` del result set 3 debe ser igual a
+  `TicketsTextoEvaluable` de los KPIs, y la suma de `Tickets` del result set 1
+  también.
+- **Pendiente con Daniela.** Que acepte el cambio en sus SP y los tres
+  parámetros nuevos; si algo más llama a los SP por posición (los parámetros
+  van al final, así que no debería afectar); y qué hacer con `@Grupo`, que
+  queda junto a `@Grupos`.
+

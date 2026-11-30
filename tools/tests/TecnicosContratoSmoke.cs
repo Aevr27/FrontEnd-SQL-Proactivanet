@@ -8,7 +8,10 @@
 //      columnas faltantes, result sets de menos, columna de sql/47.
 //   2) TecnicosQueries.Consultar + handlers/tecnicos.ashx de punta a punta
 //      contra SQL Server LocalDB, en una base TEMPORAL con stubs de los cuatro
-//      usp_QARE_* que ecoan @FechaInicio/@FechaFin. Segun la fecha de inicio:
+//      usp_QARE_* que ecoan @FechaInicio/@FechaFin y los filtros de sql/48
+//      (@C1/@Grupos/@Lideres); despues, con stubs SIN esos filtros (la base
+//      antes de sql/48). Los stubs no son los SP reales: esto prueba lo que
+//      el sitio manda y como lee, no la logica SQL. Segun la fecha de inicio:
 //        2026-08-01  datos normales (Pareto desordenado, Pct NULL)
 //        2026-02-01  falla SOLO el SP de Tecnicos (los demas bloques llegan)
 //        2026-03-01  todos los result sets vacios
@@ -137,21 +140,21 @@ public static class TecnicosContratoSmoke
 
     // ------------------------------------------------------------ 2. LocalDB
     const string Stubs = @"
-CREATE PROCEDURE dbo.usp_QARE_CalidadCaptura_KPIs @FechaInicio DATE = NULL, @FechaFin DATE = NULL AS
+CREATE PROCEDURE dbo.usp_QARE_CalidadCaptura_KPIs @FechaInicio DATE = NULL, @FechaFin DATE = NULL/*F*/ AS
 BEGIN
   IF @FechaInicio = '2000-01-01' RAISERROR('falla forzada', 16, 1);
   IF @FechaInicio = '2026-03-01'
     SELECT TicketsTotales = 0, TicketsSinInformacionQARE = 0, TicketsEvaluados = 0, TicketsNoEvaluables = 0,
            PctNoEvaluable = CAST(NULL AS DECIMAL(10,2)), TicketsTextoEvaluable = 0, PctTextoEvaluable = CAST(NULL AS DECIMAL(10,2)),
-           EcoInicio = @FechaInicio, EcoFin = @FechaFin;
+           EcoInicio = @FechaInicio, EcoFin = @FechaFin/*E*/;
   ELSE
     SELECT TicketsTotales = 8304, TicketsSinInformacionQARE = 1588, TicketsEvaluados = 6716, TicketsNoEvaluables = 2581,
            PctNoEvaluable = CAST(38.43 AS DECIMAL(10,2)), TicketsTextoEvaluable = 4135, PctTextoEvaluable = CAST(61.57 AS DECIMAL(10,2)),
-           EcoInicio = @FechaInicio, EcoFin = @FechaFin;
+           EcoInicio = @FechaInicio, EcoFin = @FechaFin/*E*/;
 END;
 GO
 CREATE PROCEDURE dbo.usp_QARE_PatronesSolucion @FechaInicio DATE = NULL, @FechaFin DATE = NULL,
-  @Grupo VARCHAR(250) = NULL, @FirmaSolucion VARCHAR(250) = NULL, @Top INT = NULL AS
+  @Grupo VARCHAR(250) = NULL, @FirmaSolucion VARCHAR(250) = NULL, @Top INT = NULL/*F*/ AS
 BEGIN
   IF @FechaInicio = '2000-01-01' RAISERROR('falla forzada', 16, 1);
   DECLARE @vacio bit = CASE WHEN @FechaInicio = '2026-03-01' THEN 1 ELSE 0 END;
@@ -173,16 +176,16 @@ BEGIN
            TicketsCalidad = CASE WHEN @vacio = 1 THEN 0 ELSE 435 END,
            PctCalidad = CAST(CASE WHEN @vacio = 1 THEN NULL ELSE 10.52 END AS DECIMAL(10,2)),
            TicketsSinPatron = CASE WHEN @vacio = 1 THEN 0 ELSE 1690 END,
-           PctSinPatron = CAST(CASE WHEN @vacio = 1 THEN NULL ELSE 40.87 END AS DECIMAL(10,2));
+           PctSinPatron = CAST(CASE WHEN @vacio = 1 THEN NULL ELSE 40.87 END AS DECIMAL(10,2))/*E*/;
 END;
 GO
-CREATE PROCEDURE dbo.usp_QARE_CalidadCaptura_Tecnicos @FechaInicio DATE = NULL, @FechaFin DATE = NULL, @Grupo VARCHAR(250) = NULL AS
+CREATE PROCEDURE dbo.usp_QARE_CalidadCaptura_Tecnicos @FechaInicio DATE = NULL, @FechaFin DATE = NULL, @Grupo VARCHAR(250) = NULL/*F*/ AS
 BEGIN
   IF @FechaInicio IN ('2000-01-01', '2026-02-01') RAISERROR('falla forzada', 16, 1);
   SELECT FirmaSolucion, TicketsTotales, TicketsSinInformacionQARE, TicketsEvaluados, TicketsNoEvaluables,
          PctNoEvaluable = CAST(PctNoEvaluable AS DECIMAL(10,2)), TicketsTextoEvaluable, PctTextoEvaluable = CAST(PctTextoEvaluable AS DECIMAL(10,2)),
          TicketsConPatron, PctConPatron = CAST(PctConPatron AS DECIMAL(10,2)), TicketsCalidad, PctCalidad = CAST(PctCalidad AS DECIMAL(10,2)),
-         TicketsSinPatron, PctSinPatron = CAST(PctSinPatron AS DECIMAL(10,2))
+         TicketsSinPatron, PctSinPatron = CAST(PctSinPatron AS DECIMAL(10,2))/*E*/
   FROM (VALUES (N'Perez Rojas, M', 480, 0, 480, 346, 72.08, 134, 27.92, 78, 58.21, 0, 0.00, 56, 41.79),
                (N'Castro Garcia, B', 155, 0, 155, 155, 100.00, 0, 0.00, 0, NULL, 0, NULL, 0, NULL),
                (N'Almanza Almaraz, C', 243, 1, 242, 1, 0.41, 241, 99.59, 127, 52.70, 17, 7.05, 97, 40.25))
@@ -193,7 +196,7 @@ END;
 GO
 CREATE PROCEDURE dbo.usp_QARE_DetalleEvidencia @FechaInicio DATE = NULL, @FechaFin DATE = NULL, @Grupo VARCHAR(250) = NULL,
   @FirmaSolucion VARCHAR(250) = NULL, @Categoria VARCHAR(500) = NULL, @EstadoDescripcion VARCHAR(50) = NULL,
-  @ClasificacionRespuesta VARCHAR(150) = NULL AS
+  @ClasificacionRespuesta VARCHAR(150) = NULL/*F*/ AS
 BEGIN
   IF @FechaInicio = '2000-01-01' RAISERROR('falla forzada', 16, 1);
   IF @FechaInicio = '2026-05-01'
@@ -205,7 +208,7 @@ BEGIN
   ELSE
     SELECT CodigoTicket, FechaFirmaSolucion = CAST(FechaFirmaSolucion AS DATETIME2), FirmaSolucion, Grupo, Categoria, Validacion,
            QARe_Causa, QARe_AplicaOtrosCasos, QARe_GenerarArticulo, QARe_VerificoClasificacion, QARe_TipoSolucion,
-           QARe_DescripcionSolucion, EstadoDescripcionVisual, ClasificacionRespuesta
+           QARe_DescripcionSolucion, EstadoDescripcionVisual, ClasificacionRespuesta/*E*/
     FROM (VALUES ('INC 2', '2026-08-30T15:39:42', N'Perez Rojas, M', N'Mesa', N'/Cat', N'OK', N'Necesidad', N'No', N'No', N'Sí',
                   N'Se otorgan permisos', N'LEGADO - ITX', 'RESPUESTA ANALIZABLE', 'PROBLEMA / NO SOLUCION'),
                  ('INC 3', '2026-08-30T14:00:00', N'Castro Garcia, B', N'Mesa', N'/Cat', N'OK', NULL, NULL, NULL, NULL,
@@ -215,6 +218,74 @@ BEGIN
            EstadoDescripcionVisual, ClasificacionRespuesta)
     WHERE @FechaInicio <> '2026-03-01';
 END;";
+
+    /* sql/48: los cuatro stubs aceptan @C1/@Grupos/@Lideres y los devuelven
+       (Eco*) para ver que el MISMO valor llega a cada SP. StubsSin48 son los
+       mismos sin esos parametros: la base antes de aplicar sql/48. */
+    const string ParamsFiltros = ", @C1 NVARCHAR(MAX) = NULL, @Grupos NVARCHAR(MAX) = NULL, @Lideres NVARCHAR(MAX) = NULL";
+    const string EcoFiltros = ", EcoC1 = @C1, EcoGrupos = @Grupos, EcoLideres = @Lideres";
+    static string StubsCon48() { return Stubs.Replace("/*F*/", ParamsFiltros).Replace("/*E*/", EcoFiltros); }
+    static string StubsSin48() { return Stubs.Replace("/*F*/", "").Replace("/*E*/", ""); }
+
+    static void CrearStubs(string cadena, string stubs)
+    {
+        using (var cn = new SqlConnection(cadena))
+        {
+            cn.Open();
+            foreach (var p in new[] { "usp_QARE_CalidadCaptura_KPIs", "usp_QARE_PatronesSolucion",
+                                      "usp_QARE_CalidadCaptura_Tecnicos", "usp_QARE_DetalleEvidencia" })
+                new SqlCommand("IF OBJECT_ID('dbo." + p + "') IS NOT NULL DROP PROCEDURE dbo." + p + ";", cn).ExecuteNonQuery();
+            foreach (var lote in stubs.Split(new[] { "\nGO" }, StringSplitOptions.RemoveEmptyEntries))
+                new SqlCommand(lote, cn).ExecuteNonQuery();
+        }
+    }
+
+    // Lo que recibio cada SP: KPIs, Patrones (resumen), Tecnicos y Detalle.
+    static string Ecos(Dictionary<string, object> d)
+    {
+        var filas = new[] { Obj(d["kpis"]), Obj(d["resumen"]), Obj(Lista(d["tecnicos"])[0]), Obj(Lista(d["detalle"])[0]) };
+        var partes = new List<string>();
+        foreach (var f in filas)
+            partes.Add((f["EcoC1"] ?? "-") + "/" + (f["EcoGrupos"] ?? "-") + "/" + (f["EcoLideres"] ?? "-"));
+        return string.Join(" | ", partes);
+    }
+
+    static void Filtros()
+    {
+        int estado;
+        var d = Pedir("fecha_inicio=2026-08-01&fecha_fin=2026-08-31&c1=A%2CB&grupos=Mesa%20de%20Servicio&lideres=Sin%20Torre", out estado);
+        Chk("filtros: 200 sin errores", "200|0", estado + "|" + Errores(d).Count);
+        Chk("filtros: los cuatro SP reciben la MISMA seleccion",
+            "A,B/Mesa de Servicio/Sin Torre | A,B/Mesa de Servicio/Sin Torre | A,B/Mesa de Servicio/Sin Torre | A,B/Mesa de Servicio/Sin Torre", Ecos(d));
+        Chk("filtros: las fechas siguen llegando tal cual", "2026-08-01T00:00:00|2026-08-31T00:00:00",
+            Obj(d["kpis"])["EcoInicio"] + "|" + Obj(d["kpis"])["EcoFin"]);
+
+        d = Pedir("fecha_inicio=2026-08-01&fecha_fin=2026-08-31&lideres=L1%2CL2", out estado);
+        Chk("un solo filtro: los otros no se mandan (NULL en el SP)", "-/-/L1,L2 | -/-/L1,L2 | -/-/L1,L2 | -/-/L1,L2", Ecos(d));
+
+        d = Pedir("fecha_inicio=2026-08-01&fecha_fin=2026-08-31&c1=&grupos=%20&lideres=", out estado);
+        Chk("filtros vacios = sin filtro", "-/-/- | -/-/- | -/-/- | -/-/-", Ecos(d));
+
+        d = Pedir("fecha_inicio=2026-08-01&fecha_fin=2026-08-31", out estado);
+        Chk("sin filtros = la llamada de siempre", "-/-/- | -/-/- | -/-/- | -/-/-", Ecos(d));
+    }
+
+    // La base sin sql/48: sin filtros todo sigue igual; con filtros, cada
+    // bloque dice que falta sql/48 en vez de un 500 generico.
+    static void Sin48()
+    {
+        int estado;
+        var d = Pedir("fecha_inicio=2026-08-01&fecha_fin=2026-08-31", out estado);
+        Chk("sin sql/48, sin filtros: 200 sin errores", "200|0", estado + "|" + Errores(d).Count);
+        d = Pedir("fecha_inicio=2026-08-01&fecha_fin=2026-08-31&grupos=Mesa", out estado);
+        Chk("sin sql/48, con filtro: 200", 200, estado);
+        var errores = Errores(d);
+        Chk("sin sql/48, con filtro: los seis bloques con error", 6, errores.Count);
+        bool todos = true;
+        foreach (var e in errores.Values) todos &= ((string)e).Contains("sql/48_tecnicos_filtros_org.sql");
+        Chk("sin sql/48, con filtro: el mensaje dice que falta sql/48", true, todos);
+        Chk("sin sql/48, con filtro: ningun bloque pinta datos", true, d["kpis"] == null && d["pareto"] == null && d["detalle"] == null);
+    }
 
     static Dictionary<string, object> Pedir(string query, out int estado)
     {
@@ -343,13 +414,11 @@ END;";
         }
         try
         {
-            using (var cn = new SqlConnection(cadena))
-            {
-                cn.Open();
-                foreach (var lote in Stubs.Split(new[] { "\nGO" }, StringSplitOptions.RemoveEmptyEntries))
-                    new SqlCommand(lote, cn).ExecuteNonQuery();
-            }
+            CrearStubs(cadena, StubsCon48());
             Integracion();
+            Filtros();
+            CrearStubs(cadena, StubsSin48());
+            Sin48();
         }
         finally
         {

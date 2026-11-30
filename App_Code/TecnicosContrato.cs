@@ -21,14 +21,15 @@
 //   Las filas viajan con TODAS sus columnas y su valor intacto: aqui no se
 //   recalcula ni se reclasifica nada.
 //
-// FILTROS (lo que acepta cada SP, 14.3)
-//   KPIs: solo fechas. Tecnicos: fechas, @Grupo. Patrones: fechas, @Grupo,
-//   @FirmaSolucion, @Top. Detalle: fechas, @Grupo, @FirmaSolucion,
-//   @Categoria, @EstadoDescripcion, @ClasificacionRespuesta.
-//   Como KPIs no acepta grupo ni tecnico, esta primera version filtra SOLO
-//   por fechas: un filtro que moviera unos bloques y otros no daria cifras
-//   que no cuadran entre si (X4). Tampoco se simulan multiselecciones
-//   sumando llamadas: los SP cuentan COUNT(DISTINCT) (X5).
+// FILTROS
+//   Rango de fechas + los tres de QARE: Servicio (C1), Grupos y Lideres,
+//   listas separadas por comas. sql/48_tecnicos_filtros_org.sql los agrega
+//   a los CUATRO SP, que leen de una fuente comun ya filtrada
+//   (dbo.tvf_QARE_CalidadCaptura) con el criterio de tvf_CorreoQARE_Base
+//   (sql/16): un filtro mueve todos los bloques o ninguno (X4), y cada SP
+//   recibe la lista entera, sin sumar llamadas (X5). Los parametros propios
+//   de los SP (@Grupo, @FirmaSolucion, @Top...) no se usan. Los filtros no
+//   cambian este contrato: deciden que tickets entran, no que columnas salen.
 
 using System;
 using System.Collections.Generic;

@@ -7,8 +7,9 @@
    script (TableroTecnicos en dashboard.js). Modulo INDEPENDIENTE de QA y de
    QARE: otros procedimientos, otro handler, otro contrato.
 
-   Todo sale de handlers/tecnicos.ashx en UNA peticion por rango de fechas,
-   que lee los cuatro SP del prototipo de Daniela:
+   Todo sale de handlers/tecnicos.ashx en UNA peticion por seleccion (rango
+   de fechas + Servicio / Grupos / Lideres), que lee los cuatro SP del
+   prototipo de Daniela con esos mismos parametros:
      KPIs                 usp_QARE_CalidadCaptura_KPIs
      Barra / Pareto       usp_QARE_PatronesSolucion (result sets 3 y 2)
      Tabla por tecnico    usp_QARE_CalidadCaptura_Tecnicos
@@ -17,8 +18,9 @@
    Regla de datos: aqui no se calcula ni se clasifica nada. Totales,
    porcentajes, el acumulado del Pareto, los estados y las clasificaciones son
    los de SQL, tal como llegan; un NULL se muestra como "—", no como cero. Lo
-   unico que se hace aqui es formatear, ordenar visualmente lo ya recibido
-   (nada) y buscar / filtrar / paginar la tabla de evidencia que ya llego.
+   unico que se hace aqui es formatear y buscar / filtrar / paginar la tabla
+   de evidencia que ya llego. Los filtros de arriba (los de QARE) NO se
+   aplican aqui: viajan al servidor y los aplican los cuatro SP (sql/48).
 
    TipoClasificacionRespuesta (sql/47): se muestra solo si el Detalle la trae
    (detalleTraeTipo). Si no, la columna no aparece y no se deduce de los
@@ -96,9 +98,19 @@
     return null;
   }
 
-  // Query string de tecnicos.ashx: SIEMPRE las dos fechas.
-  function consulta(fi, ff) {
-    return 'fecha_inicio=' + encodeURIComponent(fi) + '&fecha_fin=' + encodeURIComponent(ff);
+  /* Query string de tecnicos.ashx: SIEMPRE las dos fechas y, como
+     consulta() de qare.js, los filtros de QARE (c1, grupos, lideres) como
+     listas separadas por comas. Un filtro vacio no se manda: vacio = todos, y
+     asi la peticion sin filtros funciona aunque sql/48 no este aplicado. */
+  var FILTROS_ORG = ['c1', 'grupos', 'lideres'];
+
+  function consulta(fi, ff, filtros) {
+    var partes = ['fecha_inicio=' + encodeURIComponent(fi), 'fecha_fin=' + encodeURIComponent(ff)];
+    FILTROS_ORG.forEach(function (clave) {
+      var valores = ((filtros && filtros[clave]) || []).filter(function (v) { return v !== '' && v != null; });
+      if (valores.length) partes.push(clave + '=' + encodeURIComponent(valores.join(',')));
+    });
+    return partes.join('&');
   }
 
   /* Las cuatro tarjetas, con los campos de usp_QARE_CalidadCaptura_KPIs:
@@ -232,39 +244,62 @@
     return t.length >= 16 ? t.slice(0, 10) + ' ' + t.slice(11, 16) : t;
   }
 
-  /* Parte un texto largo en lineas de hasta `ancho` caracteres (etiquetas
-     del Pareto: Chart.js pinta un arreglo de lineas). */
-  function partirEtiqueta(t, ancho) {
-    var palabras = texto(t).split(/\s+/).filter(Boolean);
-    var lineas = [], actual = '';
-    palabras.forEach(function (p) {
-      if (actual && (actual + ' ' + p).length > ancho) { lineas.push(actual); actual = p; }
-      else actual = actual ? actual + ' ' + p : p;
-    });
-    if (actual) lineas.push(actual);
-    return lineas.length > 1 ? lineas : (lineas[0] || texto(t));
+  /* Pareto en columnas: una por patron, en el orden en que llegan (Posicion
+     ASC, lo deja asi TecnicosContrato.Preparar). Tickets van al eje principal
+     y PctAcumulado del SP al secundario; aqui no se suma ni se acumula nada. */
+  function datosPareto(filas) {
+    var lista = filas || [];
+    return {
+      nombres: lista.map(function (f) { return texto(f.PatronSolucion); }),
+      posiciones: lista.map(function (f) { return numero(f.Posicion); }),
+      tickets: lista.map(function (f) { return numero(f.Tickets); }),
+      acumulado: lista.map(function (f) { return numero(f.PctAcumulado); }),
+    };
+  }
+
+  /* Legibilidad del eje X. Con 17 patrones en horizontal los nombres se
+     encimaban; ahora se giran (Chart.js elige el angulo, hasta GIRO_MAXIMO)
+     y los dos ejes quedan siempre a la vista. Solo si la pantalla no da
+     ANCHO_COLUMNA por patron, el lienzo crece y la tarjeta se desplaza a lo
+     ancho. EJES_PARETO = lo que ocupan los dos ejes con sus titulos. */
+  var ANCHO_COLUMNA = 46;
+  var EJES_PARETO = 140;
+  var GIRO_MAXIMO = 55;
+  function anchoPareto(n) { return (n | 0) * ANCHO_COLUMNA + EJES_PARETO; }
+
+  // Rotulo del eje: el nombre del SP; si es muy largo se corta con "…" y el
+  // nombre completo sale en el tooltip.
+  var LARGO_ROTULO = 30;
+  function rotuloPareto(t) {
+    var s = texto(t).trim();
+    return s.length > LARGO_ROTULO ? s.slice(0, LARGO_ROTULO - 1).trimEnd() + '…' : s;
   }
 
   var TecnicosDatos = {
     numero: numero, entero: entero, pct: pct, normal: normal, NULO: NULO,
     rangoRapido: rangoRapido, diaMexico: diaMexico, validarRango: validarRango,
-    DIAS_MAXIMOS: DIAS_MAXIMOS, consulta: consulta,
+    DIAS_MAXIMOS: DIAS_MAXIMOS, consulta: consulta, FILTROS_ORG: FILTROS_ORG,
+    datosPareto: datosPareto, anchoPareto: anchoPareto, ANCHO_COLUMNA: ANCHO_COLUMNA,
+    rotuloPareto: rotuloPareto, GIRO_MAXIMO: GIRO_MAXIMO,
     KPIS: KPIS, tarjetasKpi: tarjetasKpi, SEGMENTOS: SEGMENTOS, segmentos: segmentos,
     COLUMNAS_TECNICOS: COLUMNAS_TECNICOS, celdasTecnico: celdasTecnico,
     CAMPOS_BUSQUEDA: CAMPOS_BUSQUEDA, estadosDe: estadosDe, filtrarDetalle: filtrarDetalle,
     paginar: paginar, claseEstado: claseEstado, claseTipo: claseTipo,
-    fechaHora: fechaHora, partirEtiqueta: partirEtiqueta,
+    fechaHora: fechaHora,
   };
   raiz.TecnicosDatos = TecnicosDatos;
 
   // ============================================================ 2. tablero
   if (typeof document === 'undefined') return;
 
-  var API = (function () {
+  function ruta(handler) {
     var yo = document.currentScript && document.currentScript.src;
-    try { return new URL('../handlers/tecnicos.ashx', yo).href; }
-    catch (e) { return 'handlers/tecnicos.ashx'; }
-  })();
+    try { return new URL('../handlers/' + handler, yo).href; }
+    catch (e) { return 'handlers/' + handler; }
+  }
+  var API = ruta('tecnicos.ashx');
+  // Las listas de Servicio / Grupos / Lideres: las mismas que usa QARE.
+  var API_CATALOGOS = ruta('backlog_catalogos.ashx');
 
   var PREFIJO = 'tec-';
   function $(id) { return document.getElementById(PREFIJO + id); }
@@ -330,25 +365,31 @@
   // --------------------------------------------------------------- Pareto
   function pintarPareto(filas, error) {
     if (grafica) { grafica.destroy(); grafica = null; }
+    $('lienzo-pareto').style.minWidth = '';
     if (error) { mensaje('pareto', error, true); $('hint-pareto').textContent = ''; return; }
     if (!filas || !filas.length) { mensaje('pareto', 'Sin patrones reconocidos en el rango.'); $('hint-pareto').textContent = ''; return; }
     mensaje('pareto', null);
     $('hint-pareto').textContent = filas.length + ' patrones · % sobre todos los tickets con patrón';
-    var etiquetas = filas.map(function (f) { return texto(f.PatronSolucion); });
+    var d = datosPareto(filas);
+    var etiquetas = d.nombres;
+    $('lienzo-pareto').style.minWidth = anchoPareto(filas.length) + 'px';
     grafica = new DashboardBarChart({
       canvas: $('chart-pareto'),
-      etiquetas: etiquetas.map(function (t) { return partirEtiqueta(t, 14); }),
+      etiquetas: etiquetas.map(rotuloPareto),
       formato: function (v) { return NUM.format(v); },
-      barra: { maxBarThickness: 64 },
+      barra: { maxBarThickness: 56 },
       datasets: [
         { type: 'bar', label: 'Tickets', yAxisID: 'y', order: 2, backgroundColor: Paleta.AZUL_SERIE,
-          data: filas.map(function (f) { return numero(f.Tickets); }) },
+          data: d.tickets },
         { type: 'line', label: '% acumulado', yAxisID: 'y2', order: 1,
-          data: filas.map(function (f) { return numero(f.PctAcumulado); }),
+          data: d.acumulado,
           borderColor: COLOR_ACUMULADO, backgroundColor: COLOR_ACUMULADO,
           borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, tension: 0 },
       ],
       opciones: {
+        // Columnas verticales: patrones en X, tickets en Y. Explicito para que
+        // un default global de Chart.js no lo voltee.
+        indexAxis: 'x',
         maintainAspectRatio: false,
         layout: { padding: { top: 22, right: 8, left: 8 } },
         interaction: { mode: 'index', intersect: false },
@@ -356,18 +397,23 @@
           legend: { display: true, position: 'bottom', labels: { boxWidth: 12, color: TINTA.etiqueta, font: { size: 12 } } },
           tooltip: {
             callbacks: {
-              title: function (items) { return items.length ? etiquetas[items[0].dataIndex] : ''; },
+              title: function (items) {
+                if (!items.length) return '';
+                var f = filas[items[0].dataIndex];
+                return (f.Posicion == null ? '' : '#' + f.Posicion + ' · ') + etiquetas[items[0].dataIndex];
+              },
               label: function (item) {
                 var f = filas[item.dataIndex];
                 return item.datasetIndex === 0
                   ? entero(f.Tickets) + ' tickets · ' + pct(f.Porcentaje)
-                  : 'Acumulado: ' + pct(f.PctAcumulado);
+                  : 'Acumulado: ' + pct(f.PctAcumulado) + ' (' + entero(f.TicketsAcumulados) + ' tickets)';
               },
             },
           },
         },
         scales: {
-          x: { ticks: { color: TINTA.etiqueta, autoSkip: false, maxRotation: 0, font: { size: 11.5 } }, grid: { display: false } },
+          x: { ticks: { color: TINTA.etiqueta, autoSkip: false, minRotation: 0, maxRotation: GIRO_MAXIMO, font: { size: 11 } },
+               grid: { display: false } },
           y: { beginAtZero: true, grace: '8%', ticks: { precision: 0, color: TINTA.eje }, grid: { color: TINTA.rejilla },
                title: { display: true, text: 'Tickets', color: TINTA.eje } },
           y2: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false },
@@ -562,6 +608,7 @@
   function cargar(fondo) {
     fondo = fondo === true;
     var fi = $('f-inicio').value, ff = $('f-fin').value;
+    var filtros = filtrosElegidos();
 
     if (location.protocol !== 'http:' && location.protocol !== 'https:') {
       fallo(new Error('Esta pagina necesita el servidor: abrela desde el sitio publicado en IIS o desde la pestaña Técnicos del tablero.'));
@@ -577,7 +624,7 @@
     var token = ++peticion;
     if (!fondo) { $('error').hidden = true; enEspera(); }
     enVuelo++;
-    return pedir(consulta(fi, ff))
+    return pedir(consulta(fi, ff, filtros))
       .then(function (d) {
         if (token !== peticion) return;
         $('error').hidden = true;
@@ -624,6 +671,54 @@
     marcarRapido(dias);
   }
 
+  // ------------------------------------------------- filtros de QARE
+  // Mismo marcado, mismas listas y mismo comportamiento que qare.js.
+  var SELECT_FILTRO = { c1: 'f-c1', grupos: 'f-grupos', lideres: 'f-lideres' };
+
+  function seleccionados(id) {
+    return Array.prototype.map.call($(id).selectedOptions, function (o) { return o.value; });
+  }
+
+  function filtrosElegidos() {
+    var f = {};
+    FILTROS_ORG.forEach(function (clave) { f[clave] = seleccionados(SELECT_FILTRO[clave]); });
+    return f;
+  }
+
+  /* Las listas, una vez al arrancar y sin frenar la primera carga: si fallan,
+     Tecnicos sigue funcionando sin filtros y el error va a la consola. */
+  function cargarCatalogos() {
+    return fetch(API_CATALOGOS, { headers: { 'Accept': 'application/json' }, cache: 'no-store' })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('backlog_catalogos.ashx respondio ' + resp.status + '.');
+        return resp.json();
+      })
+      .then(function (c) {
+        Catalogos.llenar($('f-c1'), (c && c.c1) || []);
+        Catalogos.llenar($('f-grupos'), (c && c.grupos) || []);
+        Catalogos.llenar($('f-lideres'), (c && c.lideres) || []);
+      })
+      .catch(function (err) { console.error('[Tecnicos catalogos]', err); });
+  }
+
+  // Como QARE: los cambios seguidos de los multiselect van en una sola peticion.
+  var ESPERA_AUTO = 250;
+  var cargaProgramada = null;
+  function programarCarga() {
+    clearTimeout(cargaProgramada);
+    cargaProgramada = setTimeout(function () { cargaProgramada = null; cargar(); }, ESPERA_AUTO);
+  }
+
+  // Como QARE: "Limpiar" quita solo los tres filtros y las fechas se quedan.
+  // El evento change repinta el desplegable y programa la recarga.
+  function limpiarFiltros() {
+    FILTROS_ORG.forEach(function (clave) {
+      var sel = $(SELECT_FILTRO[clave]);
+      Array.prototype.forEach.call(sel.options, function (o) { o.selected = false; });
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+
   var esperaBusqueda = null;
   function conectar() {
     document.querySelectorAll('#tec-filtros [data-dias]').forEach(function (b) {
@@ -634,6 +729,10 @@
     });
     $('reintentar').addEventListener('click', function () { cargar(); });
     if (window.RefrescoAuto) RefrescoAuto.cablearBoton($('btn-actualizar'), actualizarAhora);
+    FILTROS_ORG.forEach(function (clave) {
+      $(SELECT_FILTRO[clave]).addEventListener('change', programarCarga);
+    });
+    $('btn-limpiar').addEventListener('click', limpiarFiltros);
 
     $('tabla-tecnicos').addEventListener('click', function (ev) {
       var tr = ev.target.closest && ev.target.closest('tr[data-i]');
@@ -676,7 +775,12 @@
     arrancado = true;
     Barras.aplicarDefaults();
     ponerRango(DIAS_POR_OMISION);
+    /* Como qare.js: embebido, el Desplegable.montar(document) de dashboard.js
+       corrio antes de que existiera este marcado; se monta aqui sobre la raiz
+       del modulo (montar() es idempotente). */
+    if (window.Desplegable) Desplegable.montar(document.getElementById('tab-tecnicos') || document);
     conectar();
+    cargarCatalogos();
     cargar();
   }
 

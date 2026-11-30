@@ -174,8 +174,85 @@ var ids = {};
 var faltan = Object.keys(ids).filter(function (id) { return pagina.indexOf('id="tec-' + id + '"') === -1; });
 Check('cada id que pide tecnicos.js existe en tecnicos.html', [], faltan);
 
-Check('tecnicos.js solo habla con tecnicos.ashx', ['tecnicos.ashx'],
+Check('tecnicos.js solo habla con tecnicos.ashx y las listas de QARE', ['tecnicos.ashx', 'backlog_catalogos.ashx'],
   (fuente.match(/[a-z_]+\.ashx/g) || []).filter(function (v, i, a) { return a.indexOf(v) === i; }));
+
+// --- filtros: los mismos que QARE -------------------------------------------------
+// qare.js real, cargado igual que tecnicos.js: se compara contra su parte pura.
+var ventanaQ = {};
+var fuenteQ = leer('qare/qare.js');
+(new Function('window', fuenteQ))(ventanaQ);
+var Q = ventanaQ.QareDatos;
+var paginaQ = leer('qare/qare.html');
+
+Check('F1 mismos filtros que QARE', Q.FILTROS_ORG, T.FILTROS_ORG);
+var casos = [
+  {},
+  { c1: ['Aplicaciones'] },
+  { c1: ['A', 'B'], grupos: ['Mesa de Servicio'], lideres: ['Sin Torre'] },
+  { grupos: ['', null, 'G, con coma', 'Ñandú & co'] },
+  { lideres: [] },
+];
+Check('F2 consulta() da el mismo query string que la de QARE', casos.map(function (f) { return Q.consulta('2026-11-13', '2026-11-27', f); }),
+  casos.map(function (f) { return T.consulta('2026-11-13', '2026-11-27', f); }));
+Check('F3 un filtro vacio no se manda (sin filtros = la peticion de antes)', 'fecha_inicio=2026-11-13&fecha_fin=2026-11-27',
+  T.consulta('2026-11-13', '2026-11-27', { c1: [], grupos: [''], lideres: [null] }));
+Check('F4 la lista viaja separada por comas, codificada', 'fecha_inicio=2026-11-13&fecha_fin=2026-11-27&c1=A%2CB&lideres=Sin%20Torre',
+  T.consulta('2026-11-13', '2026-11-27', { c1: ['A', 'B'], lideres: ['Sin Torre'] }));
+
+// Rotulo y control de cada filtro, igual que en qare.html.
+function campoFiltro(html, prefijo, clave) {
+  var re = new RegExp('<label for="' + prefijo + 'f-' + clave + '">([^<]*)</label>\\s*<select id="' + prefijo + 'f-' + clave + '"( multiple)?></select>');
+  var m = re.exec(html);
+  return m ? [m[1], !!m[2]] : null;
+}
+Check('F5 mismos rotulos y multiselect que QARE',
+  ['c1', 'grupos', 'lideres'].map(function (k) { return campoFiltro(paginaQ, 'qare-', k); }),
+  ['c1', 'grupos', 'lideres'].map(function (k) { return campoFiltro(pagina, 'tec-', k); }));
+Check('F6 boton Limpiar como el de QARE', /<button class="btn gris" id="qare-btn-limpiar" type="button">Limpiar<\/button>/.test(paginaQ),
+  /<button class="btn gris" id="tec-btn-limpiar" type="button">Limpiar<\/button>/.test(pagina));
+
+/* Mismo comportamiento: el cuerpo de las funciones de filtros es el de
+   qare.js (sin comentarios ni espacios y con el prefijo de cada modulo). */
+function cuerpo(src, nombre) {
+  var i = src.indexOf('function ' + nombre + '(');
+  if (i < 0) return null;
+  var j = src.indexOf('{', i), nivel = 0, k = j;
+  for (; k < src.length; k++) {
+    if (src[k] === '{') nivel++;
+    else if (src[k] === '}' && --nivel === 0) break;
+  }
+  return src.slice(j, k + 1).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, '')
+    .replace(/QARE|Tecnicos/g, 'MODULO');
+}
+Check('F7 seleccionados / filtrosElegidos / limpiarFiltros / programarCarga / cargarCatalogos = qare.js',
+  ['seleccionados', 'filtrosElegidos', 'limpiarFiltros', 'programarCarga', 'cargarCatalogos'].map(function (n) { return cuerpo(fuenteQ, n); }),
+  ['seleccionados', 'filtrosElegidos', 'limpiarFiltros', 'programarCarga', 'cargarCatalogos'].map(function (n) { return cuerpo(fuente, n); }));
+Check('F8 misma espera de auto-aplicado y mismo mapa de selects',
+  [/var ESPERA_AUTO = (\d+);/.exec(fuenteQ)[1], /var SELECT_FILTRO = (\{[^}]*\});/.exec(fuenteQ)[1]],
+  [/var ESPERA_AUTO = (\d+);/.exec(fuente)[1], /var SELECT_FILTRO = (\{[^}]*\});/.exec(fuente)[1]]);
+Check('F9 la seleccion entra en la UNICA peticion (consulta con filtros)', true,
+  /var filtros = filtrosElegidos\(\);[\s\S]*pedir\(consulta\(fi, ff, filtros\)\)/.test(fuente));
+// El unico filtro del navegador es el de la evidencia (buscar, estado, firma).
+Check('F10 los filtros de QARE no filtran filas en el navegador', false,
+  /c1|grupos|lideres|Lider|C1/.test(cuerpo(fuente, 'filtrarDetalle')));
+
+// --- Pareto vertical --------------------------------------------------------------
+var filasPareto = [
+  { Posicion: 1, PatronSolucion: 'ACTUALIZACION / INSTALACION', Tickets: 278, Porcentaje: 13.83, TicketsAcumulados: 278, PctAcumulado: 13.83 },
+  { Posicion: 2, PatronSolucion: 'REINICIO', Tickets: 273, Porcentaje: 13.58, TicketsAcumulados: 551, PctAcumulado: null },
+  { Posicion: 3, PatronSolucion: 'X', Tickets: null, Porcentaje: null, TicketsAcumulados: 551, PctAcumulado: 99.004 },
+];
+var dp = T.datosPareto(filasPareto);
+Check('G1 columnas en el orden recibido (Posicion)', [1, 2, 3], dp.posiciones);
+Check('G2 Tickets tal cual, NULL sigue NULL', [278, 273, null], dp.tickets);
+Check('G3 la linea es PctAcumulado del SP, sin recalcular', [13.83, null, 99.004], dp.acumulado);
+Check('G4 sin filas, series vacias', { nombres: [], posiciones: [], tickets: [], acumulado: [] }, T.datosPareto(null));
+Check('G5 ancho minimo por columna', [140, 140 + 17 * T.ANCHO_COLUMNA], [T.anchoPareto(0), T.anchoPareto(17)]);
+Check('G6 rotulo largo se corta con …; corto, intacto', ['REINICIO', 'RESTABLECIMIENTO DE CONTRASENA', 'UN NOMBRE DE PATRON MUY LARGO…'],
+  ['REINICIO', 'RESTABLECIMIENTO DE CONTRASENA', 'UN NOMBRE DE PATRON MUY LARGO QUE NO CABE'].map(T.rotuloPareto));
+Check('G7 la grafica fija indexAxis x y el eje secundario 0-100', true,
+  /indexAxis: 'x'/.test(fuente) && /y2: \{ position: 'right', min: 0, max: 100/.test(fuente));
 Check('QARE no conoce a Tecnicos', false, /tecnicos/i.test(leer('qare/qare.js')) || /tecnicos/i.test(leer('handlers/qare.ashx')));
 Check('QA no conoce a Tecnicos', false, /tecnicos\.ashx|TableroTecnicos/.test(leer('qa/qa.js')));
 Check('Tecnicos no usa el contrato de QARE', false,

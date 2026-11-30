@@ -8,9 +8,12 @@
 //
 // PETICION
 //   GET tecnicos.ashx[?fecha_inicio=aaaa-mm-dd][&fecha_fin=aaaa-mm-dd]
+//                    [&c1=...][&grupos=...][&lideres=...]
 //   Sin fechas: los 15 dias que terminan HOY (dia de Mexico). Las dos fechas
 //   llegan SIEMPRE a los cuatro SP: con NULL leerian todo el historial.
-//   No hay mas filtros en esta version: ver TecnicosContrato, FILTROS.
+//   c1 / grupos / lideres: los multiselect, listas separadas por comas, leidos
+//   con BacklogUtil.Filtros igual que en qare.ashx (vacio = sin filtro). El
+//   mismo valor llega a los CUATRO SP; ver TecnicosQueries, FILTROS.
 //
 // RESPUESTA 200
 //   {
@@ -58,7 +61,7 @@ public class Tecnicos : IHttpHandler
                 DashboardDataInfo.HoyEnPresentacion(),
                 out inicio, out fin);
 
-            var r = TecnicosQueries.Consultar(inicio, fin);
+            var r = TecnicosQueries.Consultar(inicio, fin, BacklogUtil.Filtros(context.Request));
 
             foreach (var fallo in r.Fallos)
                 DashboardHandler.Registrar("tecnicos.ashx " + fallo.Key, fallo.Value);
