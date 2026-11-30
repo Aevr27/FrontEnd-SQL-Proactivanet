@@ -504,8 +504,8 @@ public class AdminIniciativasSolicitudes : IHttpHandler
             };
         }
         // Fuera del try: el catch de arriba diria "no confirmado" de una
-        // solicitud ya guardada. Ya con el COMMIT; Repetida = reintento, sin
-        // aviso. No lanza.
+        // solicitud ya guardada. Ya con el COMMIT; Repetida = reintento, que
+        // solo avisa si recupera un aviso perdido (AvisoNuevaSolicitud). No lanza.
         var aviso = AvisoNuevaSolicitud.Cambio(enviado.IdSolicitud, enviado.Repetida, id, rol);
         return new Dictionary<string, object>
         {

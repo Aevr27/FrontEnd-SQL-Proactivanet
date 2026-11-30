@@ -231,6 +231,8 @@ public static class SolicitudesCambioHttpSmoke
     // confirmada (NEW_REQUEST|Change request|correo|nombre|#id|fecha); ninguno
     // si es repetida o si la base o la validacion fallan; correo / nombre sin
     // resolver = posicion vacia; un fallo del aviso no cambia la respuesta.
+    // AV11-12: tras un COMMIT sin respuesta, el reintento recupera UN aviso
+    // solo dentro de la ventana y una sola vez.
     sealed class TransporteAvisoFalso : ITransporteAvisoTeams
     {
         public int Estado = 202;
@@ -269,6 +271,7 @@ public static class SolicitudesCambioHttpSmoke
         AvisoNuevaSolicitud.AhoraUtc = delegate { return new DateTime(2026, 11, 19, 18, 0, 0, DateTimeKind.Utc); };
         AvisoNuevaSolicitud.SolicitanteCambio = AvisoNuevaSolicitud.ResolverSolicitanteCambio;
         var fuenteAntes = NombreSolicitante.Fuente;
+        var fechaCambioAntes = AvisoNuevaSolicitud.FechaCambioUtc;
         NombreSolicitante.Fuente = new SinFichas();
         PersistenciaSolicitudesCambio.ForzadaParaPruebas = true;
         int estado; string cuerpo;
@@ -335,9 +338,41 @@ public static class SolicitudesCambioHttpSmoke
             Correr("POST", "accion=enviar", MOD, envioValido, out estado);
             Check("AV10 dos solicitudes nuevas = dos avisos, cada una con su numero", "#58|#59",
                   t.Cuerpos.Count == 2 ? Texto(t.Cuerpos[0]).Split('|')[4] + "|" + Texto(t.Cuerpos[1]).Split('|')[4] : "n=" + t.Cuerpos.Count);
+
+            // AV11 COMMIT y luego timeout (500 EnvioNoConfirmado, sin aviso); el
+            // reintento con la MISMA llave (Repetida = 1) recupera UN aviso si la
+            // solicitud es reciente; el siguiente reintento ya no.
+            var fechaCambio = (DateTime?)new DateTime(2026, 11, 19, 17, 55, 0, DateTimeKind.Utc);
+            AvisoNuevaSolicitud.FechaCambioUtc = delegate { return fechaCambio; };
+            t.Cuerpos.Clear(); alm.IdEnviar = 60; alm.LanzarOtroAlEnviar = new TimeoutException("sql tras COMMIT");
+            cuerpo = Correr("POST", "accion=enviar", MOD, envioValido, out estado);
+            Check("AV11 primer envio no confirmado: 500 sin aviso", "500|0", estado + "|" + t.Cuerpos.Count);
+            alm.LanzarOtroAlEnviar = null; alm.RepetidaEnviar = true;
+            cuerpo = Correr("POST", "accion=enviar", MOD, envioValido, out estado);
+            Check("AV11 reintento (Repetida): 200 enviada y UN aviso recuperado", "200|True|1|NEW_REQUEST|Change request|t_mod@soriana.com|Mod Uno|#60|2026-11-19",
+                  estado + "|" + cuerpo.Contains("\"repetida\":true") + "|" + t.Cuerpos.Count + "|" + (t.Cuerpos.Count == 1 ? Texto(t.Cuerpos[0]) : ""));
+            Check("AVD11 reintento recuperado: aviso_teams = Enviado", "Enviado", Aviso(cuerpo));
+            t.Cuerpos.Clear();
+            cuerpo = Correr("POST", "accion=enviar", MOD, envioValido, out estado);
+            Check("AV11 segundo reintento: sin duplicado (NoAplica)", "200|0|NoAplica", estado + "|" + t.Cuerpos.Count + "|" + Aviso(cuerpo));
+
+            // AV12 repetida vieja (fuera de la ventana), sin fecha o con la lectura caida: no avisa y responde 200.
+            alm.IdEnviar = 61; fechaCambio = new DateTime(2026, 11, 19, 17, 0, 0, DateTimeKind.Utc);
+            t.Cuerpos.Clear();
+            cuerpo = Correr("POST", "accion=enviar", MOD, envioValido, out estado);
+            Check("AV12 repetida fuera de la ventana: 200 sin aviso", "200|0|NoAplica", estado + "|" + t.Cuerpos.Count + "|" + Aviso(cuerpo));
+            alm.IdEnviar = 62; fechaCambio = null;
+            cuerpo = Correr("POST", "accion=enviar", MOD, envioValido, out estado);
+            Check("AV12 repetida sin fecha: 200 sin aviso", "200|0|NoAplica", estado + "|" + t.Cuerpos.Count + "|" + Aviso(cuerpo));
+            alm.IdEnviar = 63;
+            AvisoNuevaSolicitud.FechaCambioUtc = delegate { throw new InvalidOperationException("detalle caido"); };
+            cuerpo = Correr("POST", "accion=enviar", MOD, envioValido, out estado);
+            Check("AV12 lectura de la fecha falla: 200 sin aviso", "200|True|0|NoAplica",
+                  estado + "|" + cuerpo.Contains("\"enviada\":true") + "|" + t.Cuerpos.Count + "|" + Aviso(cuerpo));
         }
         finally
         {
+            AvisoNuevaSolicitud.FechaCambioUtc = fechaCambioAntes;
             PersistenciaSolicitudesCambio.ForzadaParaPruebas = null;
             NombreSolicitante.Fuente = fuenteAntes;
             AvisoNuevaSolicitud.Avisador = delegate { return AvisoTeams.Sitio; };
