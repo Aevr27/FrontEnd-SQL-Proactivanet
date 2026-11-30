@@ -14,9 +14,10 @@
 //
 // LA MISMA CONSULTA
 // -----------------
-//   LeerVolumen(cn, "dbo.vw_TBSlotCAT", "Slot", "[Categoria V2]", 0): el
-//   mismo SELECT ... SUM([Total general]) ... GROUP BY Slot, [Categoria V2]
-//   con el que Experiencia arma su volumen (ExperienciaQueries.Construir).
+//   LeerVolumen(cn, "dbo.vw_TBSlotCAT", "Slot", "[Categoria V2]", 0): la
+//   misma lectura (ExperienciaQueries.LECTURA_SLOT_CAT, las filas de
+//   vw_TBSlotCAT por Slot y [Categoria V2]) con la que Experiencia arma su
+//   volumen (ExperienciaQueries.Construir).
 //   Aqui solo se conserva el periodo 0.
 //
 // LA MISMA LLAVE
