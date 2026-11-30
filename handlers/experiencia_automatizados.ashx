@@ -15,9 +15,9 @@
 //                            completos de 30 dias que acaban en fecha_fin;
 //                            mes: meses completos de un solo año.
 //     tipo=inc|req           opcional, el mismo de kpis.ashx (TipoRegistroSla).
-//     ti=excluir [&ti_permisos=dejar]
-//                            opcional: "Sin TI a TI" (TicketTIaTI), para que
-//                            "Volumen - Automatizado" reste lo mismo que se ve.
+//     ti=excluir             opcional: "Sin TI a TI" (TicketTIaTI), para que
+//                            "Volumen - Cierres de incidentes masivos" reste lo
+//                            mismo que se ve.
 //
 // Respuesta:
 //

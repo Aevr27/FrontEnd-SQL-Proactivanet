@@ -75,6 +75,14 @@ var cp = require('child_process');
 
 var raiz = path.join(__dirname, '..', '..');
 function limpiar(s) { return s.split(String.fromCharCode(13)).join(''); }
+// Las versiones viejas de git se comparan por comportamiento: con los textos
+// de hoy ("Automatizados SLA" paso a "Cierres de incidentes masivos").
+function conNombresNuevos(s) {
+  return s.split('Volumen - Automatizado').join('Volumen - Cierres de incidentes masivos')
+    .split('Automatizados SLA').join('Cierres de incidentes masivos')
+    .split('tickets resueltos por bot ').join('cierres de incidentes masivos ')
+    .split('Los automatizados SLA no').join('Los cierres de incidentes masivos no');
+}
 var fuente = limpiar(fs.readFileSync(path.join(raiz, 'experiencia', 'experiencia.js'), 'utf8'));
 var html = limpiar(fs.readFileSync(path.join(raiz, 'experiencia', 'experiencia.html'), 'utf8'));
 var FUENTE = fuente;   // la de arnes() si no se le pasa otra
@@ -324,17 +332,17 @@ Check('G3 serie de barras por detras de la linea', ['bar', 1], [con.data.dataset
 Check('G9 Call Center pinta sus barras con Paleta.porIndice(0) = #2563eb', [true, '#2563eb', '#2563eb'],
   [/const AZUL = Paleta\.porIndice\(0\)/.test(fs.readFileSync(path.join(raiz, 'dashboard.js'), 'utf8')),
    PALETA.porIndice(0), PALETA.AZUL_SERIE]);
-Check('G9 barras Automatizados SLA en #2563eb, sin borde de otro color', ['#2563eb', undefined],
+Check('G9 barras Cierres de incidentes masivos en #2563eb, sin borde de otro color', ['#2563eb', undefined],
   [con.data.datasets[1].backgroundColor, con.data.datasets[1].borderColor]);
-Check('G9 la muestra de la leyenda es el mismo azul', true, /<i style="background:#2563eb"><\/i>Automatizados SLA/.test(A.elementos.legendEvol.innerHTML));
+Check('G9 la muestra de la leyenda es el mismo azul', true, /<i style="background:#2563eb"><\/i>Cierres de incidentes masivos/.test(A.elementos.legendEvol.innerHTML));
 Check('G9 la linea conserva sus colores', ['#p', 'rgba(47,143,107,.14)'], [con.data.datasets[0].borderColor, con.data.datasets[0].backgroundColor]);
 Check('G4 tooltip linea sin cambio', 'Volumen: 20',
   con.options.plugins.tooltip.callbacks.label({ datasetIndex: 0, dataIndex: 1, raw: 20 }));
-Check('G4 tooltip barra / hueco', ['Automatizados SLA: 0', 'Automatizados SLA: sin dato'],
+Check('G4 tooltip barra / hueco', ['Cierres de incidentes masivos: 0', 'Cierres de incidentes masivos: sin dato'],
   [con.options.plugins.tooltip.callbacks.label({ datasetIndex: 1, dataIndex: 1, raw: 0 }),
    con.options.plugins.tooltip.callbacks.label({ datasetIndex: 1, dataIndex: 0, raw: null })]);
 Check('G5 leyenda con las dos series', true,
-  /Volumen total[\s\S]*Automatizados SLA/.test(A.elementos.legendEvol.innerHTML));
+  /Volumen total[\s\S]*Cierres de incidentes masivos/.test(A.elementos.legendEvol.innerHTML));
 Check('G5 el HTML trae el contenedor de la leyenda', true, html.indexOf('id="legendEvol"') >= 0);
 
 A.modo('mes');
@@ -343,7 +351,7 @@ A.estado('mes', { estado: 'listo', valores: { 8: 12, 9: 0, 10: 6 } });
 var mes = A.evol();
 Check('G6 Mes: linea identica con y sin barras', sinFunciones(mesAntes.data.datasets[0]), sinFunciones(mes.data.datasets[0]));
 Check('G6 Mes: mes en curso con el real, sin pronostico', [12, 0, 6], mes.data.datasets[1].data);
-Check('G6 Mes: tooltip del mes en curso sin pronostico', ['Automatizados SLA: 6', 'Volumen: 30'],
+Check('G6 Mes: tooltip del mes en curso sin pronostico', ['Cierres de incidentes masivos: 6', 'Volumen: 30'],
   [mes.options.plugins.tooltip.callbacks.label({ datasetIndex: 1, dataIndex: 2, raw: 6 }),
    mes.options.plugins.tooltip.callbacks.label({ datasetIndex: 0, dataIndex: 2, raw: 30 })]);
 Check('G6 Mes: la linea del mes en curso es el real y sin punto distinto', [[40, 50, 30], 3, '#d'],
@@ -377,7 +385,7 @@ function conFiltro(d, p, m, s, t) {
 var libre = conFiltro();
 Check('M0 sin filtros: barras con el total (antiguo -> reciente)', [2, [5, 0, 3]], [libre.series, libre.barras]);
 Check('M0 sin filtros: resta el total (9000 - 3)', '8997', libre.tarjeta.v);
-var DEL_FILTRO = 'Automatizados SLA (resueltos, dueños del filtro)';
+var DEL_FILTRO = 'Cierres de incidentes masivos (resueltos, dueños del filtro)';
 [['M1 Director', ['Dir A'], [4, 0, 2], '8998'],
  ['M1 PO', ['', 'PO Y'], [0, 0, 1], '8999'],
  ['M1 Manager', ['', '', 'Mgr'], [4, 0, 2], '8998'],
@@ -389,10 +397,10 @@ var DEL_FILTRO = 'Automatizados SLA (resueltos, dueños del filtro)';
   Check(c[0] + ': barras solo de esos dueños y la leyenda lo dice', [2, c[2], true, true],
     [r.series, r.barras, r.leyenda.indexOf(DEL_FILTRO) >= 0, r.offset]);
   Check(c[0] + ': la linea es identica a la de sin dueños', sinFunciones(mBase.data.datasets[0]), r.linea);
-  Check(c[0] + ': la tarjeta resta solo lo de esos dueños, nunca N/D', ['Volumen - Automatizado', c[3]],
+  Check(c[0] + ': la tarjeta resta solo lo de esos dueños, nunca N/D', ['Volumen - Cierres de incidentes masivos', c[3]],
     [r.tarjeta.l, r.tarjeta.v]);
   Check(c[0] + ': el pie da los dos terminos', true,
-    r.tarjeta.f === '9000 − ' + (9000 - Number(c[3])) + ' Automatizados SLA');
+    r.tarjeta.f === '9000 − ' + (9000 - Number(c[3])) + ' Cierres de incidentes masivos');
 });
 (function () {
   var a = conFiltro('Dir A').barras, b = conFiltro('Dir B').barras, t = conFiltro().barras;
@@ -402,7 +410,7 @@ var DEL_FILTRO = 'Automatizados SLA (resueltos, dueños del filtro)';
 var vuelta = conFiltro();
 Check('M3 quitar los filtros pinta lo mismo que antes de filtrar', sinFunciones(libre), sinFunciones(vuelta));
 Check('M3 quitar los filtros restaura leyenda global y resta', [true, '8997'],
-  [/Automatizados SLA \(resueltos, global\)/.test(vuelta.leyenda), vuelta.tarjeta.v]);
+  [/Cierres de incidentes masivos \(resueltos, global\)/.test(vuelta.leyenda), vuelta.tarjeta.v]);
 M.modo('mes');
 M.estado('mes', { estado: 'listo', valores: { 8: 1, 9: 2, 10: 3 },
   duenos: [{ periodo: 10, director: 'Dir A', po: 'PO X', manager: 'Mgr', so: 'SO X', automatizados: 2 }] });
@@ -491,7 +499,7 @@ conFiltro();
      bot.filter(function (t) { return CATS[t.cat].manager === CAMPA && esSorIA(t); }).length]);
   var mezcla = tarjetaCon(false, true, CAMPA), ahora = tarjetaCon(true, true, CAMPA);
   Check('S2 Campa con poblaciones distintas: 226 - 236 = -10 (la falla)', '-10', mezcla.v);
-  Check('S2 Campa con SorIA en los dos terminos: 667 - 236 = 431', ['431', '667 − 236 Automatizados SLA'], [ahora.v, ahora.f]);
+  Check('S2 Campa con SorIA en los dos terminos: 667 - 236 = 431', ['431', '667 − 236 Cierres de incidentes masivos'], [ahora.v, ahora.f]);
   Check('S3 sin filtros: (667 + 350) - (236 + 52) = 729', '729', tarjetaCon(true, true).v);
   Check('S3 otro Manager: 350 - 52 = 298 (sus SorIA en los dos lados)', '298', tarjetaCon(true, true, OTRO).v);
   Check('S4 SO Laura (casi todo SorIA): 459 - 228 = 231', '231',
@@ -500,8 +508,8 @@ conFiltro();
 
 // ---- K) tarjeta ---------------------------------------------------------
 var K = arnes();
-var AYUDA = 'Aproximación: tickets registrados en el periodo menos tickets resueltos por bot en el mismo periodo. ' +
-  'Los automatizados SLA no necesariamente son un subconjunto del volumen registrado.';
+var AYUDA = 'Aproximación: tickets registrados en el periodo menos cierres de incidentes masivos en el mismo periodo. ' +
+  'Los cierres de incidentes masivos no necesariamente son un subconjunto del volumen registrado.';
 // El aviso va en el title del rotulo, nunca como texto en el pie.
 function sinAvisoEnPie(t) { return !/Aprox|subconjunto/i.test(t.f); }
 Check('K1 sin pedir / cargando: no resta', ['…', '…'], [K.tarjeta(9000).v,
@@ -519,8 +527,8 @@ K.estado('slot', { estado: 'listo', valores: { 0: 0 } });
 Check('K4 automatizados en cero: 9000 - 0 = 9000', '9000', K.tarjeta(9000).v);
 K.estado('slot', { estado: 'listo', valores: { 0: 1500, 1: 99 } });
 var k5 = K.tarjeta(9000);
-Check('K5 9000 - 1500 = 7500 con el SLOT 0', ['Volumen - Automatizado', '7500'], [k5.l, k5.v]);
-Check('K5 el pie da solo los dos terminos; el aviso va en el tooltip', ['9000 − 1500 Automatizados SLA', AYUDA],
+Check('K5 9000 - 1500 = 7500 con el SLOT 0', ['Volumen - Cierres de incidentes masivos', '7500'], [k5.l, k5.v]);
+Check('K5 el pie da solo los dos terminos; el aviso va en el tooltip', ['9000 − 1500 Cierres de incidentes masivos', AYUDA],
   [k5.f, k5.t]);
 Check('K5 el tooltip va en todos los estados y nunca en el pie', [true, true],
   (function () {
@@ -541,7 +549,7 @@ K.estado('mes', { estado: 'listo', valores: { 9: 7000, 10: 750 } });
 // Sin fecha de corte en el payload no hay pronostico: la cifra es la resta
 // real y el pie, "Volumen Real - Automatizados SLA = diferencia".
 var kp = K.tarjeta(4500);
-Check('K6 Mes sin fecha de corte: la resta real, sin rotulo de pronostico', ['3750', 'Volumen Real: 4500 - 750 = 3750', 'Volumen - Automatizado'],
+Check('K6 Mes sin fecha de corte: la resta real, sin rotulo de pronostico', ['3750', 'Volumen Real: 4500 - 750 = 3750', 'Volumen - Cierres de incidentes masivos'],
   [kp.v, kp.f, kp.l]);
 Check('K6 Mes: tooltip, sin aviso en el pie', [AYUDA, true], [kp.t, sinAvisoEnPie(kp)]);
 Check('K7 negativo: tooltip y su aviso de siempre en el pie', [AYUDA, true], [kn.t, sinAvisoEnPie(kn)]);
@@ -604,16 +612,16 @@ KP.estado('slot', { estado: 'listo', valores: { 0: 1500 } });
 var html1 = KP.kpis();
 var rotulos = (html1.match(/<div class="lbl"[^>]*>[^<]*/g) || []).map(function (x) { return x.replace(/<div class="lbl"[^>]*>/, ''); });
 var titles = (html1.match(/<div class="lbl"[^>]*>/g) || []).map(function (x) { var m = / title="([^"]*)"/.exec(x); return m ? m[1] : null; });
-Check('H5 el rotulo de Volumen - Automatizado lleva el tooltip; los demas, ninguno',
+Check('H5 el rotulo de Volumen - Cierres de incidentes masivos lleva el tooltip; los demas, ninguno',
   [null, AYUDA, null, null, null, null, null], titles);
 Check('H5 sin texto de aviso visible en la tarjeta', false, /Aprox|subconjunto/.test(html1.replace(/ title="[^"]*"/g, '')));
-Check('H3 Volumen Actual primero y Volumen - Automatizado justo despues', ['Volumen Actual (0-30d)', 'Volumen - Automatizado'],
+Check('H3 Volumen Actual primero y Volumen - Cierres de incidentes masivos justo despues', ['Volumen Actual (0-30d)', 'Volumen - Cierres de incidentes masivos'],
   rotulos.slice(0, 2));
 Check('H3 una sola tarjeta nueva y sin la de conteo', [1, false, false],
-  [rotulos.filter(function (r) { return r === 'Volumen - Automatizado'; }).length,
+  [rotulos.filter(function (r) { return r === 'Volumen - Cierres de incidentes masivos'; }).length,
    /Tickets automatizados de SLA/.test(html1), /tarjetaAutomatizados|Tickets automatizados de SLA|'Volumen sin Automatizar'/.test(fuente)]);
 var vals = (html1.match(/<div class="val">[^<]*/g) || []).map(function (x) { return x.replace('<div class="val">', ''); });
-Check('H4 por renderKPIs: Volumen Actual 9000 y Volumen - Automatizado 7500', ['9000', '7500'], vals.slice(0, 2));
+Check('H4 por renderKPIs: Volumen Actual 9000 y Volumen - Cierres de incidentes masivos 7500', ['9000', '7500'], vals.slice(0, 2));
 
 // ---- C) cifra encima de las barras ----------------------------------------
 (function () {
@@ -802,7 +810,7 @@ async function pronosticoMensual() {
   Check('P7 Volumen Actual: pronostico arriba (4500/7*31), "Volumen Real: 4500" abajo, con rotulo Pronostico',
     [String(pVol), 'Volumen Real: 4500', true], [t[0].v, t[0].f, /class="tag-pron">Pronóstico</.test(t[0].html)]);
   Check('P7 Volumen Actual en Mes ya no lleva "categorías · % del total"', false, /categorías|del total/.test(t[0].html));
-  Check('P7 Volumen - Automatizado: pronostico de la resta real (3750/7*31), con rotulo Pronostico',
+  Check('P7 Volumen - Cierres de incidentes masivos: pronostico de la resta real (3750/7*31), con rotulo Pronostico',
     [String(pDif), true], [t[1].v, /class="tag-pron">Pronóstico</.test(t[1].html)]);
   Check('P7 independientes: no es pronostico(vol) - pronostico(auto) (' + (pVol - Math.round(750 / 7 * 31)) + ')',
     true, t[1].v !== String(pVol - Math.round(750 / 7 * 31)));
@@ -825,7 +833,7 @@ async function pronosticoMensual() {
   B.modo('slot'); B.pedir('slot'); await espera();
   var ts = tarjetas(B);
   Check('P9 SLOT con fecha de corte: real, sin rotulo, pies de siempre',
-    ['9000', '1 categorías · 100% del total', '7500', '9000 − 1500 Automatizados SLA', false],
+    ['9000', '1 categorías · 100% del total', '7500', '9000 − 1500 Cierres de incidentes masivos', false],
     [ts[0].v, ts[0].f, ts[1].v, ts[1].f, /tag-pron/.test(B.kpis())]);
   var Z = arnes({ payload: PAYLOAD, traer: servidorTipo([], SLA_TIPO) }); Z.pedir('slot'); await espera();
   Check('P9 SLOT: igual que sin fecha de corte', tarjetas(Z), ts);
@@ -846,7 +854,7 @@ async function pronosticoMensual() {
      ge.options.plugins.tooltip.callbacks.label({ datasetIndex: 0, dataIndex: 1, raw: 50 })]);
   var ZM = arnes({ payload: PAYLOAD, traer: servidorTipo([], SLA_TIPO) }); ZM.modo('mes'); ZM.pedir('mes'); await espera();
   var gz = ZM.evol();
-  Check('P11 Mes: barras Automatizados SLA iguales a las de sin pronostico (reales)', [true, gz.data.datasets[1].data],
+  Check('P11 Mes: barras Cierres de incidentes masivos iguales a las de sin pronostico (reales)', [true, gz.data.datasets[1].data],
     [ge.data.datasets.length === 2, ge.data.datasets[1].data]);
   Check('P11 Mes: tooltip de barras sin pronostico', gz.options.plugins.tooltip.callbacks.label({ datasetIndex: 1, dataIndex: 2, raw: 6 }),
     ge.options.plugins.tooltip.callbacks.label({ datasetIndex: 1, dataIndex: 2, raw: 6 }));
@@ -874,7 +882,7 @@ async function pronosticoMensual() {
   B.tipo('todos'); seq.push(foto(B));
   Check('P10 Mes -> SLOT -> Mes -> Incidentes -> Todos', [
     pVol + '|' + pDif + '|Volumen Real: 4500 - 750 = 3750',
-    '9000|7500|9000 − 1500 Automatizados SLA',
+    '9000|7500|9000 − 1500 Cierres de incidentes masivos',
     pVol + '|' + pDif + '|Volumen Real: 4500 - 750 = 3750',
     Math.round(3000 / 7 * 31) + '|' + Math.round(2600 / 7 * 31) + '|Volumen Real: 3000 - 400 = 2600',
     pVol + '|' + pDif + '|Volumen Real: 4500 - 750 = 3750'], seq);
@@ -899,8 +907,8 @@ var ANTES_UNA = 'ab58e7d';    // experiencia.js con una llamada a kpis.ashx por 
 async function tipoDeRegistro() {
   var antes = null;
   try {
-    antes = limpiar(cp.execSync('git show ' + ANTES_TIPO + ':experiencia/experiencia.js',
-      { cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    antes = conNombresNuevos(limpiar(cp.execSync('git show ' + ANTES_TIPO + ':experiencia/experiencia.js',
+      { cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })));
   } catch (err) { console.log('SKIP  T1 sin git o sin ' + ANTES_TIPO + ': no se compara Todos con la version anterior'); }
 
   // T1) Todos: exactamente lo de antes, en SLOT y en Mes.
@@ -915,20 +923,20 @@ async function tipoDeRegistro() {
     Check('T1 ' + modo + ' Todos: ninguna peticion lleva ?tipo', false, hoy.urls.some(function (u) { return /[?&]tipo=/.test(u); }));
   }
   var todosSlot = await escenario(null, 'slot', 'todos');
-  Check('T1 Todos SLOT: 9000 - 1500 = 7500', ['Volumen - Automatizado', '7500', '9000 − 1500 Automatizados SLA'],
+  Check('T1 Todos SLOT: 9000 - 1500 = 7500', ['Volumen - Cierres de incidentes masivos', '7500', '9000 − 1500 Cierres de incidentes masivos'],
     [todosSlot.tarjetas[1].l, todosSlot.tarjetas[1].v, todosSlot.tarjetas[1].f]);
 
   // T2) Incidentes SLOT: volumen [Incidencia] del SLOT 0 menos automatizados Incidencia del SLOT 0.
   var inc = await escenario(null, 'slot', 'inc');
   Check('T2 Incidentes: Volumen Actual = vol_tipo.inc.slot[0]', '6000', inc.tarjetas[0].v);
-  Check('T2 Incidentes: 6000 - 1000 = 5000', ['Volumen - Automatizado', '5000', '6000 − 1000 Automatizados SLA'],
+  Check('T2 Incidentes: 6000 - 1000 = 5000', ['Volumen - Cierres de incidentes masivos', '5000', '6000 − 1000 Cierres de incidentes masivos'],
     [inc.tarjetas[1].l, inc.tarjetas[1].v, inc.tarjetas[1].f]);
   Check('T2 Incidentes: una peticion con los tres SLOTs y ?tipo=inc',
     ['2026-07-26|2026-10-23|inc'], rangosDe(inc.urls));
   Check('T2 Incidentes: barras del tipo (antiguo -> reciente), cero es cero', [0, 40, 1000], inc.barras);
   Check('T2 Incidentes: linea = vol_tipo.inc (antiguo -> reciente)', [18, 12, 6000], inc.linea.data);
   Check('T2 Incidentes: leyenda dice el tipo, sin "solo sin filtros"', [true, false],
-    [/Automatizados SLA \(resueltos, global · Incidentes\)/.test(inc.leyenda), /solo sin filtros/.test(inc.leyenda)]);
+    [/Cierres de incidentes masivos \(resueltos, global · Incidentes\)/.test(inc.leyenda), /solo sin filtros/.test(inc.leyenda)]);
   if (antes) {
     var incAntes = await escenario(antes, 'slot', 'inc');
     Check('T2 Incidentes: antes era N/D (la falla que se corrige)', 'N/D', incAntes.tarjetas[1].v);
@@ -939,7 +947,7 @@ async function tipoDeRegistro() {
 
   // T3) Requerimientos SLOT: automatizados en CERO se restan como cero.
   var req = await escenario(null, 'slot', 'req');
-  Check('T3 Requerimientos: 2500 - 0 = 2500 (cero no es sin dato)', ['2500', '2500 − 0 Automatizados SLA'],
+  Check('T3 Requerimientos: 2500 - 0 = 2500 (cero no es sin dato)', ['2500', '2500 − 0 Cierres de incidentes masivos'],
     [req.tarjetas[1].v, req.tarjetas[1].f]);
   Check('T3 Requerimientos: ?tipo=req en la peticion', ['req'],
     req.urls.map(function (u) { return new URL(u).searchParams.get('tipo'); }));
@@ -985,7 +993,7 @@ async function tipoDeRegistro() {
     return tarjetas(A)[1];
   })();
   Check('T6 dueño + tipo: Incidentes de ese Director (6000 - 700), ya no N/D',
-    ['5300', '6000 − 700 Automatizados SLA'], [conDueno.v, conDueno.f]);
+    ['5300', '6000 − 700 Cierres de incidentes masivos'], [conDueno.v, conDueno.f]);
 
   // T7) Un tipo sin datos: volumen 0 y SLA sin resueltos -> el N/D de "sin dato".
   var vacio = JSON.parse(JSON.stringify(PAYLOAD));
@@ -994,7 +1002,7 @@ async function tipoDeRegistro() {
   var V = arnes({ payload: vacio, traer: servidorTipo(urls7, { req: {} }) });
   V.tipo('req'); V.pedir('slot'); await espera();
   var v7 = tarjetas(V);
-  Check('T7 sin datos: Volumen Actual 0 y "Volumen - Automatizado" N/D de sin dato', ['0', 'N/D', 'SLA sin dato en el periodo'],
+  Check('T7 sin datos: Volumen Actual 0 y "Volumen - Cierres de incidentes masivos" N/D de sin dato', ['0', 'N/D', 'SLA sin dato en el periodo'],
     [v7[0].v, v7[1].v, v7[1].f]);
   Check('T7 sin datos: no es el aviso de filtros', false, /No disponible con filtros/.test(v7[1].f));
   Check('T7 sin datos: sin barras con valor (huecos, no ceros)', [null, null, null], (V.evol().data.datasets[1] || {}).data);
@@ -1038,8 +1046,8 @@ async function tipoDeRegistro() {
   // y los tres tipos; las demas tarjetas, iguales.
   var una = null;
   try {
-    una = limpiar(cp.execSync('git show ' + ANTES_UNA + ':experiencia/experiencia.js',
-      { cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    una = conNombresNuevos(limpiar(cp.execSync('git show ' + ANTES_UNA + ':experiencia/experiencia.js',
+      { cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })));
   } catch (err) { console.log('SKIP  E sin git o sin ' + ANTES_UNA + ': no se compara con la version anterior'); }
   if (una) {
     for (var mE of ['slot', 'mes']) {

@@ -142,13 +142,7 @@ cursor:pointer;font-size:12px;font-weight:700}
 .selrow .btn-ti:disabled{opacity:.55;cursor:default}
 .selrow .btn-ti:disabled:hover{background:var(--grad-btn);border-color:var(--g-700)}
 .selrow .btn-ti:focus-visible{outline:2px solid var(--g-800);outline-offset:2px}
-/* El boton y su casilla van juntos: si la fila se parte, se van los dos. La
-   casilla, sin el rotulo en mayusculas de .selrow label. */
 .selrow .ti-fila{display:flex;align-items:center;gap:10px}
-.selrow .casilla-ti{display:flex;align-items:center;gap:6px;min-height:34px;
-text-transform:none;letter-spacing:0;font-size:12px;color:var(--ink);cursor:pointer}
-.selrow .casilla-ti input{width:15px;height:15px;accent-color:var(--g-700);margin:0}
-.selrow .casilla-ti input:disabled{cursor:default}
 .selrow [hidden]{display:none}
 /* Que quito "Sin TI a TI": una franja entre los filtros y los KPIs. */
 .nota-ti{background:var(--g-50);border:1px solid var(--g-100);border-left:4px solid var(--g-700);
