@@ -131,13 +131,10 @@
 
     <section class="card tec-seccion">
       <h3>Principales patrones de solución<span class="hint" id="tec-hint-pareto"></span></h3>
-      <!-- Con muchos patrones el lienzo crece a lo ancho (anchoPareto en
-           tecnicos.js) y esta caja se desplaza, para no encimar los nombres. -->
-      <div class="tec-pareto-scroll">
-        <div class="lienzo tec-lienzo-pareto" id="tec-lienzo-pareto">
-          <canvas id="tec-chart-pareto"></canvas>
-          <p class="tec-msg" id="tec-msg-pareto">Calculando…</p>
-        </div>
+      <!-- El alto lo fija altoPareto (tecnicos.js): un renglon por patron. -->
+      <div class="lienzo tec-lienzo-pareto" id="tec-lienzo-pareto">
+        <canvas id="tec-chart-pareto"></canvas>
+        <p class="tec-msg" id="tec-msg-pareto">Calculando…</p>
       </div>
     </section>
 

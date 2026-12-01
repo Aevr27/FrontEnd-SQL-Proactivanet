@@ -244,7 +244,7 @@
     return t.length >= 16 ? t.slice(0, 10) + ' ' + t.slice(11, 16) : t;
   }
 
-  /* Pareto en columnas: una por patron, en el orden en que llegan (Posicion
+  /* Pareto: una barra por patron, en el orden en que llegan (Posicion
      ASC, lo deja asi TecnicosContrato.Preparar). Tickets van al eje principal
      y PctAcumulado del SP al secundario; aqui no se suma ni se acumula nada. */
   function datosPareto(filas) {
@@ -257,19 +257,17 @@
     };
   }
 
-  /* Legibilidad del eje X. Con 17 patrones en horizontal los nombres se
-     encimaban; ahora se giran (Chart.js elige el angulo, hasta GIRO_MAXIMO)
-     y los dos ejes quedan siempre a la vista. Solo si la pantalla no da
-     ANCHO_COLUMNA por patron, el lienzo crece y la tarjeta se desplaza a lo
-     ancho. EJES_PARETO = lo que ocupan los dos ejes con sus titulos. */
-  var ANCHO_COLUMNA = 46;
-  var EJES_PARETO = 140;
-  var GIRO_MAXIMO = 55;
-  function anchoPareto(n) { return (n | 0) * ANCHO_COLUMNA + EJES_PARETO; }
+  /* Barras acostadas: un patron por renglon, nombre completo legible sin
+     girarlo y sin desplazar la tarjeta a lo ancho. El lienzo crece a lo alto,
+     ALTO_FILA por patron; EJES_PARETO = los dos ejes de valor (arriba y
+     abajo) con sus titulos, mas la leyenda. */
+  var ALTO_FILA = 30;
+  var EJES_PARETO = 120;
+  function altoPareto(n) { return (n | 0) * ALTO_FILA + EJES_PARETO; }
 
   // Rotulo del eje: el nombre del SP; si es muy largo se corta con "…" y el
   // nombre completo sale en el tooltip.
-  var LARGO_ROTULO = 30;
+  var LARGO_ROTULO = 45;
   function rotuloPareto(t) {
     var s = texto(t).trim();
     return s.length > LARGO_ROTULO ? s.slice(0, LARGO_ROTULO - 1).trimEnd() + '…' : s;
@@ -279,8 +277,8 @@
     numero: numero, entero: entero, pct: pct, normal: normal, NULO: NULO,
     rangoRapido: rangoRapido, diaMexico: diaMexico, validarRango: validarRango,
     DIAS_MAXIMOS: DIAS_MAXIMOS, consulta: consulta, FILTROS_ORG: FILTROS_ORG,
-    datosPareto: datosPareto, anchoPareto: anchoPareto, ANCHO_COLUMNA: ANCHO_COLUMNA,
-    rotuloPareto: rotuloPareto, GIRO_MAXIMO: GIRO_MAXIMO,
+    datosPareto: datosPareto, altoPareto: altoPareto, ALTO_FILA: ALTO_FILA,
+    rotuloPareto: rotuloPareto,
     KPIS: KPIS, tarjetasKpi: tarjetasKpi, SEGMENTOS: SEGMENTOS, segmentos: segmentos,
     COLUMNAS_TECNICOS: COLUMNAS_TECNICOS, celdasTecnico: celdasTecnico,
     CAMPOS_BUSQUEDA: CAMPOS_BUSQUEDA, estadosDe: estadosDe, filtrarDetalle: filtrarDetalle,
@@ -365,33 +363,33 @@
   // --------------------------------------------------------------- Pareto
   function pintarPareto(filas, error) {
     if (grafica) { grafica.destroy(); grafica = null; }
-    $('lienzo-pareto').style.minWidth = '';
+    $('lienzo-pareto').style.height = '';
     if (error) { mensaje('pareto', error, true); $('hint-pareto').textContent = ''; return; }
     if (!filas || !filas.length) { mensaje('pareto', 'Sin patrones reconocidos en el rango.'); $('hint-pareto').textContent = ''; return; }
     mensaje('pareto', null);
     $('hint-pareto').textContent = filas.length + ' patrones · % sobre todos los tickets con patrón';
     var d = datosPareto(filas);
     var etiquetas = d.nombres;
-    $('lienzo-pareto').style.minWidth = anchoPareto(filas.length) + 'px';
+    $('lienzo-pareto').style.height = altoPareto(filas.length) + 'px';
     grafica = new DashboardBarChart({
       canvas: $('chart-pareto'),
       etiquetas: etiquetas.map(rotuloPareto),
       formato: function (v) { return NUM.format(v); },
       barra: { maxBarThickness: 56 },
       datasets: [
-        { type: 'bar', label: 'Tickets', yAxisID: 'y', order: 2, backgroundColor: Paleta.AZUL_SERIE,
+        { type: 'bar', label: 'Tickets', xAxisID: 'x', order: 2, backgroundColor: Paleta.AZUL_SERIE,
           data: d.tickets },
-        { type: 'line', label: '% acumulado', yAxisID: 'y2', order: 1,
+        { type: 'line', label: '% acumulado', xAxisID: 'x2', indexAxis: 'y', order: 1,
           data: d.acumulado,
           borderColor: COLOR_ACUMULADO, backgroundColor: COLOR_ACUMULADO,
           borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, tension: 0 },
       ],
       opciones: {
-        // Columnas verticales: patrones en X, tickets en Y. Explicito para que
-        // un default global de Chart.js no lo voltee.
-        indexAxis: 'x',
+        // Barras acostadas: patrones en Y (de arriba abajo por Posicion),
+        // tickets en X abajo y % acumulado en X2 arriba.
+        indexAxis: 'y',
         maintainAspectRatio: false,
-        layout: { padding: { top: 22, right: 8, left: 8 } },
+        layout: { padding: { right: 26, left: 8 } },
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: { display: true, position: 'bottom', labels: { boxWidth: 12, color: TINTA.etiqueta, font: { size: 12 } } },
@@ -412,11 +410,11 @@
           },
         },
         scales: {
-          x: { ticks: { color: TINTA.etiqueta, autoSkip: false, minRotation: 0, maxRotation: GIRO_MAXIMO, font: { size: 11 } },
+          y: { ticks: { color: TINTA.etiqueta, autoSkip: false, font: { size: 11 } },
                grid: { display: false } },
-          y: { beginAtZero: true, grace: '8%', ticks: { precision: 0, color: TINTA.eje }, grid: { color: TINTA.rejilla },
+          x: { position: 'bottom', beginAtZero: true, grace: '8%', ticks: { precision: 0, color: TINTA.eje }, grid: { color: TINTA.rejilla },
                title: { display: true, text: 'Tickets', color: TINTA.eje } },
-          y2: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false },
+          x2: { position: 'top', min: 0, max: 100, grid: { drawOnChartArea: false },
                 ticks: { color: TINTA.eje, stepSize: 20, callback: function (v) { return v + ' %'; } },
                 title: { display: true, text: '% acumulado', color: TINTA.eje } },
         },
