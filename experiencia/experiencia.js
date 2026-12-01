@@ -61,6 +61,15 @@ async function traer(url){
   return datos;
 }
 
+/* TI a TI tarda mas que experiencia.ashx y "Sin TI a TI" es la vista por
+   omision: se pide ya, en paralelo, y no al terminar la primera carga. Va sin
+   anio porque los dos handlers toman el mismo año por omision; pedirTIaTI
+   compara el anio de la respuesta con P.anio antes de usarla. El catch vacio
+   evita un rechazo sin manejar si nadie la llega a leer (respaldo). */
+const TI_URL = new URL('../handlers/experiencia_ti.ashx', BASE).href;
+let tiTemprano = traer(TI_URL);
+tiTemprano.catch(() => {});
+
 let DATOS, errApi;
 try {
   DATOS = await traer(API_URL);
@@ -3172,7 +3181,6 @@ pintarTipoRegistro();
 // (TI_SIN_POR_OMISION); el boton los vuelve a sumar. "Limpiar" y regresar a
 // la pestaña (alVolver) los quitan de nuevo. No toca dueños, "Ver por" ni el
 // tipo de registro.
-const TI_URL = new URL('../handlers/experiencia_ti.ashx', BASE).href;
 const grpTi=document.getElementById('grpTiATi'), btnTi=document.getElementById('btnTiATi'),
   lblTi=document.getElementById('lblTiATi'), notaTi=document.getElementById('notaTiATi');
 // La regla en palabras, con los nombres que manda el servidor (TicketTIaTI).
@@ -3195,8 +3203,14 @@ function pintarTIaTI(agg){
     : tiATi.sin ? 'Volver a incluirlos'
     : `Quitar de toda la pestaña los ${FMT(n)} requerimientos de TI a TI del periodo: peticiones de servicio de `+
       `${r.servicio} y las del cliente ${r.cliente} que no pide una tienda.`;
-  notaTi.hidden=!tiATi.sin;
-  if(tiATi.sin) notaTi.innerHTML=
+  // Mientras llegan los datos las cifras van completas (mas altas que la
+  // vista por omision): se avisa para que no se lean como definitivas.
+  const calculando=TI_SIN_POR_OMISION && !tiATi.sin && tiATi.estado==='pendiente';
+  notaTi.hidden=!tiATi.sin && !calculando;
+  if(calculando) notaTi.innerHTML=
+    `<b>Calculando Sin TI a TI…</b> Por ahora las cifras incluyen los requerimientos de TI a TI; `+
+    `en cuanto lleguen se quitan solos.`;
+  else if(tiATi.sin) notaTi.innerHTML=
     `<b>Sin TI a TI:</b> se quitaron ${FMT(n)} tickets de este periodo, con los filtros de arriba, de todas las `+
     `tarjetas, gráficas y tablas de la pestaña (también de los cierres de incidentes masivos). Son las `+
     `peticiones de servicio de <b>${esc(r.servicio)}</b>, las notifique quien las notifique, y las del cliente `+
@@ -3227,7 +3241,11 @@ function pedirTIaTI(fondo){
   if(tiPidiendo) return tiPidiendo;
   const url=new URL(TI_URL);
   url.searchParams.set('anio', String(P.anio));
-  tiPidiendo=traer(url.href).then(datos=>{
+  const temprano=tiTemprano; tiTemprano=null;
+  const peticion=temprano
+    ? temprano.then(d=>(d && d.anio===P.anio) ? d : traer(url.href))
+    : traer(url.href);
+  tiPidiendo=peticion.then(datos=>{
     if(!datos || !datos.categorias || !datos.categorias_v2) throw new Error('respuesta sin categorias');
     // La primera vez que hay datos se aplica el estado por omision; en un
     // refresco se respeta lo que eligio el usuario.
