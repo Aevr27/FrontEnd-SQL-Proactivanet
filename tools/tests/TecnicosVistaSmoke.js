@@ -246,13 +246,13 @@ var filasPareto = [
 var dp = T.datosPareto(filasPareto);
 Check('G1 columnas en el orden recibido (Posicion)', [1, 2, 3], dp.posiciones);
 Check('G2 Tickets tal cual, NULL sigue NULL', [278, 273, null], dp.tickets);
-Check('G3 la linea es PctAcumulado del SP, sin recalcular', [13.83, null, 99.004], dp.acumulado);
+Check('G3 el acumulado es PctAcumulado del SP, sin recalcular', [13.83, null, 99.004], dp.acumulado);
 Check('G4 sin filas, series vacias', { nombres: [], posiciones: [], tickets: [], acumulado: [] }, T.datosPareto(null));
-Check('G5 alto por renglon', [120, 120 + 17 * T.ALTO_FILA], [T.altoPareto(0), T.altoPareto(17)]);
+Check('G5 alto por renglon', [60, 60 + 17 * T.ALTO_FILA], [T.altoPareto(0), T.altoPareto(17)]);
 Check('G6 rotulo largo se corta con …; corto, intacto', ['REINICIO', 'RESTABLECIMIENTO DE CONTRASENA', 'UN NOMBRE DE PATRON MUY LARGO QUE YA NO CABE…'],
   ['REINICIO', 'RESTABLECIMIENTO DE CONTRASENA', 'UN NOMBRE DE PATRON MUY LARGO QUE YA NO CABE EN EL EJE'].map(T.rotuloPareto));
-Check('G7 la grafica fija indexAxis y y el eje secundario 0-100 arriba', true,
-  /indexAxis: 'y',\s+maintainAspectRatio/.test(fuente) && /x2: \{ position: 'top', min: 0, max: 100/.test(fuente));
+Check('G7 la grafica fija indexAxis y, sin linea ni eje de acumulado', true,
+  /indexAxis: 'y',\s+maintainAspectRatio/.test(fuente) && !/type: 'line'|x2:|y2:/.test(fuente));
 Check('QARE no conoce a Tecnicos', false, /tecnicos/i.test(leer('qare/qare.js')) || /tecnicos/i.test(leer('handlers/qare.ashx')));
 Check('QA no conoce a Tecnicos', false, /tecnicos\.ashx|TableroTecnicos/.test(leer('qa/qa.js')));
 Check('Tecnicos no usa el contrato de QARE', false,
