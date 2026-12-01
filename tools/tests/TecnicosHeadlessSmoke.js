@@ -18,8 +18,8 @@
 //           viaja en UNA peticion a tecnicos.ashx y repinta los cinco
 //           bloques; el refresco la conserva; Limpiar la quita y deja las
 //           fechas;
-//   G1-G4   Pareto: barras acostadas (indexAxis y) en orden de Posicion,
-//           Tickets en el eje x, sin linea de acumulado ni leyenda;
+//   G1-G4   Pareto: columnas verticales (indexAxis x) en orden de Posicion,
+//           Tickets en el eje y, sin linea de acumulado ni leyenda;
 //   N1-N7   dashboard.html#tecnicos: carga perezosa en Calidad, QA y QARE sin
 //           montar, hoja acotada, volver no remonta ni repite la peticion.
 //
@@ -138,8 +138,8 @@ function sonda() {
     R.pareto = gp ? {
       indexAxis: gp.options.indexAxis || 'x',
       etiquetas: gp.data.labels,
-      series: gp.data.datasets.map(function (ds) { return [ds.type || gp.config.type, ds.xAxisID, ds.data]; }),
-      sinAcumulado: [gp.data.datasets.length, !!gp.options.scales.x2, gp.options.plugins.legend.display],
+      series: gp.data.datasets.map(function (ds) { return [ds.type || gp.config.type, ds.yAxisID, ds.data]; }),
+      sinAcumulado: [gp.data.datasets.length, !!gp.options.scales.y2, gp.options.plugins.legend.display],
       ejeX: gp.scales.x.axis, ejeY: gp.scales.y.axis,
     } : null;
     R.tecnicos = qa('#tec-tabla-tecnicos tbody tr').map(function (tr) { return tr.children[0].textContent; });
@@ -295,12 +295,12 @@ Banco.correr({ '/tecnicos/__banco.html': BANCO, '/__banco_dash.html': DASH },
   Check('E6 cerrar la fila', [0, true], o.cerrar);
   Check('E7 clic en un tecnico filtra la evidencia', ['1–20 de 20 tickets · página 1 de 1', true, 'Técnico: Perez, Ana', 'true'], o.porTecnico);
   Check('E7 quitar el tecnico', ['1–25 de 60 tickets · página 1 de 3', true], o.quitarTecnico);
-  Check('G1 Pareto acostado: patrones en Y, tickets en X', ['y', 'x', 'y'], [o.pareto && o.pareto.indexAxis, o.pareto && o.pareto.ejeX, o.pareto && o.pareto.ejeY]);
-  Check('G2 renglones en el orden de Posicion', ['ACTUALIZACION / INSTALACION', 'REINICIO / REACTIVACION', 'INDICACIONES / CANALIZACION'],
+  Check('G1 Pareto en columnas verticales: patrones en X, tickets en Y', ['x', 'x', 'y'], [o.pareto && o.pareto.indexAxis, o.pareto && o.pareto.ejeX, o.pareto && o.pareto.ejeY]);
+  Check('G2 columnas en el orden de Posicion', ['ACTUALIZACION / INSTALACION', 'REINICIO / REACTIVACION', 'INDICACIONES / CANALIZACION'],
     o.pareto && o.pareto.etiquetas);
-  Check('G3 barras = Tickets en x',
-    [['bar', 'x', [278, 273, 221]]], o.pareto && o.pareto.series);
-  Check('G4 sin linea de acumulado, sin eje x2, sin leyenda', [1, false, false], o.pareto && o.pareto.sinAcumulado);
+  Check('G3 barras = Tickets en y',
+    [['bar', 'y', [278, 273, 221]]], o.pareto && o.pareto.series);
+  Check('G4 sin linea de acumulado, sin eje y2, sin leyenda', [1, false, false], o.pareto && o.pareto.sinAcumulado);
   Check('F1 listas de backlog_catalogos.ashx, pedidas una vez', [2, 2, 2, 1], o.listas);
   Check('F2 la seleccion viaja en UNA peticion con las dos fechas',
     [1, true], [o.filtrar[0], /^fecha_inicio=\d{4}-\d{2}-\d{2}&fecha_fin=\d{4}-\d{2}-\d{2}&c1=Aplicaciones&lideres=Lider%20A$/.test(o.filtrar[1])]);

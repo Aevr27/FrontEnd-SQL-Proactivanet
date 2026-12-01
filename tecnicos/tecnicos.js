@@ -244,8 +244,8 @@
     return t.length >= 16 ? t.slice(0, 10) + ' ' + t.slice(11, 16) : t;
   }
 
-  /* Pareto: una barra por patron, en el orden en que llegan (Posicion
-     ASC, lo deja asi TecnicosContrato.Preparar). Tickets van a la barra
+  /* Pareto en columnas: una por patron, en el orden en que llegan (Posicion
+     ASC, lo deja asi TecnicosContrato.Preparar). Tickets van a la columna
      y PctAcumulado del SP al tooltip; aqui no se suma ni se acumula nada. */
   function datosPareto(filas) {
     var lista = filas || [];
@@ -257,16 +257,19 @@
     };
   }
 
-  /* Barras acostadas: un patron por renglon, nombre completo legible sin
-     girarlo y sin desplazar la tarjeta a lo ancho. El lienzo crece a lo alto,
-     ALTO_FILA por patron; EJES_PARETO = el eje de tickets con su titulo. */
-  var ALTO_FILA = 30;
-  var EJES_PARETO = 60;
-  function altoPareto(n) { return (n | 0) * ALTO_FILA + EJES_PARETO; }
+  /* Legibilidad del eje X. Con 17 patrones en horizontal los nombres se
+     encimaban; ahora se giran (Chart.js elige el angulo, hasta GIRO_MAXIMO)
+     y el eje de tickets queda siempre a la vista. Solo si la pantalla no da
+     ANCHO_COLUMNA por patron, el lienzo crece y la tarjeta se desplaza a lo
+     ancho. EJES_PARETO = lo que ocupa el eje de tickets con su titulo. */
+  var ANCHO_COLUMNA = 46;
+  var EJES_PARETO = 90;
+  var GIRO_MAXIMO = 55;
+  function anchoPareto(n) { return (n | 0) * ANCHO_COLUMNA + EJES_PARETO; }
 
   // Rotulo del eje: el nombre del SP; si es muy largo se corta con "…" y el
   // nombre completo sale en el tooltip.
-  var LARGO_ROTULO = 45;
+  var LARGO_ROTULO = 30;
   function rotuloPareto(t) {
     var s = texto(t).trim();
     return s.length > LARGO_ROTULO ? s.slice(0, LARGO_ROTULO - 1).trimEnd() + '…' : s;
@@ -276,8 +279,8 @@
     numero: numero, entero: entero, pct: pct, normal: normal, NULO: NULO,
     rangoRapido: rangoRapido, diaMexico: diaMexico, validarRango: validarRango,
     DIAS_MAXIMOS: DIAS_MAXIMOS, consulta: consulta, FILTROS_ORG: FILTROS_ORG,
-    datosPareto: datosPareto, altoPareto: altoPareto, ALTO_FILA: ALTO_FILA,
-    rotuloPareto: rotuloPareto,
+    datosPareto: datosPareto, anchoPareto: anchoPareto, ANCHO_COLUMNA: ANCHO_COLUMNA,
+    rotuloPareto: rotuloPareto, GIRO_MAXIMO: GIRO_MAXIMO,
     KPIS: KPIS, tarjetasKpi: tarjetasKpi, SEGMENTOS: SEGMENTOS, segmentos: segmentos,
     COLUMNAS_TECNICOS: COLUMNAS_TECNICOS, celdasTecnico: celdasTecnico,
     CAMPOS_BUSQUEDA: CAMPOS_BUSQUEDA, estadosDe: estadosDe, filtrarDetalle: filtrarDetalle,
@@ -361,30 +364,30 @@
   // --------------------------------------------------------------- Pareto
   function pintarPareto(filas, error) {
     if (grafica) { grafica.destroy(); grafica = null; }
-    $('lienzo-pareto').style.height = '';
+    $('lienzo-pareto').style.minWidth = '';
     if (error) { mensaje('pareto', error, true); $('hint-pareto').textContent = ''; return; }
     if (!filas || !filas.length) { mensaje('pareto', 'Sin patrones reconocidos en el rango.'); $('hint-pareto').textContent = ''; return; }
     mensaje('pareto', null);
     $('hint-pareto').textContent = filas.length + ' patrones · % sobre todos los tickets con patrón';
     var d = datosPareto(filas);
     var etiquetas = d.nombres;
-    $('lienzo-pareto').style.height = altoPareto(filas.length) + 'px';
+    $('lienzo-pareto').style.minWidth = anchoPareto(filas.length) + 'px';
     grafica = new DashboardBarChart({
       canvas: $('chart-pareto'),
       etiquetas: etiquetas.map(rotuloPareto),
       formato: function (v) { return NUM.format(v); },
       barra: { maxBarThickness: 56 },
       datasets: [
-        { type: 'bar', label: 'Tickets', xAxisID: 'x', backgroundColor: Paleta.AZUL_SERIE,
+        { type: 'bar', label: 'Tickets', yAxisID: 'y', backgroundColor: Paleta.AZUL_SERIE,
           data: d.tickets },
       ],
       opciones: {
-        // Barras acostadas: patrones en Y (de arriba abajo por Posicion),
-        // tickets en X. Sin linea de acumulado: el % acumulado del SP va
-        // solo en el tooltip.
-        indexAxis: 'y',
+        // Columnas verticales: patrones en X, tickets en Y. Explicito para que
+        // un default global de Chart.js no lo voltee. Sin linea de acumulado:
+        // el % acumulado del SP va solo en el tooltip.
+        indexAxis: 'x',
         maintainAspectRatio: false,
-        layout: { padding: { right: 26, left: 8 } },
+        layout: { padding: { top: 22, right: 8, left: 8 } },
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: { display: false },
@@ -404,9 +407,9 @@
           },
         },
         scales: {
-          y: { ticks: { color: TINTA.etiqueta, autoSkip: false, font: { size: 11 } },
+          x: { ticks: { color: TINTA.etiqueta, autoSkip: false, minRotation: 0, maxRotation: GIRO_MAXIMO, font: { size: 11 } },
                grid: { display: false } },
-          x: { position: 'bottom', beginAtZero: true, grace: '8%', ticks: { precision: 0, color: TINTA.eje }, grid: { color: TINTA.rejilla },
+          y: { beginAtZero: true, grace: '8%', ticks: { precision: 0, color: TINTA.eje }, grid: { color: TINTA.rejilla },
                title: { display: true, text: 'Tickets', color: TINTA.eje } },
         },
       },

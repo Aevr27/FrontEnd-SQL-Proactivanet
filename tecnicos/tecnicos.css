@@ -61,8 +61,10 @@ header.top #tec-estado:empty { display: none; }
 .tec-ley-n { color: var(--muted); font-size: 12px; }
 
 /* ---- Pareto ---- */
-/* Alto mientras carga o sin datos; con datos lo pone altoPareto en linea. */
-.lienzo.tec-lienzo-pareto { height: 260px; }
+.tec-pareto-scroll { overflow-x: auto; overflow-y: hidden; }
+/* Alto extra para las etiquetas giradas del eje X. */
+.lienzo.tec-lienzo-pareto { height: 470px; }
+@media (max-width: 700px) { .lienzo.tec-lienzo-pareto { height: 380px; } }
 
 /* ---- Tablas ---- */
 .tec-tabla-scroll { overflow-x: auto; }
