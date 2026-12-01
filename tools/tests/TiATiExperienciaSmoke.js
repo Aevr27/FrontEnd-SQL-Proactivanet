@@ -303,6 +303,13 @@ Check('L5 SLA no lo ofrece: Filtros.Desde no lee el boton', false, /TicketTIaTI/
 Check('L6 los automatizados si: Predicados aplica TicketTIaTI.Predicado', true,
   /comunes \+= TicketTIaTI\.Predicado\(cmd, f\.TIaTI, "b\.Tipo", "dbo\.fn_CategoriaC1\(b\.Categoria\)", "b\.Cliente", "b\.Tienda"\);/.test(dq));
 
+// TI a TI no espera a experiencia.ashx: se pide antes del primer await.
+Check('L7 experiencia_ti.ashx se pide antes de esperar experiencia.ashx', true,
+  fuente.indexOf('let tiTemprano = traer(TI_URL);') > 0
+  && fuente.indexOf('let tiTemprano = traer(TI_URL);') < fuente.indexOf('DATOS = await traer(API_URL);'));
+Check('L8 mientras llegan los datos se avisa que se esta calculando', true,
+  /tiATi\.estado==='pendiente'/.test(recortar(fuente, 'pintarTIaTI')) && /Calculando Sin TI a TI/.test(fuente));
+
 // ---- O) por omision: Sin TI a TI en cuanto hay datos ----
 // pedirTIaTI y limpiarTIaTI tal cual, con un servidor de mentira. ponerTIaTI
 // es la real; aplicarTipoRegistro y el repintado solo se cuentan.
@@ -310,6 +317,7 @@ function porOmision() {
   var inicio = fuente.indexOf('const TI_SIN_POR_OMISION=');
   var codigo =
     'var errApi=false, tipoRegistro="todos", _cacheHojaPeriodo=null, TI_URL="http://x/ti", P={anio:2026}, pintados=0;\n' +
+    'var tiTemprano=(typeof temprano!=="undefined") ? temprano : null;\n' +
     'function aplicarTipoRegistro(){} function renderAll(){ pintados++; } function pintarTIaTI(){} function aggCats(){ return []; }\n' +
     'var console={warn:function(){}};\n' +
     fuente.slice(inicio, fuente.indexOf('\n', fuente.indexOf('const tiATi=', inicio)) + 1).split('const ').join('var ') +
@@ -318,10 +326,10 @@ function porOmision() {
     fuente.slice(fuente.indexOf('let tiPidiendo=null;'), fuente.indexOf('\n}\n', fuente.indexOf('function pedirTIaTI(')) + 3)
       .replace('let ', 'var ') +
     'return { ti: tiATi, pedir: pedirTIaTI, limpiar: limpiarTIaTI, poner: ponerTIaTI, pintados: function(){ return pintados; } };';
-  function nuevo(respuesta) {
-    return new Function('traer', codigo)(function () {
+  function nuevo(respuesta, temprano) {
+    return new Function('traer', 'temprano', codigo)(function () {
       var r = respuesta(); return r instanceof Error ? Promise.reject(r) : Promise.resolve(r);
-    });
+    }, temprano || null);
   }
   var ok = function () { return copia(TI); };
   var O = nuevo(ok);
@@ -336,6 +344,19 @@ function porOmision() {
     var E = nuevo(function () { return new Error('500'); });
     return E.pedir().then(function () {
       Check('O5 si el handler falla, volumen completo', [false, 'error', false], [E.ti.sin, E.ti.estado, E.limpiar()]);
+    });
+  }).then(function () {
+    // La peticion temprana (lanzada en paralelo con experiencia.ashx) se usa
+    // si es del mismo año que P; si no, se vuelve a pedir con P.anio.
+    var llamadas = 0, deAntes = copia(TI); deAntes.anio = 2026;
+    var A = nuevo(function () { llamadas++; return copia(TI); }, Promise.resolve(deAntes));
+    return A.pedir().then(function () {
+      Check('O6 la temprana del mismo año se usa sin volver a pedir', [0, true, 'listo'], [llamadas, A.ti.sin, A.ti.estado]);
+      var otra = copia(TI); otra.anio = 2025; llamadas = 0;
+      var B = nuevo(function () { llamadas++; return copia(TI); }, Promise.resolve(otra));
+      return B.pedir().then(function () {
+        Check('O7 la temprana de otro año se descarta y se pide con P.anio', [1, true], [llamadas, B.ti.sin]);
+      });
     });
   });
 }
