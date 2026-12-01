@@ -132,6 +132,8 @@ function arnes(src, payload, conTipos) {
     'var fDir="", fPO="", fMgr="", fSO="", modoTiempo="slot", chartEvol=null;\n' +
     'var _cacheHojaPeriodo={modo:null, tipo:null, set:null};\n' +
     'var AGR=P.agrupadores, ESTADOS_ACTIVOS=["En Análisis","En Solución","En Monitoreo"];\n' +
+    // Tarjeta Soria: su propio handler, fuera de lo que mide esta prueba (SoriaExperienciaSmoke.js).
+    'function tarjetaSoria(){return {l:"Soria",v:"x",f:"",s:null};}\n' +
     // Sin SeleccionKpi: las tarjetas salen como antes del clic que filtra.
     'var seleccionKpi=null;\n' +
     'var VERDE={pino:"",profundo:""}, AMBAR_SEM="", CIFRAS_EXTREMOS={}, CIFRAS_ENCIMA_BARRAS={}, ACOLOR={}, NEUTRO_SEM="";\n' +

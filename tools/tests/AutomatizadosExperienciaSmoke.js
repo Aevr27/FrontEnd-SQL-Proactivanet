@@ -266,6 +266,8 @@ function arnes(opciones) {
     'function PCT(n){return String(Math.round((n||0)*100))+"%";} function SEM(){return null;}\n' +
     'function volumenConIniciativa(){return 0;} function hojasSinIniciativa(){return [];} function volumenSinIniciativa(){return 0;}\n' +
     'function tarjetaEfectividad(){return {l:"Ef",v:"x",f:"",s:null};}\n' +
+    // Tarjeta Soria: su propio handler, fuera de lo que mide esta prueba (SoriaExperienciaSmoke.js).
+    'function tarjetaSoria(){return {l:"Soria",v:"x",f:"",s:null};}\n' +
     recortar(fuente, 'renderKPIs').replace('function renderKPIs(', 'function renderKPIsReal(') +
     '\nvar renderEvolReal=renderEvol; renderEvol=function(c){REPINTADOS.push("evol:"+modoTiempo); renderEvolReal(c);};' +
     '\nreturn {' +
@@ -283,7 +285,10 @@ function arnes(opciones) {
     (nuevo ? 'a && {estado: a.estado, valores: valoresAutomatizados(a.datos, null)}' : 'a') + '; },' +
     ' pedir: function (m) { pedirAutomatizados(m); },' +
     ' tarjeta: function (vol) { return tarjetaSinAutomatizar(vol === undefined ? 100 : vol); },' +
-    ' kpis: function () { renderKPIsReal(P.categorias); return ELEMENTOS["kpis-exp"].innerHTML; },' +
+    // Sin la tarjeta Soria (la ultima): las comparaciones con versiones
+    // anteriores son de las tarjetas que existian entonces.
+    ' kpis: function () { renderKPIsReal(P.categorias); return ELEMENTOS["kpis-exp"].innerHTML' +
+    '.replace(/<div class="kpi[^"]*"><div class="lbl">Soria<\\/div>[\\s\\S]*$/, ""); },' +
     ' repintados: REPINTADOS,' +
     ' evol: function () { CHARTS.length = 0; renderEvolReal(P.categorias); return CHARTS[0]; } };';
   var CHARTS = [];
@@ -606,7 +611,7 @@ var BASE = 'fc83739';
   var VOL_FUNCION = "  const cards=[\n    tarjetaVolumenActual(vol, cats),\n";
   Check('H2 BASE trae el bloque de pronostico de 30 dias', true, kh.indexOf(VOL_PRONOSTICO + "      })(),s:null},\n") >= 0);
   Check('H2 renderKPIs = BASE salvo la tarjeta nueva, el title opcional, el clic y Volumen Actual en su funcion',
-    kh.replace(VOL_PRONOSTICO + "      })(),s:null},\n", VOL_FUNCION), kw.replace('    tarjetaSinAutomatizar(vol),\n', '')
+    kh.replace(VOL_PRONOSTICO + "      })(),s:null},\n", VOL_FUNCION), kw.replace('    tarjetaSinAutomatizar(vol),\n', '').replace('    tarjetaSoria(),\n', '')
       .replace('<div class="lbl"${c.t?` title="${Escape.attr(c.t)}"`:\'\'}>', '<div class="lbl">')
       .replace(",s:null,k:'sin'}", ',s:null}').replace(",s:null,k:'ven'}", ',s:null}')
       .replace(PLANTILLA_CLIC, PLANTILLA_BASE));

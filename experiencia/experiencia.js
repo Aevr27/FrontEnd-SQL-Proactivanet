@@ -621,6 +621,78 @@ function pedirAutomatizados(modo, fondo){
   });
 }
 
+/* TICKETS ATENDIDOS POR SORIA
+   -------------------------------------------------------------------------
+   Primer result set de dbo.usp_Soria_KPIs (handlers/experiencia_soria.ashx)
+   del periodo de las tarjetas: SLOT 0, o P.mes_actual de P.anio en Mes. El SP
+   no tiene categoria ni dueño: la tarjeta es siempre el total, sin filtros
+   de Director / PO / Manager / SO, tipo de registro ni "Sin TI a TI". Como
+   Automatizados SLA, con el corte guardado no se pide (respaldo). */
+/* === SORIA (inicio) === */
+// Parametros del handler para el periodo de las tarjetas, o null.
+function parametrosSoria(modo, anio, mesActual) {
+  if (modo === 'mes') {
+    var y = Number(anio), m = Number(mesActual);
+    if (!(y > 0) || !(m >= 1 && m <= 12)) return null;
+    return { modo: 'mes', mes: y + '-' + String(m).padStart(2, '0') };
+  }
+  return { modo: 'slot', slot: '0' };
+}
+// "45 s", "1 min 5 s", "2 h 3 min". null si no hay promedio.
+function duracionSoria(segundos) {
+  if (segundos === null || segundos === undefined || segundos === '' || isNaN(Number(segundos))) return null;
+  var s = Math.round(Number(segundos));
+  if (s < 60) return s + ' s';
+  if (s < 3600) return Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '');
+  var min = Math.round((s % 3600) / 60);
+  return Math.floor(s / 3600) + ' h' + (min ? ' ' + min + ' min' : '');
+}
+/* === SORIA (fin) === */
+
+const SORIA_URL = new URL('../handlers/experiencia_soria.ashx', BASE).href;
+const AYUDA_SORIA='Tickets con firma de solución de Soria (Desk, Smart) en el periodo. '
+  +'No se divide por categoría: no cambia con los filtros de dueño, el tipo de registro ni "Sin TI a TI".';
+// Por periodo ('slot' / 'mes:2026-09'): {estado:'cargando'|'listo'|'error'|'respaldo', datos}.
+const soria = {};
+function claveSoria(modo){
+  const p=parametrosSoria(modo, P.anio, P.mes_actual);
+  return p ? (p.modo==='mes' ? 'mes:'+p.mes : 'slot') : modo+':invalido';
+}
+// Mismo ciclo que pedirAutomatizados: una vez por periodo; fondo = refresco
+// que conserva lo que ya se ve.
+function pedirSoria(modo, fondo){
+  const clave=claveSoria(modo), previo=soria[clave];
+  if(previo && !(fondo && (previo.estado==='listo' || previo.estado==='error'))) return;
+  if(errApi){ soria[clave]={estado:'respaldo', datos:null}; return; }
+  const p=parametrosSoria(modo, P.anio, P.mes_actual);
+  if(!p){ soria[clave]={estado:'error', datos:null}; return; }
+  if(!previo) soria[clave]={estado:'cargando', datos:null};
+  const url=new URL(SORIA_URL);
+  Object.keys(p).forEach(k=>url.searchParams.set(k, p[k]));
+  return traer(url.href).then(datos=>{
+    if(!datos || typeof datos!=='object') throw new Error('respuesta vacia');
+    soria[clave]={estado:'listo', datos};
+  }).catch(err=>{
+    console.warn('[Experiencia] Soria:', err);
+    if(!previo) soria[clave]={estado:'error', datos:null};
+  }).then(()=>{
+    if(modoTiempo!==modo || claveSoria(modo)!==clave) return;
+    renderKPIs(aggCats(), currentCats());
+  });
+}
+function tarjetaSoria(){
+  const l='Tickets atendidos por Soria';
+  const tarjeta=(v, f)=>({l, v, f, s:null, t:AYUDA_SORIA});
+  const a=soria[claveSoria(modoTiempo)];
+  if(!a || a.estado==='cargando') return tarjeta('…', 'consultando Soria');
+  if(a.estado==='error') return tarjeta('—', 'Error al consultar Soria');
+  if(a.estado==='respaldo') return tarjeta('—', 'Respaldo: Soria no disponible');
+  const n=a.datos.atendidos;
+  if(n===null || n===undefined) return tarjeta('N/D', 'Soria sin dato en el periodo');
+  const prom=duracionSoria(a.datos.promedioSegundos);
+  return tarjeta(FMT(n), prom ? 'promedio '+prom+' de registro a solución' : 'sin tiempo promedio');
+}
+
 /* Enlace "Consulta el Detalle" (header y modal) desde LIGADETALLE.
 
    La URL viene de fuera -AppSettings["ExperienciaLigaDetalle"], via el
@@ -735,6 +807,7 @@ function renderKPIs(cats, det){
     tarjetaEfectividad(detReal),
     {l:'Categorías sin Iniciativa',v:FMT(nSin),f:`oportunidades · ${FMT(volSin)} tickets sin iniciativa`,s:null,k:'sin'},
     {l:'Iniciativas Retrasadas',v:FMT(nVen),f:FMT(ret)+' tickets en riesgo',s:null,k:'ven'},
+    tarjetaSoria(),
   ];
   const sel=seleccionKpi;
   document.getElementById('kpis-exp').innerHTML=cards.map(c=>{
@@ -1969,6 +2042,7 @@ function renderAll(){
   const foot=document.getElementById('footModo');
   if(foot) foot.textContent = esMes ? 'Cálculo por Mes calendario.' : 'Cálculo por SLOT.';
   pedirAutomatizados(modoTiempo);
+  pedirSoria(modoTiempo);
   pintarTIaTI(agg);
   renderKPIs(agg, cats); renderEvol(agg); renderDona(agg);
   renderDet(cats); renderSin(cats); renderVen(cats); renderAct(cats);
@@ -3463,6 +3537,8 @@ function adoptarDatos(nuevo){
   // por "cargando" (abajo); los demas, al verlos.
   const actual=claveAutomatizados(modoTiempo);
   Object.keys(automatizados).forEach(k=>{ if(k!==actual || eraRespaldo) delete automatizados[k]; });
+  const actualSoria=claveSoria(modoTiempo);
+  Object.keys(soria).forEach(k=>{ if(k!==actualSoria || eraRespaldo) delete soria[k]; });
   if(!HAY_TIPOS) tipoRegistro='todos';
   aplicarTipoRegistro(tipoRegistro); pintarTipoRegistro();
   if(grpTipo) grpTipo.style.display = HAY_TIPOS ? '' : 'none';
@@ -3472,7 +3548,7 @@ function adoptarDatos(nuevo){
   restaurarArboles(arboles);
   // TI a TI: hasta que lleguen los nuevos, el boton resta con los de antes.
   pedirTIaTI(true);
-  return pedirAutomatizados(modoTiempo, true);
+  return Promise.all([pedirAutomatizados(modoTiempo, true), pedirSoria(modoTiempo, true)]);
 }
 
 let refrescoEnCurso=null;
