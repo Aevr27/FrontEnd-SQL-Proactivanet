@@ -237,7 +237,7 @@ Check('F9 la seleccion entra en la UNICA peticion (consulta con filtros)', true,
 Check('F10 los filtros de QARE no filtran filas en el navegador', false,
   /c1|grupos|lideres|Lider|C1/.test(cuerpo(fuente, 'filtrarDetalle')));
 
-// --- Pareto vertical --------------------------------------------------------------
+// --- Pareto acostado --------------------------------------------------------------
 var filasPareto = [
   { Posicion: 1, PatronSolucion: 'ACTUALIZACION / INSTALACION', Tickets: 278, Porcentaje: 13.83, TicketsAcumulados: 278, PctAcumulado: 13.83 },
   { Posicion: 2, PatronSolucion: 'REINICIO', Tickets: 273, Porcentaje: 13.58, TicketsAcumulados: 551, PctAcumulado: null },
@@ -248,11 +248,11 @@ Check('G1 columnas en el orden recibido (Posicion)', [1, 2, 3], dp.posiciones);
 Check('G2 Tickets tal cual, NULL sigue NULL', [278, 273, null], dp.tickets);
 Check('G3 la linea es PctAcumulado del SP, sin recalcular', [13.83, null, 99.004], dp.acumulado);
 Check('G4 sin filas, series vacias', { nombres: [], posiciones: [], tickets: [], acumulado: [] }, T.datosPareto(null));
-Check('G5 ancho minimo por columna', [140, 140 + 17 * T.ANCHO_COLUMNA], [T.anchoPareto(0), T.anchoPareto(17)]);
-Check('G6 rotulo largo se corta con …; corto, intacto', ['REINICIO', 'RESTABLECIMIENTO DE CONTRASENA', 'UN NOMBRE DE PATRON MUY LARGO…'],
-  ['REINICIO', 'RESTABLECIMIENTO DE CONTRASENA', 'UN NOMBRE DE PATRON MUY LARGO QUE NO CABE'].map(T.rotuloPareto));
-Check('G7 la grafica fija indexAxis x y el eje secundario 0-100', true,
-  /indexAxis: 'x'/.test(fuente) && /y2: \{ position: 'right', min: 0, max: 100/.test(fuente));
+Check('G5 alto por renglon', [120, 120 + 17 * T.ALTO_FILA], [T.altoPareto(0), T.altoPareto(17)]);
+Check('G6 rotulo largo se corta con …; corto, intacto', ['REINICIO', 'RESTABLECIMIENTO DE CONTRASENA', 'UN NOMBRE DE PATRON MUY LARGO QUE YA NO CABE…'],
+  ['REINICIO', 'RESTABLECIMIENTO DE CONTRASENA', 'UN NOMBRE DE PATRON MUY LARGO QUE YA NO CABE EN EL EJE'].map(T.rotuloPareto));
+Check('G7 la grafica fija indexAxis y y el eje secundario 0-100 arriba', true,
+  /indexAxis: 'y',\s+maintainAspectRatio/.test(fuente) && /x2: \{ position: 'top', min: 0, max: 100/.test(fuente));
 Check('QARE no conoce a Tecnicos', false, /tecnicos/i.test(leer('qare/qare.js')) || /tecnicos/i.test(leer('handlers/qare.ashx')));
 Check('QA no conoce a Tecnicos', false, /tecnicos\.ashx|TableroTecnicos/.test(leer('qa/qa.js')));
 Check('Tecnicos no usa el contrato de QARE', false,
