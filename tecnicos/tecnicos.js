@@ -245,8 +245,8 @@
   }
 
   /* Pareto: una barra por patron, en el orden en que llegan (Posicion
-     ASC, lo deja asi TecnicosContrato.Preparar). Tickets van al eje principal
-     y PctAcumulado del SP al secundario; aqui no se suma ni se acumula nada. */
+     ASC, lo deja asi TecnicosContrato.Preparar). Tickets van a la barra
+     y PctAcumulado del SP al tooltip; aqui no se suma ni se acumula nada. */
   function datosPareto(filas) {
     var lista = filas || [];
     return {
@@ -259,10 +259,9 @@
 
   /* Barras acostadas: un patron por renglon, nombre completo legible sin
      girarlo y sin desplazar la tarjeta a lo ancho. El lienzo crece a lo alto,
-     ALTO_FILA por patron; EJES_PARETO = los dos ejes de valor (arriba y
-     abajo) con sus titulos, mas la leyenda. */
+     ALTO_FILA por patron; EJES_PARETO = el eje de tickets con su titulo. */
   var ALTO_FILA = 30;
-  var EJES_PARETO = 120;
+  var EJES_PARETO = 60;
   function altoPareto(n) { return (n | 0) * ALTO_FILA + EJES_PARETO; }
 
   // Rotulo del eje: el nombre del SP; si es muy largo se corta con "…" y el
@@ -304,7 +303,6 @@
   function esc(v) { return Escape.html(v); }
 
   var DIAS_POR_OMISION = 15;
-  var COLOR_ACUMULADO = Paleta.PALETA_CATEGORICA[4];
   var TINTA = { eje: '#5e5e5f', etiqueta: '#393939', rejilla: '#eef1ea' };
 
   var grafica = null;
@@ -377,22 +375,19 @@
       formato: function (v) { return NUM.format(v); },
       barra: { maxBarThickness: 56 },
       datasets: [
-        { type: 'bar', label: 'Tickets', xAxisID: 'x', order: 2, backgroundColor: Paleta.AZUL_SERIE,
+        { type: 'bar', label: 'Tickets', xAxisID: 'x', backgroundColor: Paleta.AZUL_SERIE,
           data: d.tickets },
-        { type: 'line', label: '% acumulado', xAxisID: 'x2', indexAxis: 'y', order: 1,
-          data: d.acumulado,
-          borderColor: COLOR_ACUMULADO, backgroundColor: COLOR_ACUMULADO,
-          borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, tension: 0 },
       ],
       opciones: {
         // Barras acostadas: patrones en Y (de arriba abajo por Posicion),
-        // tickets en X abajo y % acumulado en X2 arriba.
+        // tickets en X. Sin linea de acumulado: el % acumulado del SP va
+        // solo en el tooltip.
         indexAxis: 'y',
         maintainAspectRatio: false,
         layout: { padding: { right: 26, left: 8 } },
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { display: true, position: 'bottom', labels: { boxWidth: 12, color: TINTA.etiqueta, font: { size: 12 } } },
+          legend: { display: false },
           tooltip: {
             callbacks: {
               title: function (items) {
@@ -402,9 +397,8 @@
               },
               label: function (item) {
                 var f = filas[item.dataIndex];
-                return item.datasetIndex === 0
-                  ? entero(f.Tickets) + ' tickets · ' + pct(f.Porcentaje)
-                  : 'Acumulado: ' + pct(f.PctAcumulado) + ' (' + entero(f.TicketsAcumulados) + ' tickets)';
+                return [entero(f.Tickets) + ' tickets · ' + pct(f.Porcentaje),
+                  'Acumulado: ' + pct(f.PctAcumulado) + ' (' + entero(f.TicketsAcumulados) + ' tickets)'];
               },
             },
           },
@@ -414,9 +408,6 @@
                grid: { display: false } },
           x: { position: 'bottom', beginAtZero: true, grace: '8%', ticks: { precision: 0, color: TINTA.eje }, grid: { color: TINTA.rejilla },
                title: { display: true, text: 'Tickets', color: TINTA.eje } },
-          x2: { position: 'top', min: 0, max: 100, grid: { drawOnChartArea: false },
-                ticks: { color: TINTA.eje, stepSize: 20, callback: function (v) { return v + ' %'; } },
-                title: { display: true, text: '% acumulado', color: TINTA.eje } },
         },
       },
     }).render();
