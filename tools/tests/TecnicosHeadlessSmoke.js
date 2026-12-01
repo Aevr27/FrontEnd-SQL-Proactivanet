@@ -18,8 +18,9 @@
 //           viaja en UNA peticion a tecnicos.ashx y repinta los cinco
 //           bloques; el refresco la conserva; Limpiar la quita y deja las
 //           fechas;
-//   G1-G4   Pareto: columnas verticales (indexAxis x) en orden de Posicion,
-//           Tickets en el eje y, PctAcumulado en y2 de 0 a 100;
+//   G1-G6   Pareto: columnas verticales (indexAxis x) en orden de Posicion,
+//           Tickets en el eje y, PctAcumulado en y2 de 0 a 100; rotulos
+//           horizontales en dos renglones, tooltip con el nombre del SP;
 //   N1-N7   dashboard.html#tecnicos: carga perezosa en Calidad, QA y QARE sin
 //           montar, hoja acotada, volver no remonta ni repite la peticion.
 //
@@ -141,6 +142,8 @@ function sonda() {
       series: gp.data.datasets.map(function (ds) { return [ds.type || gp.config.type, ds.yAxisID, ds.data]; }),
       y2: [gp.options.scales.y2.position, gp.options.scales.y2.min, gp.options.scales.y2.max],
       ejeX: gp.scales.x.axis, ejeY: gp.scales.y.axis,
+      giro: [gp.options.scales.x.ticks.minRotation, gp.options.scales.x.ticks.maxRotation, gp.scales.x.labelRotation],
+      tooltipTitulo: gp.options.plugins.tooltip.callbacks.title([{ dataIndex: 1 }]),
     } : null;
     R.tecnicos = qa('#tec-tabla-tecnicos tbody tr').map(function (tr) { return tr.children[0].textContent; });
     R.tecVacio = txt('#tec-tabla-tecnicos .vacio');
@@ -296,11 +299,13 @@ Banco.correr({ '/tecnicos/__banco.html': BANCO, '/__banco_dash.html': DASH },
   Check('E7 clic en un tecnico filtra la evidencia', ['1–20 de 20 tickets · página 1 de 1', true, 'Técnico: Perez, Ana', 'true'], o.porTecnico);
   Check('E7 quitar el tecnico', ['1–25 de 60 tickets · página 1 de 3', true], o.quitarTecnico);
   Check('G1 Pareto en columnas verticales: patrones en X, tickets en Y', ['x', 'x', 'y'], [o.pareto && o.pareto.indexAxis, o.pareto && o.pareto.ejeX, o.pareto && o.pareto.ejeY]);
-  Check('G2 columnas en el orden de Posicion', ['Actualizacion / instalacion', 'Reinicio / reactivacion', 'Indicaciones / canalizacion'],
+  Check('G2 columnas en el orden de Posicion', [['Actualización /', 'instalación'], ['Reinicio /', 'reactivación'], ['Indicaciones /', 'canalización']],
     o.pareto && o.pareto.etiquetas);
   Check('G3 barras = Tickets en y; linea = PctAcumulado del SP en y2',
     [['bar', 'y', [278, 273, 221]], ['line', 'y2', [13.83, 27.41, 38.41]]], o.pareto && o.pareto.series);
   Check('G4 eje secundario a la derecha, de 0 a 100', ['right', 0, 100], o.pareto && o.pareto.y2);
+  Check('G5 rotulos horizontales (0 grados)', [0, 0, 0], o.pareto && o.pareto.giro);
+  Check('G6 el tooltip muestra el nombre del SP tal cual', '#2 · REINICIO / REACTIVACION', o.pareto && o.pareto.tooltipTitulo);
   Check('F1 listas de backlog_catalogos.ashx, pedidas una vez', [2, 2, 2, 1], o.listas);
   Check('F2 la seleccion viaja en UNA peticion con las dos fechas',
     [1, true], [o.filtrar[0], /^fecha_inicio=\d{4}-\d{2}-\d{2}&fecha_fin=\d{4}-\d{2}-\d{2}&c1=Aplicaciones&lideres=Lider%20A$/.test(o.filtrar[1])]);

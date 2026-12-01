@@ -248,9 +248,17 @@ Check('G1 columnas en el orden recibido (Posicion)', [1, 2, 3], dp.posiciones);
 Check('G2 Tickets tal cual, NULL sigue NULL', [278, 273, null], dp.tickets);
 Check('G3 la linea es PctAcumulado del SP, sin recalcular', [13.83, null, 99.004], dp.acumulado);
 Check('G4 sin filas, series vacias', { nombres: [], posiciones: [], tickets: [], acumulado: [] }, T.datosPareto(null));
-Check('G5 ancho minimo por columna', [140, 140 + 17 * T.ANCHO_COLUMNA], [T.anchoPareto(0), T.anchoPareto(17)]);
-Check('G6 rotulo en tipo oracion; largo se corta con …', ['Reinicio', 'Restablecimiento de contrasena', 'Un nombre de patron muy largo…'],
-  ['REINICIO', 'RESTABLECIMIENTO DE CONTRASENA', 'UN NOMBRE DE PATRON MUY LARGO QUE NO CABE'].map(T.rotuloPareto));
+Check('G5 ancho minimo por columna; crece con lo que piden los rotulos', [140, 140 + 17 * T.ANCHO_COLUMNA, 140 + 16 * 96],
+  [T.anchoPareto(0), T.anchoPareto(17), T.anchoPareto(16, 91.2)]);
+// Los 16 patrones del SP: dos renglones partidos en " / ", acentos solo en
+// el rotulo, nada recortado.
+Check('G6 rotulos horizontales de hasta dos renglones',
+  [['Reinicio /', 'reactivación'], ['Validación /', 'sin intervención'], 'Configuración', ['Base de datos /', 'dml'],
+   ['Cancelación /', 'cierre operativo'], ['Cambio', 'administrativo'], ['Reproceso /', 'reenvío'],
+   ['Script /', 'automatización'], 'Reinicio', ['Restablecimiento', 'de contraseña']],
+  ['REINICIO / REACTIVACION', 'VALIDACION / SIN INTERVENCION', 'CONFIGURACION', 'BASE DE DATOS / DML',
+   'CANCELACION / CIERRE OPERATIVO', 'CAMBIO ADMINISTRATIVO', 'REPROCESO / REENVIO',
+   'SCRIPT / AUTOMATIZACION', 'REINICIO', 'RESTABLECIMIENTO DE CONTRASENA'].map(T.rotuloPareto));
 Check('G7 la grafica fija indexAxis x y el eje secundario 0-100', true,
   /indexAxis: 'x'/.test(fuente) && /y2: \{ position: 'right', min: 0, max: 100/.test(fuente));
 Check('QARE no conoce a Tecnicos', false, /tecnicos/i.test(leer('qare/qare.js')) || /tecnicos/i.test(leer('handlers/qare.ashx')));
