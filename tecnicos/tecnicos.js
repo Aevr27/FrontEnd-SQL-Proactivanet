@@ -257,26 +257,46 @@
     };
   }
 
-  /* Legibilidad del eje X. Con 17 patrones en horizontal los nombres se
-     encimaban; se giran todos al mismo angulo (GIRO) para que se lean como
-     una fila pareja, y los dos ejes quedan siempre a la vista. Solo si la
-     pantalla no da ANCHO_COLUMNA por patron, el lienzo crece y la tarjeta se
-     desplaza a lo ancho. EJES_PARETO = lo que ocupan los dos ejes con sus
-     titulos. */
+  /* Eje X con rotulos horizontales de hasta dos renglones, centrados bajo su
+     columna. Para que no se encimen, cada columna mide al menos lo que pide
+     anchoRotulo (medido en pantalla) + AIRE_ROTULO, y nunca menos de
+     ANCHO_COLUMNA. Si la tarjeta no da ese ancho, el lienzo
+     crece y la tarjeta se desplaza a lo ancho en vez de encimar nombres.
+     EJES_PARETO = lo que ocupan los dos ejes con sus titulos. */
   var ANCHO_COLUMNA = 46;
+  var AIRE_ROTULO = 4;
   var EJES_PARETO = 140;
-  var GIRO = 40;
-  function anchoPareto(n) { return (n | 0) * ANCHO_COLUMNA + EJES_PARETO; }
+  function anchoPareto(n, anchoRotulo) {
+    var col = Math.max(ANCHO_COLUMNA, Math.ceil(anchoRotulo || 0) + AIRE_ROTULO);
+    return (n | 0) * col + EJES_PARETO;
+  }
 
-  /* Rotulo del eje: el nombre del SP en tipo oracion ("REINICIO / X" ->
-     "Reinicio / x"); en mayusculas sostenidas 17 rotulos girados pesaban
-     mas que las columnas. Solo presentacion: el tooltip muestra el nombre
-     tal cual. Si es muy largo se corta con "…". */
-  var LARGO_ROTULO = 30;
+  /* Rotulo del eje, solo presentacion (el tooltip muestra el nombre del SP
+     tal cual): tipo oracion con acentos ("REINICIO / REACTIVACION" ->
+     "Reinicio /" + "reactivación") y en dos renglones a lo mas. El SP da
+     los nombres en mayusculas sin acentos; "-cion" siempre lleva tilde en
+     español y ACENTOS cubre las demas palabras de los patrones conocidos.
+     Corte: despues de " / "; sin diagonal, un nombre largo se parte en el
+     espacio mas cercano a la mitad. Nunca se recorta texto. */
+  var ACENTOS = { reenvio: 'reenvío', contrasena: 'contraseña' };
+  var LARGO_UN_RENGLON = 14;
+  function acentuar(s) {
+    return s.replace(/[a-zñ]+/g, function (w) {
+      if (ACENTOS[w]) return ACENTOS[w];
+      return /cion$/.test(w) ? w.slice(0, -4) + 'ción' : w;
+    });
+  }
   function rotuloPareto(t) {
-    var s = texto(t).trim().toLowerCase();
+    var s = acentuar(texto(t).trim().replace(/\s+/g, ' ').toLowerCase());
     s = s.charAt(0).toUpperCase() + s.slice(1);
-    return s.length > LARGO_ROTULO ? s.slice(0, LARGO_ROTULO - 1).trimEnd() + '…' : s;
+    var diag = s.indexOf(' / ');
+    if (diag > 0) return [s.slice(0, diag) + ' /', s.slice(diag + 3)];
+    if (s.length <= LARGO_UN_RENGLON || s.indexOf(' ') < 0) return s;
+    var mitad = s.length / 2, corte = -1;
+    for (var i = 0; i < s.length; i++) {
+      if (s[i] === ' ' && (corte < 0 || Math.abs(i - mitad) < Math.abs(corte - mitad))) corte = i;
+    }
+    return [s.slice(0, corte), s.slice(corte + 1)];
   }
 
   var TecnicosDatos = {
@@ -284,7 +304,7 @@
     rangoRapido: rangoRapido, diaMexico: diaMexico, validarRango: validarRango,
     DIAS_MAXIMOS: DIAS_MAXIMOS, consulta: consulta, FILTROS_ORG: FILTROS_ORG,
     datosPareto: datosPareto, anchoPareto: anchoPareto, ANCHO_COLUMNA: ANCHO_COLUMNA,
-    rotuloPareto: rotuloPareto, GIRO: GIRO,
+    rotuloPareto: rotuloPareto,
     KPIS: KPIS, tarjetasKpi: tarjetasKpi, SEGMENTOS: SEGMENTOS, segmentos: segmentos,
     COLUMNAS_TECNICOS: COLUMNAS_TECNICOS, celdasTecnico: celdasTecnico,
     CAMPOS_BUSQUEDA: CAMPOS_BUSQUEDA, estadosDe: estadosDe, filtrarDetalle: filtrarDetalle,
@@ -371,6 +391,26 @@
   }
 
   // --------------------------------------------------------------- Pareto
+  var FUENTE_ROTULO = { size: 11, lineHeight: 1.3 };
+
+  /* Ancho de columna que necesitan los rotulos para no encimarse, medido con
+     la fuente con la que Chart.js los pinta. Cada rotulo va centrado en su
+     columna, asi que dos vecinos chocan solo si la mitad de uno mas la mitad
+     del otro pasa del ancho de columna: cuenta el promedio de cada par de
+     vecinos, no el rotulo mas ancho (eso obligaba a desplazar de mas). */
+  function anchoRotulo(rotulos) {
+    var ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return 0;
+    var familia = (window.Chart && Chart.defaults.font && Chart.defaults.font.family) || 'sans-serif';
+    ctx.font = FUENTE_ROTULO.size + 'px ' + familia;
+    var anchos = rotulos.map(function (r) {
+      return Math.max.apply(null, [].concat(r).map(function (linea) { return ctx.measureText(linea).width; }));
+    });
+    var max = anchos.length === 1 ? anchos[0] : 0;
+    for (var i = 1; i < anchos.length; i++) max = Math.max(max, (anchos[i - 1] + anchos[i]) / 2);
+    return max;
+  }
+
   function pintarPareto(filas, error) {
     if (grafica) { grafica.destroy(); grafica = null; }
     $('lienzo-pareto').style.minWidth = '';
@@ -380,10 +420,11 @@
     $('hint-pareto').textContent = filas.length + ' patrones · % sobre todos los tickets con patrón';
     var d = datosPareto(filas);
     var etiquetas = d.nombres;
-    $('lienzo-pareto').style.minWidth = anchoPareto(filas.length) + 'px';
+    var rotulos = etiquetas.map(rotuloPareto);
+    $('lienzo-pareto').style.minWidth = anchoPareto(filas.length, anchoRotulo(rotulos)) + 'px';
     grafica = new DashboardBarChart({
       canvas: $('chart-pareto'),
-      etiquetas: etiquetas.map(rotuloPareto),
+      etiquetas: rotulos,
       formato: function (v) { return NUM.format(v); },
       barra: { maxBarThickness: 56 },
       datasets: [
@@ -420,8 +461,8 @@
           },
         },
         scales: {
-          x: { ticks: { color: TINTA.etiqueta, autoSkip: false, minRotation: GIRO, maxRotation: GIRO, padding: 6,
-                        font: { size: 12, weight: '500' } },
+          x: { ticks: { color: TINTA.etiqueta, autoSkip: false, minRotation: 0, maxRotation: 0, padding: 6,
+                        font: FUENTE_ROTULO },
                grid: { display: false } },
           y: { beginAtZero: true, grace: '8%', ticks: { precision: 0, color: TINTA.eje }, grid: { color: TINTA.rejilla },
                title: { display: true, text: 'Tickets', color: TINTA.eje } },

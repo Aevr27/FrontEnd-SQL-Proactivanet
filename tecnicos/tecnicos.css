@@ -62,8 +62,8 @@ header.top #tec-estado:empty { display: none; }
 
 /* ---- Pareto ---- */
 .tec-pareto-scroll { overflow-x: auto; overflow-y: hidden; }
-/* Alto extra para las etiquetas giradas del eje X. */
-.lienzo.tec-lienzo-pareto { height: 470px; }
+/* Alto con lugar para los rotulos de dos renglones del eje X y la leyenda. */
+.lienzo.tec-lienzo-pareto { height: 420px; }
 @media (max-width: 700px) { .lienzo.tec-lienzo-pareto { height: 380px; } }
 
 /* ---- Tablas ---- */
