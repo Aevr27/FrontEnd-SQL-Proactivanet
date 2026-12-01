@@ -245,8 +245,8 @@
   }
 
   /* Pareto en columnas: una por patron, en el orden en que llegan (Posicion
-     ASC, lo deja asi TecnicosContrato.Preparar). Tickets van a la columna
-     y PctAcumulado del SP al tooltip; aqui no se suma ni se acumula nada. */
+     ASC, lo deja asi TecnicosContrato.Preparar). Tickets van al eje principal
+     y PctAcumulado del SP al secundario; aqui no se suma ni se acumula nada. */
   function datosPareto(filas) {
     var lista = filas || [];
     return {
@@ -258,20 +258,24 @@
   }
 
   /* Legibilidad del eje X. Con 17 patrones en horizontal los nombres se
-     encimaban; ahora se giran (Chart.js elige el angulo, hasta GIRO_MAXIMO)
-     y el eje de tickets queda siempre a la vista. Solo si la pantalla no da
-     ANCHO_COLUMNA por patron, el lienzo crece y la tarjeta se desplaza a lo
-     ancho. EJES_PARETO = lo que ocupa el eje de tickets con su titulo. */
+     encimaban; se giran todos al mismo angulo (GIRO) para que se lean como
+     una fila pareja, y los dos ejes quedan siempre a la vista. Solo si la
+     pantalla no da ANCHO_COLUMNA por patron, el lienzo crece y la tarjeta se
+     desplaza a lo ancho. EJES_PARETO = lo que ocupan los dos ejes con sus
+     titulos. */
   var ANCHO_COLUMNA = 46;
-  var EJES_PARETO = 90;
-  var GIRO_MAXIMO = 55;
+  var EJES_PARETO = 140;
+  var GIRO = 40;
   function anchoPareto(n) { return (n | 0) * ANCHO_COLUMNA + EJES_PARETO; }
 
-  // Rotulo del eje: el nombre del SP; si es muy largo se corta con "…" y el
-  // nombre completo sale en el tooltip.
+  /* Rotulo del eje: el nombre del SP en tipo oracion ("REINICIO / X" ->
+     "Reinicio / x"); en mayusculas sostenidas 17 rotulos girados pesaban
+     mas que las columnas. Solo presentacion: el tooltip muestra el nombre
+     tal cual. Si es muy largo se corta con "…". */
   var LARGO_ROTULO = 30;
   function rotuloPareto(t) {
-    var s = texto(t).trim();
+    var s = texto(t).trim().toLowerCase();
+    s = s.charAt(0).toUpperCase() + s.slice(1);
     return s.length > LARGO_ROTULO ? s.slice(0, LARGO_ROTULO - 1).trimEnd() + '…' : s;
   }
 
@@ -280,7 +284,7 @@
     rangoRapido: rangoRapido, diaMexico: diaMexico, validarRango: validarRango,
     DIAS_MAXIMOS: DIAS_MAXIMOS, consulta: consulta, FILTROS_ORG: FILTROS_ORG,
     datosPareto: datosPareto, anchoPareto: anchoPareto, ANCHO_COLUMNA: ANCHO_COLUMNA,
-    rotuloPareto: rotuloPareto, GIRO_MAXIMO: GIRO_MAXIMO,
+    rotuloPareto: rotuloPareto, GIRO: GIRO,
     KPIS: KPIS, tarjetasKpi: tarjetasKpi, SEGMENTOS: SEGMENTOS, segmentos: segmentos,
     COLUMNAS_TECNICOS: COLUMNAS_TECNICOS, celdasTecnico: celdasTecnico,
     CAMPOS_BUSQUEDA: CAMPOS_BUSQUEDA, estadosDe: estadosDe, filtrarDetalle: filtrarDetalle,
@@ -306,6 +310,11 @@
   function esc(v) { return Escape.html(v); }
 
   var DIAS_POR_OMISION = 15;
+  var COLOR_ACUMULADO = Paleta.PALETA_CATEGORICA[4];
+  /* El azul claro que SE VE en las barras de las otras pestañas (Call
+     Center, Concentracion: AZUL_AGENTE en concentracion.js). Es el fondo del
+     plugin Colors de Chart.js para la primera serie, no Paleta.AZUL_SERIE. */
+  var AZUL_BARRA = 'rgba(54, 162, 235, 0.5)';
   var TINTA = { eje: '#5e5e5f', etiqueta: '#393939', rejilla: '#eef1ea' };
 
   var grafica = null;
@@ -378,19 +387,22 @@
       formato: function (v) { return NUM.format(v); },
       barra: { maxBarThickness: 56 },
       datasets: [
-        { type: 'bar', label: 'Tickets', yAxisID: 'y', backgroundColor: Paleta.AZUL_SERIE,
+        { type: 'bar', label: 'Tickets', yAxisID: 'y', order: 2, backgroundColor: AZUL_BARRA,
           data: d.tickets },
+        { type: 'line', label: '% acumulado', yAxisID: 'y2', order: 1,
+          data: d.acumulado,
+          borderColor: COLOR_ACUMULADO, backgroundColor: COLOR_ACUMULADO,
+          borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, tension: 0 },
       ],
       opciones: {
         // Columnas verticales: patrones en X, tickets en Y. Explicito para que
-        // un default global de Chart.js no lo voltee. Sin linea de acumulado:
-        // el % acumulado del SP va solo en el tooltip.
+        // un default global de Chart.js no lo voltee.
         indexAxis: 'x',
         maintainAspectRatio: false,
         layout: { padding: { top: 22, right: 8, left: 8 } },
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { display: false },
+          legend: { display: true, position: 'bottom', labels: { boxWidth: 12, color: TINTA.etiqueta, font: { size: 12 } } },
           tooltip: {
             callbacks: {
               title: function (items) {
@@ -400,17 +412,22 @@
               },
               label: function (item) {
                 var f = filas[item.dataIndex];
-                return [entero(f.Tickets) + ' tickets · ' + pct(f.Porcentaje),
-                  'Acumulado: ' + pct(f.PctAcumulado) + ' (' + entero(f.TicketsAcumulados) + ' tickets)'];
+                return item.datasetIndex === 0
+                  ? entero(f.Tickets) + ' tickets · ' + pct(f.Porcentaje)
+                  : 'Acumulado: ' + pct(f.PctAcumulado) + ' (' + entero(f.TicketsAcumulados) + ' tickets)';
               },
             },
           },
         },
         scales: {
-          x: { ticks: { color: TINTA.etiqueta, autoSkip: false, minRotation: 0, maxRotation: GIRO_MAXIMO, font: { size: 11 } },
+          x: { ticks: { color: TINTA.etiqueta, autoSkip: false, minRotation: GIRO, maxRotation: GIRO, padding: 6,
+                        font: { size: 12, weight: '500' } },
                grid: { display: false } },
           y: { beginAtZero: true, grace: '8%', ticks: { precision: 0, color: TINTA.eje }, grid: { color: TINTA.rejilla },
                title: { display: true, text: 'Tickets', color: TINTA.eje } },
+          y2: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false },
+                ticks: { color: TINTA.eje, stepSize: 20, callback: function (v) { return v + ' %'; } },
+                title: { display: true, text: '% acumulado', color: TINTA.eje } },
         },
       },
     }).render();
