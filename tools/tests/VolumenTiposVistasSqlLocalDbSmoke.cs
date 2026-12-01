@@ -5,8 +5,10 @@
 // Nunca toca QA.
 //
 // LIMITE DECLARADO: vw_TicketsSlotsBase / vw_TBSlotCAT y las tres funciones
-// son copia del script "Descargar script v2 usando vw_Tickets.sql"
-// (Integracion_SQL-Proactivanet). vw_TicketsMesBase / vw_TBMesCAT son una
+// son las de QA (OBJECT_DEFINITION del 2026-11-30, con el filtro NOT (...) de
+// FirmaSolucion 'Desk, Smart'). Importa: la lectura SLOT por [Categoria V2]
+// (ExperienciaQueries.LECTURA_SLOT_CAT) lee dbo.vw_Tickets y COPIA ese WHERE,
+// asi que V7 / V8 la comparan contra la vista. vw_TicketsMesBase / vw_TBMesCAT son una
 // REPLICA: su script (09_slots_por_mes.sql) no esta en ningun repositorio;
 // se arman con la misma expresion de TipoTicket y las mismas columnas que
 // leen LeerVolumen y el export. Que la vista de QA sea igual lo dice
@@ -23,7 +25,11 @@
 //      otros = Total; dos Tipo relacion en la misma categoria;
 //   V5 SLOT 0 sigue siendo vw_Tickets.Slot = 0: los del SLOT 1 no entran, y
 //      el mes los acumula por fecha de registro;
-//   V6 Admin (VolumenSlot0PorCategoria) sigue con [Total general] del SLOT 0.
+//   V6 Admin (VolumenSlot0PorCategoria) sigue con [Total general] del SLOT 0;
+//   V7 la lectura SLOT da, fila por fila, lo mismo que leer dbo.vw_TBSlotCAT
+//      con GROUP BY Slot, [Categoria V2] (el texto de antes);
+//   V8 el NOT (...) de vw_TicketsSlotsBase (SorIA + 'Desk, Smart' + Estado
+//      distinto de 'Rechazada', NULL incluido) deja fuera los mismos tickets.
 //
 // Compilar y correr desde la raiz del repo:
 //   csc /nologo /target:library /out:exp.dll /r:System.dll /r:System.Data.dll ^
@@ -126,11 +132,17 @@ SELECT
     t.Subestado,
     t.Grupo,
     t.TecnicoSegundaLinea,
+    t.FirmaSolucion,
     t.Tienda,
     t.FechaUltimaCargaDW
 FROM dbo.vw_Tickets AS t
 WHERE t.FechaRegistro IS NOT NULL
-  AND t.Slot IS NOT NULL;";
+  AND t.Slot IS NOT NULL
+  AND NOT (
+    t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes')
+    AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart'
+    AND Estado <> 'Rechazada'
+);";
 
     const string VW_SLOT_CAT = @"
 CREATE VIEW dbo.vw_TBSlotCAT
@@ -204,7 +216,8 @@ GROUP BY b.Anio, b.Mes, b.CategoriaV2, b.Aplica, b.TipoRelacion;";
     CodigoTicket NVARCHAR(30) NOT NULL PRIMARY KEY, FechaRegistro DATETIME NULL, Slot INT NULL,
     Categoria NVARCHAR(500) NULL, TipoRelacion NVARCHAR(100) NULL, Tipo NVARCHAR(100) NULL,
     Estado NVARCHAR(50) NULL, Subestado NVARCHAR(50) NULL, Grupo NVARCHAR(100) NULL,
-    TecnicoSegundaLinea NVARCHAR(100) NULL, Tienda NVARCHAR(100) NULL, FechaUltimaCargaDW DATETIME NULL);");
+    TecnicoSegundaLinea NVARCHAR(100) NULL, FirmaSolucion NVARCHAR(200) NULL, Tienda NVARCHAR(100) NULL,
+    FechaUltimaCargaDW DATETIME NULL);");
                 foreach (var ddl in new[] { FN_NORMALIZA, FN_C1, FN_C1C2, VW_SLOTS_BASE, VW_SLOT_CAT, VW_MES_BASE, VW_MES_CAT })
                     Exec(cn, ddl);
 
@@ -269,6 +282,29 @@ GROUP BY b.Anio, b.Mes, b.CategoriaV2, b.Aplica, b.TipoRelacion;";
 
                 var adm = (Dictionary<string, int>)admin.Invoke(null, new object[] { cn });
                 Chk("V6 Admin: Total general del SLOT 0 por ruta", "15|5", adm["/Red/LAN/Switch"] + "|" + adm["/Soria/Bot"]);
+
+                Chk("V7 lectura SLOT = dbo.vw_TBSlotCAT fila por fila (SLOT 0 y 1)", Vista(cn), Firmas(slot.Values));
+
+                // Despues de V1..V6 para no mover sus totales: en el SLOT 2, una
+                // categoria por caso del NOT (...). Solo 'Rechazada' entra.
+                var ago = new DateTime(2026, 9, 10);
+                foreach (var x in new[] {
+                    new[] { "X1", "/Filtro/DeskSmart/Abierto",   "SorIA Incidentes", "Desk, Smart", "Abierto" },
+                    new[] { "X2", "/Filtro/DeskSmart/SinEstado", "SorIA Peticiones", "Desk, Smart", null },
+                    new[] { "X3", "/Filtro/DeskSmart/Rechazada", "SorIA Incidentes", "Desk, Smart", "Rechazada" },
+                    new[] { "X4", "/Filtro/OtraFirma",           "SorIA Incidentes", "Usuario",     "Abierto" } })
+                    using (var c = new SqlCommand("INSERT dbo.vw_Tickets (CodigoTicket, FechaRegistro, Slot, Categoria, TipoRelacion, Tipo, FirmaSolucion, Estado) VALUES (@c, @f, 2, @cat, N'Directa', @t, @fs, @e)", cn))
+                    {
+                        c.Parameters.AddWithValue("@c", x[0]); c.Parameters.AddWithValue("@f", ago);
+                        c.Parameters.AddWithValue("@cat", x[1]); c.Parameters.AddWithValue("@t", x[2]);
+                        c.Parameters.AddWithValue("@fs", x[3]); c.Parameters.AddWithValue("@e", (object)x[4] ?? DBNull.Value);
+                        c.ExecuteNonQuery();
+                    }
+                var slot2 = Indice((IList)leer.Invoke(null, new object[] { cn, "dbo.vw_TBSlotCAT", "Slot", "[Categoria V2]", 0 }));
+                Chk("V8 NOT (...): fuera Abierto y Estado NULL; dentro Rechazada y otra firma", "-1|-1|1|1",
+                    Campo(slot2, "2|/Filtro/DeskSmart/Abierto", "Total") + "|" + Campo(slot2, "2|/Filtro/DeskSmart/SinEstado", "Total") + "|"
+                    + Campo(slot2, "2|/Filtro/DeskSmart/Rechazada", "Total") + "|" + Campo(slot2, "2|/Filtro/OtraFirma", "Total"));
+                Chk("V8 lectura SLOT = dbo.vw_TBSlotCAT fila por fila (con los casos del filtro)", Vista(cn), Firmas(slot2.Values));
             }
         }
         finally
@@ -280,6 +316,33 @@ GROUP BY b.Anio, b.Mes, b.CategoriaV2, b.Aplica, b.TipoRelacion;";
 
         Console.WriteLine(fallos == 0 ? "TODO OK" : fallos + " FALLO(S)");
         return fallos == 0 ? 0 : 1;
+    }
+
+    // La lectura de antes, por la vista, con los mismos campos que Volumen
+    // (Inc y Pet ya sumados como en VolumenDeColumnas). Firmas ordenadas: el
+    // orden de las filas no es parte del contrato.
+    static string Vista(SqlConnection cn)
+    {
+        var l = new List<string>();
+        using (var c = new SqlCommand(
+            "SELECT Slot, [Categoria V2], SUM(ISNULL([Incidencia], 0)) + SUM(ISNULL([SorIA Incidentes], 0)), " +
+            "SUM(ISNULL([Petición de Servicio], 0)) + SUM(ISNULL([SorIA Peticiones], 0)), SUM([Total general]) " +
+            "FROM dbo.vw_TBSlotCAT GROUP BY Slot, [Categoria V2]", cn))
+        using (var rd = c.ExecuteReader())
+            while (rd.Read())
+                l.Add(Convert.ToInt32(rd.GetValue(0)) + "|" + rd.GetString(1) + "|" + rd.GetValue(2) + "|" + rd.GetValue(3) + "|" + rd.GetValue(4));
+        l.Sort(StringComparer.Ordinal);
+        return string.Join(" ; ", l);
+    }
+
+    static string Firmas(IEnumerable<object> filas)
+    {
+        var l = new List<string>();
+        foreach (var v in filas)
+            l.Add(v.GetType().GetField("Periodo").GetValue(v) + "|" + v.GetType().GetField("Llave").GetValue(v) + "|"
+                  + Get(v, "Inc") + "|" + Get(v, "Pet") + "|" + Get(v, "Total"));
+        l.Sort(StringComparer.Ordinal);
+        return string.Join(" ; ", l);
     }
 
     static int Get(object v, string campo)

@@ -213,6 +213,13 @@ public static class VolumenTiposSmoke
             + leer.Contains("Total = SUM([Total general])"));
         Chk("T7 Construir lee vw_TBSlotCAT y vw_TBMesCAT con la misma llamada, sin filtro", 2,
             Regex.Matches(fuenteExp, @"= LeerVolumen\(cn, ""dbo\.vw_TB(Slot|Mes)CAT"", +""(Slot|Mes)"", +""\[Categoria V2\]""").Count);
+        // SLOT por [Categoria V2]: una pasada por vw_Tickets con las condiciones de
+        // tipo de vw_TBSlotCAT (la equivalencia la prueba VolumenTiposVistasSqlLocalDbSmoke V7/V8).
+        Chk("T7 SLOT por [Categoria V2] usa LECTURA_SLOT_CAT con los cuatro tipos de vw_TBSlotCAT", "True|True|True|True|True|True",
+            leer.Contains("texto = LECTURA_SLOT_CAT;") + "|" + fuenteExp.Contains("FROM dbo.vw_Tickets AS t ") + "|"
+            + fuenteExp.Contains("x.TipoTicket = N'Incidencia'") + "|" + fuenteExp.Contains("x.TipoTicket = N'SorIA Incidentes'") + "|"
+            + fuenteExp.Contains("x.TipoTicket IN (N'Petición de Servicio', N'Peticion de Servicio')") + "|"
+            + fuenteExp.Contains("x.TipoTicket = N'SorIA Peticiones'"));
         Chk("T7 ya no existe SinSorIA ni el filtro SorIA del export", "False|False",
             fuenteExp.Contains("SinSorIA(") + "|" + fuenteExp.Contains("NOT IN (N'SorIA"));
         Chk("T7 automatizados sin filtro SorIA", "False|False|True",

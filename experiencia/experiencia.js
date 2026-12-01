@@ -248,17 +248,20 @@ const CAMPOS_VOL=['vol_slot','vol_mes','vol_actual','vol_anterior','delta',
 // ---- Sin TI a TI [TI] ----
 // Los requerimientos de TI a TI (App_Code/TicketTIaTI.cs, la regla de Camino
 // a 7,000) llegan aparte, de handlers/experiencia_ti.ashx: por categoria
-// (categorias y categorias_v2, con las mismas llaves) y periodo, cuantos son
-// y cuantos de ellos de permisos. Con el boton, camposVolumenTipo los resta
-// del volumen de cada categoria, asi que todo lo que lee esos campos -KPIs,
-// graficas, tablas, historico, pronostico- se mueve junto. Solo son
-// peticiones: con "Incidentes" no restan nada.
-//   sin       el boton (abre apagado: con ellos)
-//   permisos  la casilla "Tambien los de permisos" (abre marcada, como en
-//             el Camino): sin marcar, los de permisos se quedan
+// (categorias y categorias_v2, con las mismas llaves) y periodo, cuantos son.
+// Con el boton, camposVolumenTipo los resta del volumen de cada categoria,
+// asi que todo lo que lee esos campos -KPIs, graficas, tablas, historico,
+// pronostico- se mueve junto. Solo son peticiones: con "Incidentes" no restan
+// nada. Los de permisos son TI a TI como los demas: no hay opcion para
+// dejarlos.
+//   sin       se estan restando ahora. Solo puede ser true con datos: hasta
+//             que llegan (o si fallan) el volumen va completo
 //   datos     la respuesta del handler; estado: pendiente | listo | error
 //             | respaldo
-const tiATi={sin:false, permisos:true, datos:null, estado:'pendiente'};
+// Por omision la pestaña va SIN TI a TI (decision de negocio): al llegar los
+// datos se restan solos, y "Limpiar" y volver a la pestaña regresan a eso.
+const TI_SIN_POR_OMISION=true;
+const tiATi={sin:false, datos:null, estado:'pendiente'};
 // a - b por periodo, sin bajar de 0: las lecturas del volumen y de TI a TI
 // no son la misma consulta, y un ticket que entra entre las dos no debe dejar
 // un volumen negativo.
@@ -267,39 +270,36 @@ function restarSerie(a, b){
   Object.keys(a||{}).forEach(k=>{ r[k]=Math.max(0, (a[k]||0)-((b||{})[k]||0)); });
   return r;
 }
-// {slot, mes} de TI a TI de una categoria, con o sin los de permisos (por
-// omision, lo que diga la casilla), con el boton puesto o no; null si no
-// tiene.
-function seriesTIaTI(c, conPermisos){
+// {slot, mes} de TI a TI de una categoria, con el boton puesto o no; null si
+// no tiene.
+function seriesTIaTI(c){
   if(!tiATi.datos) return null;
   const s=((c.nivel ? tiATi.datos.categorias : tiATi.datos.categorias_v2) || {})[c.categoria];
   if(!s) return null;
-  const perm=conPermisos===undefined ? tiATi.permisos : conPermisos;
-  return perm ? {slot:s.slot||{}, mes:s.mes||{}}
-    : {slot:restarSerie(s.slot, s.permisos_slot), mes:restarSerie(s.mes, s.permisos_mes)};
+  return {slot:s.slot||{}, mes:s.mes||{}};
 }
 // Cuantos de TI a TI hay en lo que se ve -el periodo actual de `cats`, con su
 // tipo de registro-: lo que quita el boton o lo que quitaria. Topado al
 // volumen de cada categoria, igual que la resta.
-function cuantosTIaTI(cats, conPermisos){
+function cuantosTIaTI(cats){
   if(tipoRegistro==='inc') return 0;
   const serie=modoTiempo==='mes' ? 'mes' : 'slot';
   const k=String(modoTiempo==='mes' ? P.mes_actual : 0);
   return cats.reduce((n,c)=>{
-    const s=seriesTIaTI(c, conPermisos);
+    const s=seriesTIaTI(c);
     if(!s) return n;
     const base=tipoRegistro==='todos' ? (c._todos||c)['vol_'+serie] : ((c.vol_tipo||{})[tipoRegistro]||{})[serie];
     return n+Math.min((base||{})[k]||0, s[serie][k]||0);
   }, 0);
 }
 // Lo que el boton pide al servidor (TicketTIaTI.Desde), para los
-// automatizados y la descarga. Apagado, nada: la URL de siempre.
+// automatizados. La descarga no lo manda: va sin filtros. Apagado, nada: la
+// URL de siempre.
 function parametrosTIaTI(){
-  if(!tiATi.sin) return [];
-  return tiATi.permisos ? [['ti','excluir']] : [['ti','excluir'],['ti_permisos','dejar']];
+  return tiATi.sin ? [['ti','excluir']] : [];
 }
 function textoEstadoTIaTI(){
-  return !tiATi.sin ? 'Incluidos' : tiATi.permisos ? 'Sin TI a TI' : 'Sin TI a TI (con los de permisos)';
+  return tiATi.sin ? 'Sin TI a TI' : 'Incluidos';
 }
 // Sin vol_tipo (el mock, o un handler anterior) el selector no se ofrece.
 const hayTiposEn=d=>d.categorias.length>0
@@ -734,10 +734,10 @@ function tarjetaVolumenActual(vol, cats){
 // dos terminos son de ese tipo: `vol` ya es el de vol_tipo y los
 // automatizados se pidieron con ?tipo (pedirAutomatizados).
 // Error, respaldo y "sin dato" nunca se toman como cero.
-const AYUDA_SIN_AUTOMATIZAR='Aproximación: tickets registrados en el periodo menos tickets resueltos por bot '
-  +'en el mismo periodo. Los automatizados SLA no necesariamente son un subconjunto del volumen registrado.';
+const AYUDA_SIN_AUTOMATIZAR='Aproximación: tickets registrados en el periodo menos cierres de incidentes masivos '
+  +'en el mismo periodo. Los cierres de incidentes masivos no necesariamente son un subconjunto del volumen registrado.';
 function tarjetaSinAutomatizar(vol){
-  const l='Volumen - Automatizado';
+  const l='Volumen - Cierres de incidentes masivos';
   const tarjeta=(v, f)=>({l, v, f, s:null, t:AYUDA_SIN_AUTOMATIZAR});
   const a=automatizadosDe(modoTiempo);
   if(!a || a.estado==='cargando') return tarjeta('…', 'consultando SLA');
@@ -755,7 +755,7 @@ function tarjetaSinAutomatizar(vol){
     const pie=`Volumen Real: `+aviso+`${FMT(vol)} - ${FMT(auto)} = ${FMT(dif)}`;
     return pron!=null ? {l:l+TAG_PRON, v:FMT(pron), f:pie, s:null, t:AYUDA_SIN_AUTOMATIZAR} : tarjeta(FMT(dif), pie);
   }
-  const f=aviso+`${FMT(vol)} − ${FMT(auto)} Automatizados SLA`;
+  const f=aviso+`${FMT(vol)} − ${FMT(auto)} Cierres de incidentes masivos`;
   return tarjeta(FMT(dif), f);
 }
 
@@ -922,14 +922,14 @@ function renderEvol(cats){
     const barras=nums.map(p=>{ const v=auto.valores[String(p)]; return v==null?null:v; });
     // El azul de una barra ordinaria (Paleta.AZUL_SERIE, #2563eb): el mismo
     // de las barras de Call Center (AZUL = Paleta.porIndice(0) en dashboard.js).
-    datasets.push({type:'bar',label:'Automatizados SLA',data:barras,order:1,
+    datasets.push({type:'bar',label:'Cierres de incidentes masivos',data:barras,order:1,
       backgroundColor:Paleta.AZUL_SERIE,maxBarThickness:28});
   }
   const hayBarras=datasets.length>1;
   const leg=document.getElementById('legendEvol');
   if(leg) leg.innerHTML='<span><i style="background:#65bb2b"></i>Volumen total</span>'
     +`<span><i style="background:${Paleta.AZUL_SERIE}"></i>${
-      'Automatizados SLA (resueltos, '+(filtrado ? 'dueños del filtro' : 'global')
+      'Cierres de incidentes masivos (resueltos, '+(filtrado ? 'dueños del filtro' : 'global')
         +(tipoRegistro!=='todos' ? ' · '+TIPOS_REGISTRO[tipoRegistro] : '')+')'+(
         !auto||auto.estado==='cargando' ? ' · cargando…'
         : auto.estado==='error' ? ' · error al consultar SLA'
@@ -939,7 +939,7 @@ function renderEvol(cats){
   chartEvol=new Chart(ctx,{type:'line',plugins:[CIFRAS_EXTREMOS,CIFRAS_ENCIMA_BARRAS],data:{labels,datasets},
     options:{responsive:true,plugins:{legend:{display:false},
       tooltip:{callbacks:{label:c=>c.datasetIndex===1
-        ? (c.raw==null ? 'Automatizados SLA: sin dato' : `Automatizados SLA: ${FMT(c.raw)}`)
+        ? (c.raw==null ? 'Cierres de incidentes masivos: sin dato' : `Cierres de incidentes masivos: ${FMT(c.raw)}`)
         : c.dataIndex===idxPron
         ? `Volumen · Pronóstico: ${FMT(c.raw)} · Volumen Real: ${FMT(valReal)}`
         : `Volumen: ${FMT(c.raw)}`}}},
@@ -1909,23 +1909,18 @@ function renderAll(){
   if(modoResumen==='director') renderResumen();
   else if(modoResumen==='po') renderResumenPorPO(fDir);
   if(modoResumen!=='oculto') renderChartEstados(cats);
-  // [Pendientes Claude #7]: se muestra con cualquier filtro de Director / PO /
-  // Manager / SO activo; descargarTickets() exporta con esos mismos cuatro.
-  const btnDesc=document.getElementById('btnDescargaTickets');
-  if(btnDesc) btnDesc.style.display=(fDir||fPO||fMgr||fSO)?'inline-block':'none';
 }
 
-// EL DETALLE SE PIDE APARTE, YA FILTRADO
+// EL DETALLE SE PIDE APARTE, SIN FILTROS
 // --------------------------------------
 // El payload del tablero no trae tickets individuales (son decenas de miles
 // de filas que solo sirven al exportar). Al pulsar el boton se elige un
-// periodo CERRADO en #descargaBk -Mes pasado, Año o Rango personalizado; ver
-// periodoDescarga- y se pide a handlers/experiencia_exportar.ashx ese periodo
-// con los cuatro filtros de dueños. El servidor filtra por fecha en SQL y
-// resuelve dueños con la misma logica que las filas de categoria; devuelve
-// solo los tickets que van al libro, sin tope. No depende de "Ver por":
-// "Último slot" pide modo=slot (SLOT 0, la base de los KPIs en modo SLOT)
-// aunque el tablero este en Mes.
+// periodo en #descargaBk -Último slot, Mes pasado, Año o Rango personalizado;
+// ver periodoDescarga- y se pide a handlers/experiencia_exportar.ashx ese
+// periodo. Es la unica entrada: la descarga no hereda nada de lo que se ve
+// (dueños, tipo de registro, "TI a TI", "Ver por", seleccion de graficas), y
+// el handler tampoco lee esos parametros. El servidor filtra por fecha en SQL
+// y devuelve solo los tickets que van al libro, sin tope.
 const EXPORT_URL = new URL('../handlers/experiencia_exportar.ashx', BASE).href;
 
 /* === PERIODO DESCARGA (inicio) ===
@@ -2016,11 +2011,6 @@ function fueraDePeriodo(tickets, inicio, fin) {
 async function pedirTicketsExport(periodo){
   const url=new URL(EXPORT_URL);
   Object.keys(periodo.params).forEach(k=>url.searchParams.set(k, periodo.params[k]));
-  [['director',fDir],['po',fPO],['manager',fMgr],['so',fSO]].forEach(([k,v])=>{
-    if(v) url.searchParams.set(k, v);
-  });
-  // "Sin TI a TI": el libro trae el mismo volumen que se ve.
-  parametrosTIaTI().forEach(([k,v])=>url.searchParams.set(k, v));
   const resp=await fetch(url.href, {headers: {'Accept': 'application/json'}});
   let datos=null;
   try{ datos=await resp.json(); }catch(e){ /* cuerpo no JSON: se reporta abajo */ }
@@ -2414,11 +2404,9 @@ function confirmarDescarga(){
   descargarTickets(periodo);
 }
 
-// [Pendientes Claude #7]: descarga XLSX de los tickets del periodo cerrado
-// elegido en el selector (periodoDescarga) filtrados por Director/PO/
-// Manager/Service Owner -- los mismos cuatro que habilitan el boton. Los
-// tickets llegan ya filtrados del servidor (ver pedirTicketsExport); el libro
-// se arma en memoria con SheetJS (vendor/xlsx.mini.min.js).
+// Descarga XLSX de todos los tickets del periodo elegido en el selector
+// (periodoDescarga), sin los filtros de la pestaña (ver pedirTicketsExport);
+// el libro se arma en memoria con SheetJS (vendor/xlsx.mini.min.js).
 async function descargarTickets(periodoElegido){
   const btn=document.getElementById('btnDescargaTickets');
   const rotulo=btn?btn.textContent:'';
@@ -2428,7 +2416,7 @@ async function descargarTickets(periodoElegido){
     try{ datos=await pedirTicketsExport(periodoElegido); }
     catch(e){ console.error(e); alert('No se pudo traer el detalle de tickets: '+e.message); return; }
     const filtrados=datos.tickets||[];
-    if(!filtrados.length){ alert('No hay tickets para el filtro y el periodo '+periodoElegido.etiqueta+'.'); return; }
+    if(!filtrados.length){ alert('No hay tickets para el periodo '+periodoElegido.etiqueta+'.'); return; }
     // Red de seguridad: ni un ticket fuera de los dias pedidos llega al libro.
     // "Último slot" no trae dias propios (los fija SQL): se omite la
     // comprobacion y el rango del libro sale de los tickets recibidos.
@@ -2451,9 +2439,8 @@ async function descargarTickets(periodoElegido){
        cabecera de reporte, los filtros con los que se genero y la tabla con
        encabezado fijo, autofiltro y filas alternas. Los metadatos salen SOLO
        de lo que ya tiene el tablero y de lo que confirmo el servidor: el
-       periodo exportado (en Mes, con el año que devolvio el handler), los
-       cuatro filtros -"Todos" cuando no hay uno puesto-, el total de filas
-       exportadas y la fecha del equipo. */
+       periodo exportado (en Mes, con el año que devolvio el handler), que va
+       sin filtros, el total de filas exportadas y la fecha del equipo. */
     const dias = sinDias ? rangoReal(filtrados) : periodoElegido;
     const periodo = periodoElegido.etiqueta+' ('+dias.inicio+' a '+dias.fin+')';
     const bytes = LibroTickets.construir(XLSX, {
@@ -2462,11 +2449,7 @@ async function descargarTickets(periodoElegido){
       subtitulo: 'Tablero de Experiencia',
       meta: [
         ['Periodo', periodo],
-        ['Director', fDir || 'Todos'],
-        ['Product Owner', fPO || 'Todos'],
-        ['Manager', fMgr || 'Todos'],
-        ['Service Owner', fSO || 'Todos'],
-        ['TI a TI', textoEstadoTIaTI()],
+        ['Filtros', 'Ninguno: todos los tickets del periodo'],
         ['Total de tickets', FMT(filas.length)],
         ['Exportado', new Date().toLocaleString('es-MX')],
       ],
@@ -2481,14 +2464,10 @@ async function descargarTickets(periodoElegido){
       largas: ['titulo','descripcion','solucion'].map(k=>cols.findIndex(c=>c[0]===k)),
       colEstado: cols.findIndex(c=>c[0]==='estado'),
     });
-    // Un solo filtro activo -> su nombre en el archivo; varios -> nombre corto.
-    const activos=[fDir,fPO,fMgr,fSO].filter(Boolean);
-    const sufijo=activos.length===1?activos[0]:(activos.length?'filtrado':'filtro');
-    const nombre='Tickets_'+sufijo.replace(/[^a-z0-9]+/gi,'_')+'.xlsx';
+    const nombre='Tickets_Experiencia.xlsx';
     /* Se descarga desde un Blob y no con XLSX.writeFile porque el libro ya
        viene retocado: writeFile volveria a generarlo desde el libro en
-       memoria y se perderian los estilos y el panel congelado. El nombre y su
-       sufijo por filtro son exactamente los de antes. */
+       memoria y se perderian los estilos y el panel congelado. */
     const url=URL.createObjectURL(new Blob([bytes],
       {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     const a=document.createElement('a');
@@ -3123,7 +3102,7 @@ document.getElementById('btnReset').onclick=()=>{
   }
   // Tambien vuelve a "Todos", la vista con la que abre el tablero.
   if(tipoRegistro!=='todos'){ aplicarTipoRegistro('todos'); pintarTipoRegistro(); }
-  // Y "TI a TI" vuelve a Incluidos, con la casilla de permisos marcada.
+  // Y "TI a TI" vuelve a su estado por omision (Sin TI a TI).
   limpiarTIaTI();
   // Y quita la tarjeta elegida (PANEL_KPI): el panel abierto se queda, como
   // siempre; solo se va la marca. renderAll repinta las tarjetas.
@@ -3187,29 +3166,26 @@ botonesTipo.forEach(b=>b.onclick=()=>{
 pintarTipoRegistro();
 
 // Boton "TI a TI" [TI]: UNO, como "Sin proveedores" de SLA (su data-estado es
-// el estado y su texto lo dice), con la casilla de permisos al lado. El
-// rotulo dice cuantos quita o quitaria en lo que se ve. Sus datos los trae
-// pedirTIaTI despues del primer pintado; hasta que llegan esta deshabilitado.
-// Abre con ellos y vuelven con "Limpiar" o al regresar a la pestaña
-// (alVolver). No toca dueños, "Ver por" ni el tipo de registro.
+// el estado y su texto lo dice). El rotulo dice cuantos quita o quitaria en
+// lo que se ve. Sus datos los trae pedirTIaTI despues del primer pintado;
+// hasta que llegan esta deshabilitado. Al llegar se quitan solos
+// (TI_SIN_POR_OMISION); el boton los vuelve a sumar. "Limpiar" y regresar a
+// la pestaña (alVolver) los quitan de nuevo. No toca dueños, "Ver por" ni el
+// tipo de registro.
 const TI_URL = new URL('../handlers/experiencia_ti.ashx', BASE).href;
 const grpTi=document.getElementById('grpTiATi'), btnTi=document.getElementById('btnTiATi'),
-  lblTi=document.getElementById('lblTiATi'), grpTiPerm=document.getElementById('grpTiPermisos'),
-  chkTiPerm=document.getElementById('chkTiPermisos'), lblTiPerm=document.getElementById('lblTiPermisos'),
-  notaTi=document.getElementById('notaTiATi');
+  lblTi=document.getElementById('lblTiATi'), notaTi=document.getElementById('notaTiATi');
 // La regla en palabras, con los nombres que manda el servidor (TicketTIaTI).
 function reglaTIaTI(){
   const r=(tiATi.datos && tiATi.datos.regla) || {};
-  return {servicio:r.servicio_ti||'S-Servicios TI', cliente:r.cliente||'OAT',
-          permisos:r.permisos||'S-Acceso Aplicaciones - Permisos'};
+  return {servicio:r.servicio_ti||'S-Servicios TI', cliente:r.cliente||'OAT'};
 }
 function pintarTIaTI(agg){
   if(!grpTi) return;
-  grpTi.hidden = grpTiPerm.hidden = tiATi.estado==='respaldo';
+  grpTi.hidden = tiATi.estado==='respaldo';
   const listo=tiATi.estado==='listo', r=reglaTIaTI();
   const n=listo ? cuantosTIaTI(agg) : 0;
-  const nPerm=listo ? cuantosTIaTI(agg, true)-cuantosTIaTI(agg, false) : 0;
-  btnTi.disabled=!listo; chkTiPerm.disabled=!listo;
+  btnTi.disabled=!listo;
   btnTi.dataset.estado=tiATi.sin ? 'excluir' : 'todos';
   btnTi.setAttribute('aria-pressed', String(tiATi.sin));
   btnTi.textContent=tiATi.sin ? 'Sin TI a TI' : 'Incluidos';
@@ -3219,32 +3195,29 @@ function pintarTIaTI(agg){
     : tiATi.sin ? 'Volver a incluirlos'
     : `Quitar de toda la pestaña los ${FMT(n)} requerimientos de TI a TI del periodo: peticiones de servicio de `+
       `${r.servicio} y las del cliente ${r.cliente} que no pide una tienda.`;
-  chkTiPerm.checked=tiATi.permisos;
-  lblTiPerm.textContent='También los de permisos'+(listo ? ' ('+FMT(nPerm)+')' : '');
-  chkTiPerm.title=`Las peticiones de ${r.permisos} que entran como TI a TI. Sin marcar, se quedan.`;
   notaTi.hidden=!tiATi.sin;
   if(tiATi.sin) notaTi.innerHTML=
     `<b>Sin TI a TI:</b> se quitaron ${FMT(n)} tickets de este periodo, con los filtros de arriba, de todas las `+
-    `tarjetas, gráficas y tablas de la pestaña (también de los automatizados SLA y de la descarga). Son las `+
+    `tarjetas, gráficas y tablas de la pestaña (también de los cierres de incidentes masivos). Son las `+
     `peticiones de servicio de <b>${esc(r.servicio)}</b>, las notifique quien las notifique, y las del cliente `+
     `<b>${esc(r.cliente)}</b> que no pide una tienda; CEDIS y City Club se quedan. `+
-    (tiATi.permisos ? `Incluye las de ${esc(r.permisos)} (${FMT(nPerm)}). ` : `Las de ${esc(r.permisos)} se quedan. `)+
-    `Es la misma regla de «Camino a 7,000». No cambian Tickets Reduce, % Efectividad Reducción ni las listas de iniciativas.`;
+    `Es la misma regla de «Camino a 7,000». No cambian Tickets Reduce, % Efectividad Reducción, las listas de `+
+    `iniciativas ni la descarga.`;
 }
-// Cambia el boton o la casilla y rehace el volumen. true si cambio algo.
-function ponerTIaTI(sin, permisos){
-  if(sin===tiATi.sin && permisos===tiATi.permisos) return false;
-  tiATi.sin=sin; tiATi.permisos=permisos;
+// Cambia el boton y rehace el volumen. true si cambio algo.
+function ponerTIaTI(sin){
+  if(sin===tiATi.sin) return false;
+  tiATi.sin=sin;
   aplicarTipoRegistro(tipoRegistro);
   _cacheHojaPeriodo={modo:null, tipo:null, set:null};
   return true;
 }
-function limpiarTIaTI(){ ponerTIaTI(false, true); }
+// Al estado por omision; sin datos no hay que restar. true si cambio algo.
+function limpiarTIaTI(){ return ponerTIaTI(TI_SIN_POR_OMISION && tiATi.estado==='listo'); }
 if(btnTi) btnTi.onclick=()=>{
   if(tiATi.estado!=='listo') return;
-  ponerTIaTI(!tiATi.sin, tiATi.permisos); renderAll();
+  ponerTIaTI(!tiATi.sin); renderAll();
 };
-if(chkTiPerm) chkTiPerm.onchange=()=>{ if(ponerTIaTI(tiATi.sin, chkTiPerm.checked)) renderAll(); else pintarTIaTI(aggCats()); };
 // Se pide una vez al montar y en cada refresco (fondo: si falla, se quedan
 // los de antes). Con el corte guardado (sin handler) no se pide: el boton no
 // se ofrece.
@@ -3256,7 +3229,11 @@ function pedirTIaTI(fondo){
   url.searchParams.set('anio', String(P.anio));
   tiPidiendo=traer(url.href).then(datos=>{
     if(!datos || !datos.categorias || !datos.categorias_v2) throw new Error('respuesta sin categorias');
+    // La primera vez que hay datos se aplica el estado por omision; en un
+    // refresco se respeta lo que eligio el usuario.
+    const primera=tiATi.estado!=='listo';
     tiATi.datos=datos; tiATi.estado='listo';
+    if(primera) limpiarTIaTI();
   }).catch(err=>{
     console.warn('[Experiencia] TI a TI:', err);
     if(!fondo || !tiATi.datos){ tiATi.datos=null; tiATi.estado='error'; limpiarTIaTI(); }
@@ -3430,7 +3407,7 @@ window.TableroExperienciaModulo = {
   refrescar,
   // dashboard.js, al volver a la pestaña desde otra: "TI a TI" no se
   // recuerda entre pestañas (decision del dueño), vuelve a Incluidos.
-  alVolver: ()=>{ if(ponerTIaTI(false, true)) renderAll(); },
+  alVolver: ()=>{ if(limpiarTIaTI()) renderAll(); },
   puedeRefrescar: ()=>!refrescoEnCurso && !MODALES.some(id=>{
     const m=document.getElementById(id); return m && m.classList.contains('show');
   }),
