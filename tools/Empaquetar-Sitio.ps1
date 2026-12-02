@@ -14,12 +14,14 @@
     ZIP lo abre y valida; si algo falla borra lo armado y sale con codigo 1.
 
     VERSION DEL SITIO: el ZIP lleva version.json en la raiz (lo lee
-    handlers/admin_version.ashx para la cabecera de Admin). Se GENERA aqui y
-    no esta en git: version = el archivo VERSION de ESE commit (semver),
+    handlers/admin_version.ashx para la cabecera de Admin). Se GENERA aqui:
+    version = el archivo VERSION de ESE commit (semver),
     commit = sus 12 primeros caracteres y fecha_compilacion = la hora UTC del
     empaquetado (-FechaCompilacion para repetir un paquete). Como el
     contenido sale de git archive, nunca lleva cambios sin commitear; el
-    arbol de trabajo sucio solo se anota en el manifiesto.
+    arbol de trabajo sucio solo se anota en el manifiesto. El version.json
+    versionado en el repositorio (para los despliegues que copian un ZIP
+    del repositorio sin este script) se ignora: el generado lo reemplaza.
 
     Salida (en -Salida, que debe existir y estar FUERA del repositorio):
         sitio-<commit12>.zip                el paquete (raiz = raiz del sitio)
@@ -93,7 +95,7 @@ $Secretos = @(
     @('webhook o destinatario de prueba con valor', '<add\s+key\s*=\s*"(TeamsWebhookUrl|TeamsPruebaDestinatario)"\s+value\s*=\s*"[^"]+"'),
     @('contrasena en cadena de conexion', '(?i)(^|[;"''])\s*(password|pwd)\s*=\s*[^;"''\s]{3,}'))
 
-# version.json: lo genera este script; un commit que lo traiga tendria dos fuentes.
+# version.json: el del commit (escrito a mano) se excluye y el ZIP lleva el generado.
 $ArchivoVersion = 'version.json'
 $FormatoFecha = "yyyy-MM-dd'T'HH:mm:ss'Z'"
 
@@ -169,12 +171,12 @@ try {
     foreach ($ruta in $rutas) {
         $enSitio = $false
         foreach ($r in $Raices) { if ($ruta -ceq $r -or $ruta.StartsWith($r + '/', [StringComparison]::Ordinal)) { $enSitio = $true } }
-        if ($ExcluidosPanel -ccontains $ruta) { $excluidos.Add("$ruta`tpanel de pruebas de Power Automate (solo localhost)") }
+        if ($ruta -ceq $ArchivoVersion) { $excluidos.Add("$ruta`tversionado a mano; el ZIP lleva el generado del commit") }
+        elseif ($ExcluidosPanel -ccontains $ruta) { $excluidos.Add("$ruta`tpanel de pruebas de Power Automate (solo localhost)") }
         elseif (-not $enSitio) { $excluidos.Add("$ruta`tfuera del arbol del sitio (DASHBOARD.md seccion 5)") }
         else { $incluidos.Add($ruta) }
     }
     foreach ($p in $ExcluidosPanel) { if (-not $todos.ContainsKey($p)) { $excluidos.Add("$p`tpanel de pruebas (no existe en este commit)") } }
-    if ($todos.ContainsKey($ArchivoVersion)) { Fallar "el commit trae ${ArchivoVersion}: lo genera este script, no se versiona." }
     if ($incluidos.Count -eq 0) { Fallar "el commit no tiene archivos del sitio." }
     $faltan = @($Requeridos | Where-Object { -not $incluidos.Contains($_) })
     if ($faltan.Count -gt 0) { Fallar ("faltan archivos requeridos en $corto : " + ($faltan -join ', ')) }
