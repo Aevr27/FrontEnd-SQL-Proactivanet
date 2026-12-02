@@ -117,6 +117,13 @@
     <add key="TeamsWebhookUrl"          value="" />
     <add key="TeamsWebhookFormato"      value="texto" />
 
+    <!-- Cargador de GLPI de PRUEBA (glpi/ y handlers/glpi_*; App_Code/AccesoGlpi.cs).
+         Solo ADM. GlpiApiUrl vacia o ausente = el modulo responde 404 en todas
+         sus rutas: dejarla vacia en todo servidor que no sea de pruebas.
+         Los tokens de GLPI van solo en el Web.config del servidor, nunca en
+         este ejemplo, en el repositorio, en el HTML ni en el JavaScript. -->
+    <add key="GlpiApiUrl"               value="" />
+
     <!-- SOLO DESARROLLO LOCAL (panel "Pruebas de Power Automate" de
          admin/admin.html): TeamsPruebaDestinatario = correo corporativo que
          recibe los mensajes privados de prueba. NO va en este ejemplo ni en
