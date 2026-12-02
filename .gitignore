@@ -39,5 +39,3 @@ reenviacorreo/
 # (RcaDirDatos, por omision App_Data/rca). Datos del servidor, nunca del repo.
 App_Data/
 
-# Lo genera tools/Empaquetar-Sitio.ps1 dentro del ZIP; nunca se versiona.
-/version.json
