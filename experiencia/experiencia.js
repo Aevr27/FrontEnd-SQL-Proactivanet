@@ -32,7 +32,61 @@
 const BASE = (document.currentScript && document.currentScript.src)
   ? new URL('.', document.currentScript.src).href
   : new URL('.', location.href).href;
-const API_URL  = new URL('../handlers/experiencia.ashx', BASE).href;
+/* === DIAGNOSTICO (inicio) ===
+   Tiempos TEMPORALES (experiencia/docs/DIAGNOSTICO_RENDIMIENTO.md, fase 1).
+   Apagado salvo localStorage.expDiag === '1'. Encendido:
+     - las URLs de experiencia.ashx y experiencia_ti.ashx llevan ?diag=1; el
+       servidor solo responde Server-Timing si ademas su Web.config lo
+       permite (DiagnosticoTiempos);
+     - la consola recibe, por request, el fetch hasta los encabezados, el
+       resp.json() (incluye bajar el cuerpo), la espera y la descarga de
+       PerformanceResourceTiming y los tramos del servidor; y la duracion de
+       cada renderAll(). Todo queda en window.ExperienciaDiag
+       (console.table(ExperienciaDiag)).
+   Apagado no cambia nada: las URLs son las de siempre y nada se mide. Un
+   error aqui nunca llega al tablero (todo va en try/catch). */
+const DIAG = (function(){
+  try { return window.localStorage.getItem('expDiag') === '1'; } catch (e) { return false; }
+})();
+const diagRegistros = [];
+// Encendido, ExperienciaDiag existe desde el arranque (vacio hasta la primera
+// medicion) y la consola lo dice: si no aparece este aviso, el navegador no
+// esta corriendo esta version de experiencia.js. Apagado no existe.
+if (DIAG) {
+  try {
+    window.ExperienciaDiag = diagRegistros;
+    console.info('[Experiencia diag] activo: las peticiones llevan ?diag=1; ver console.table(ExperienciaDiag)');
+  } catch (e) { /* el diagnostico no rompe el tablero */ }
+}
+function diagAnotar(nombre, ms, extra){
+  if (!DIAG) return;
+  try {
+    const r = Object.assign({nombre: nombre, ms: Math.round(ms * 10) / 10}, extra || {});
+    diagRegistros.push(r);
+    console.info('[Experiencia diag]', nombre, r.ms + ' ms', extra || '');
+  } catch (e) { /* el diagnostico no rompe el tablero */ }
+}
+function conDiag(url){
+  if (!DIAG) return url;
+  try { const u = new URL(url); u.searchParams.set('diag', '1'); return u.href; } catch (e) { return url; }
+}
+// Red y Server-Timing de una respuesta ya leida.
+function diagRed(etiqueta, url){
+  if (!DIAG) return;
+  try {
+    const e = performance.getEntriesByName(url, 'resource').pop();
+    if (!e) return;
+    diagAnotar(etiqueta + ' espera_servidor', e.responseStart - e.requestStart);
+    diagAnotar(etiqueta + ' descarga', e.responseEnd - e.responseStart,
+      {bytes_cable: e.encodedBodySize, bytes: e.decodedBodySize});
+    (e.serverTiming || []).forEach(function(s){
+      diagAnotar(etiqueta + ' srv:' + s.name, s.duration, s.description ? {desc: s.description} : null);
+    });
+  } catch (err) { /* idem */ }
+}
+/* === DIAGNOSTICO (fin) === */
+
+const API_URL  = conDiag(new URL('../handlers/experiencia.ashx', BASE).href);
 const MOCK_URL = new URL('data/experiencia.mock.json', BASE).href;
 
 /* Raiz del modulo dentro del DOM. Suelto es su propio contenedor; embebido en
@@ -52,9 +106,18 @@ function avisar(html, color){
 }
 
 async function traer(url){
+  const t0 = DIAG ? performance.now() : 0;
   const resp = await fetch(url, {headers: {'Accept': 'application/json'}});
   if (!resp.ok) throw new Error('HTTP ' + resp.status + ' ' + resp.statusText);
+  const t1 = DIAG ? performance.now() : 0;
   const datos = await resp.json();
+  if (DIAG) {
+    let etiqueta = url;
+    try { etiqueta = new URL(url).pathname.split('/').pop(); } catch (e) { /* queda la URL */ }
+    diagAnotar(etiqueta + ' fetch', t1 - t0);
+    diagAnotar(etiqueta + ' json', performance.now() - t1);
+    diagRed(etiqueta, resp.url || url);
+  }
   /* El handler reporta sus errores con 200 + {error:...}; sin esto el
      tablero pintaria vacio en lugar de decir que fallo la consulta. */
   if (datos && datos.error) throw new Error(datos.error);
@@ -66,7 +129,7 @@ async function traer(url){
    anio porque los dos handlers toman el mismo año por omision; pedirTIaTI
    compara el anio de la respuesta con P.anio antes de usarla. El catch vacio
    evita un rechazo sin manejar si nadie la llega a leer (respaldo). */
-const TI_URL = new URL('../handlers/experiencia_ti.ashx', BASE).href;
+const TI_URL = conDiag(new URL('../handlers/experiencia_ti.ashx', BASE).href);
 let tiTemprano = traer(TI_URL);
 tiTemprano.catch(() => {});
 
@@ -819,7 +882,7 @@ function tarjetaVolumenActual(vol, cats){
 const AYUDA_SIN_AUTOMATIZAR='Aproximación: tickets registrados en el periodo menos cierres de incidentes masivos '
   +'en el mismo periodo. Los cierres de incidentes masivos no necesariamente son un subconjunto del volumen registrado.';
 function tarjetaSinAutomatizar(vol){
-  const l='Volumen - Cierres de incidentes masivos';
+  const l='Volumen menos Cierres de incidentes masivos';
   const tarjeta=(v, f)=>({l, v, f, s:null, t:AYUDA_SIN_AUTOMATIZAR});
   const a=automatizadosDe(modoTiempo);
   if(!a || a.estado==='cargando') return tarjeta('…', 'consultando SLA');
@@ -834,10 +897,10 @@ function tarjetaSinAutomatizar(vol){
   if(modoTiempo==='mes'){
     const pron=pronosticoVista(dif);
     // Como Volumen Actual: el real de la tarjeta primero, luego su desglose.
-    const pie=`Volumen Real: `+aviso+`${FMT(vol)} - ${FMT(auto)} = ${FMT(dif)}`;
+    const pie=`Volumen Real: `+aviso+`${FMT(vol)} menos ${FMT(auto)} = ${FMT(dif)}`;
     return pron!=null ? {l:l+TAG_PRON, v:FMT(pron), f:pie, s:null, t:AYUDA_SIN_AUTOMATIZAR} : tarjeta(FMT(dif), pie);
   }
-  const f=aviso+`${FMT(vol)} − ${FMT(auto)} Cierres de incidentes masivos`;
+  const f=aviso+`${FMT(vol)} menos ${FMT(auto)} Cierres de incidentes masivos`;
   return tarjeta(FMT(dif), f);
 }
 
@@ -3368,6 +3431,20 @@ if(seleccionKpi) window.SeleccionKpi.escuchar([document.getElementById('kpis-exp
     llevarA(pestanas && pestanas.closest('.card') || pestanas);
   }
 });
+
+// Diagnostico: cada renderAll() (el primero, el de Sin TI a TI, los de
+// filtros y refrescos) se mide por fuera, sin tocar su cuerpo. La
+// declaracion function es reasignable; los que la llaman la buscan al
+// llamarla, asi que todos pasan por aqui.
+if (DIAG) {
+  const renderOriginal = renderAll;
+  let nRender = 0;
+  renderAll = function(){
+    const t = performance.now();
+    try { return renderOriginal.apply(this, arguments); }
+    finally { diagAnotar('renderAll #' + (++nRender) + (tiATi.sin ? ' (Sin TI a TI)' : ''), performance.now() - t); }
+  };
+}
 
 fillPO(); fillSO(); renderAll();
 pedirTIaTI();

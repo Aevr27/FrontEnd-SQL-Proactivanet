@@ -199,6 +199,7 @@ public sealed class IniciativaService
         r.NumeroPendiente = null;
         r.Guardada = true;
         r.Nuevo = g.Nuevo;
+        r.FechaGuardadaUtc = g.FechaUtc;
         return r;
     }
 

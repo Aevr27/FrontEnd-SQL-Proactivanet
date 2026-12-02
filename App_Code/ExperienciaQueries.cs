@@ -145,11 +145,24 @@ public static partial class ExperienciaQueries
     // exportar, y las pide aparte (ExportarTickets).
     public static Dictionary<string, object> Construir(int anio)
     {
+        return Construir(anio, DiagnosticoTiempos.Apagado);
+    }
+
+    // La llave de Web.config que, junto con ?diag=1, enciende los tiempos de
+    // experiencia.ashx y experiencia_ti.ashx (DiagnosticoTiempos).
+    public const string LLAVE_DIAGNOSTICO = "Diagnostico.Experiencia";
+
+    // Lo mismo, midiendo cada paso en 'diag' (Server-Timing). Los tramos
+    // envuelven las llamadas de siempre, en el mismo orden: no hay consultas
+    // nuevas ni cambia ningun dato del payload.
+    public static Dictionary<string, object> Construir(int anio, DiagnosticoTiempos diag)
+    {
+        if (diag == null) diag = DiagnosticoTiempos.Apagado;
         var hoy = DashboardDataInfo.HoyEnPresentacion();
 
         using (var cn = new SqlConnection(DashboardDb.CadenaConexion()))
         {
-            cn.Open();
+            using (diag.Medir("cn_open")) cn.Open();
 
             // --- volumen ---------------------------------------------------
             // Solo se consultan las DOS vistas de grano fino. Las de C1 y de
@@ -159,17 +172,28 @@ public static partial class ExperienciaQueries
             // a barrer dbo.Tickets. Ver la nota "UNA SOLA PASADA POR LAS
             // VISTAS DE VOLUMEN" en la cabecera.
             // Las dos vistas con la misma lectura (ver VolumenDeColumnas).
-            var slotCat = LeerVolumen(cn, "dbo.vw_TBSlotCAT", "Slot", "[Categoria V2]",  0);
-            var mesCat  = LeerVolumen(cn, "dbo.vw_TBMesCAT",  "Mes",  "[Categoria V2]",  anio);
+            var slotCat = LeerVolumenMedido(cn, "dbo.vw_TBSlotCAT", "Slot", "[Categoria V2]",  0, diag, "vol_slot");
+            var mesCat  = LeerVolumenMedido(cn, "dbo.vw_TBMesCAT",  "Mes",  "[Categoria V2]",  anio, diag, "vol_mes");
 
-            var slotC1 = Replegar(slotCat, true);
-            var slotC2 = Replegar(slotCat, false);
-            var mesC1  = Replegar(mesCat,  true);
-            var mesC2  = Replegar(mesCat,  false);
+            List<Volumen> slotC1, slotC2, mesC1, mesC2;
+            using (var t = diag.Medir("replegar"))
+            {
+                slotC1 = Replegar(slotCat, true);
+                slotC2 = Replegar(slotCat, false);
+                mesC1  = Replegar(mesCat,  true);
+                mesC2  = Replegar(mesCat,  false);
+                t.Filas(slotC1.Count + slotC2.Count + mesC1.Count + mesC2.Count);
+            }
 
             // --- iniciativas y catalogos -----------------------------------
-            var detalle   = LeerIniciativas(cn, hoy);
-            var corte     = LeerFechaCorte(cn);
+            List<Detalle> detalle;
+            using (var t = diag.Medir("ini"))
+            {
+                detalle = LeerIniciativasMedido(cn, hoy, null, diag);
+                t.Filas(detalle.Count);
+            }
+            DateTime? corte;
+            using (diag.Medir("corte")) corte = LeerFechaCorte(cn);
 
             // --- ensamblado -------------------------------------------------
             // Un solo directorio de dueños para todo el payload: resolver la
@@ -178,22 +202,51 @@ public static partial class ExperienciaQueries
             // iniciativas sueltas porque esas ya necesitan resolver Manager.
             // Es el directorio compartido del sitio (App_Code/
             // DirectorioOrganizacional.cs): la regla de herencia no vive aqui.
-            var dir = DirectorioOrganizacional.Cargar(cn);
+            DirectorioOrganizacional dir;
+            using (diag.Medir("dir")) dir = DirectorioOrganizacional.Cargar(cn);
 
             // Los dueños de cada iniciativa son los de su categoria, resueltos
             // por el MISMO directorio que resuelve los de las filas de
             // categoria. Ver AlinearDuenos.
-            AlinearDuenos(detalle, dir);
+            using (diag.Medir("alinear")) AlinearDuenos(detalle, dir);
 
-            var sueltas = LeerIniciativasSinCategoria(cn, hoy, dir);
-            var efectividad = LeerEfectividad(cn, detalle);
+            List<object> sueltas;
+            using (var t = diag.Medir("sueltas"))
+            {
+                sueltas = LeerIniciativasSinCategoria(cn, hoy, dir);
+                t.Filas(sueltas.Count);
+            }
+            Dictionary<string, object> efectividad;
+            using (var t = diag.Medir("efect"))
+            {
+                efectividad = LeerEfectividad(cn, detalle);
+                var filasEfect = efectividad != null ? efectividad["filas"] as List<object> : null;
+                if (filasEfect != null) t.Filas(filasEfect.Count);
+            }
 
-            var calendario = ArmarCalendario(hoy, mesC1, anio);
+            Dictionary<string, object> calendario;
+            using (diag.Medir("cal")) calendario = ArmarCalendario(hoy, mesC1, anio);
             var mesActual = Convert.ToInt32(calendario["mes_actual"], CultureInfo.InvariantCulture);
 
-            var porFolio    = AgruparPorFolio(detalle);
-            var categorias  = ArmarCategorias(slotC1, slotC2, mesC1, mesC2, detalle, dir, mesActual);
-            var categoriasV2 = ArmarCategoriasV2(slotCat, mesCat, detalle, dir);
+            Dictionary<string, object> porFolio;
+            using (var t = diag.Medir("folio"))
+            {
+                porFolio = AgruparPorFolio(detalle);
+                t.Filas(porFolio.Count);
+            }
+            List<object> categorias;
+            using (var t = diag.Medir("cat"))
+            {
+                categorias = ArmarCategorias(slotC1, slotC2, mesC1, mesC2, detalle, dir, mesActual);
+                t.Filas(categorias.Count);
+            }
+            List<object> categoriasV2;
+            using (var t = diag.Medir("cat_v2"))
+            {
+                categoriasV2 = ArmarCategoriasV2(slotCat, mesCat, detalle, dir);
+                t.Filas(categoriasV2.Count);
+            }
+            var tResto = diag.Medir("resto");
 
             var salida = new Dictionary<string, object>();
 
@@ -250,6 +303,9 @@ public static partial class ExperienciaQueries
 
             salida["meta"] = info.AJson();
 
+            // Catalogos, sello, periodo y liga: lo que queda entre cat_v2 y
+            // el return. Si algo de arriba truena, el tramo no se reporta.
+            tResto.Dispose();
             return salida;
         }
     }
@@ -353,6 +409,17 @@ public static partial class ExperienciaQueries
     private static List<Volumen> LeerVolumen(
         SqlConnection cn, string vista, string columnaPeriodo, string columnaLlave, int anio)
     {
+        return LeerVolumenMedido(cn, vista, columnaPeriodo, columnaLlave, anio, DiagnosticoTiempos.Apagado, null);
+    }
+
+    // La misma lectura, con dos tramos: <prefijo>_exec (ExecuteReader, hasta
+    // que SQL Server entrega la primera fila) y <prefijo>_read (recorrer el
+    // reader, con las filas leidas). Nombre distinto, y no sobrecarga, porque
+    // las pruebas buscan LeerVolumen por nombre con reflexion.
+    private static List<Volumen> LeerVolumenMedido(
+        SqlConnection cn, string vista, string columnaPeriodo, string columnaLlave, int anio,
+        DiagnosticoTiempos diag, string prefijo)
+    {
         string texto;
         if (anio <= 0 && vista == "dbo.vw_TBSlotCAT" && columnaPeriodo == "Slot" && columnaLlave == "[Categoria V2]")
         {
@@ -387,19 +454,25 @@ public static partial class ExperienciaQueries
             if (anio > 0)
                 cmd.Parameters.AddWithValue("@anio", anio);
 
+            var tExec = diag.Medir(prefijo + "_exec");
             using (var rd = cmd.ExecuteReader())
             {
-                while (rd.Read())
+                tExec.Dispose();
+                using (var tRead = diag.Medir(prefijo + "_read"))
                 {
-                    if (rd.IsDBNull(0) || rd.IsDBNull(1))
-                        continue;
+                    while (rd.Read())
+                    {
+                        if (rd.IsDBNull(0) || rd.IsDBNull(1))
+                            continue;
 
-                    filas.Add(VolumenDeColumnas(
-                        Convert.ToInt32(rd.GetValue(0), CultureInfo.InvariantCulture),
-                        Convert.ToString(rd.GetValue(1)),
-                        Entero(rd.GetValue(2)), Entero(rd.GetValue(3)),
-                        Entero(rd.GetValue(4)), Entero(rd.GetValue(5)),
-                        Entero(rd.GetValue(6))));
+                        filas.Add(VolumenDeColumnas(
+                            Convert.ToInt32(rd.GetValue(0), CultureInfo.InvariantCulture),
+                            Convert.ToString(rd.GetValue(1)),
+                            Entero(rd.GetValue(2)), Entero(rd.GetValue(3)),
+                            Entero(rd.GetValue(4)), Entero(rd.GetValue(5)),
+                            Entero(rd.GetValue(6))));
+                    }
+                    tRead.Filas(filas.Count);
                 }
             }
         }
@@ -542,6 +615,16 @@ public static partial class ExperienciaQueries
     // agrega al texto solo cuando hay folio: la consulta de todas no cambia.
     private static List<Detalle> LeerIniciativasDe(SqlConnection cn, DateTime hoy, string soloFolio)
     {
+        return LeerIniciativasMedido(cn, hoy, soloFolio, DiagnosticoTiempos.Apagado);
+    }
+
+    // La misma lectura con tramos: ini_check (OBJECT_ID de ExpTicketsReduce),
+    // ini_exec y ini_read. ini_read cuenta las filas LEIDAS, antes de
+    // deduplicar: la diferencia con las conservadas ("ini" en Construir) es
+    // el abanico de dbo.vw_ProblemCategoria (ver POR QUE SE DEDUPLICA).
+    private static List<Detalle> LeerIniciativasMedido(
+        SqlConnection cn, DateTime hoy, string soloFolio, DiagnosticoTiempos diag)
+    {
         // p.Descripcion y p.Observaciones no las expone la vista y el tablero
         // las pinta en la tarjeta de la iniciativa, de ahi el JOIN a Problem.
         //
@@ -562,7 +645,8 @@ public static partial class ExperienciaQueries
         // y adm.usp_GestionAdmin_TicketsReduce ya recalculó
         // ProblemCategoria.TicketsReduce con la misma regla-, la foto está
         // vieja y se usa el de la fila hasta el siguiente cálculo.
-        var calculado = TieneTicketsReduceCalculado(cn);
+        bool calculado;
+        using (diag.Medir("ini_check")) calculado = TieneTicketsReduceCalculado(cn);
         var SQL =
             "SELECT v.Codigo, v.Categoria, v.C1, v.C1C2, v.Iniciativa, v.Titulo, " +
             "       v.Estado, v.TipoAgrupado, " +
@@ -629,10 +713,14 @@ public static partial class ExperienciaQueries
         {
             cmd.CommandType = CommandType.Text;
             if (soloFolio != null) ParametroFolio(cmd, soloFolio);
+            var tExec = diag.Medir("ini_exec");
             using (var rd = cmd.ExecuteReader())
+            using (var tRead = AbrirLectura(tExec, diag, "ini_read"))
             {
+                long leidas = 0;
                 while (rd.Read())
                 {
+                    leidas++;
                     var d = new Detalle();
                     d.Folio = Texto(rd.GetValue(0));
 
@@ -689,10 +777,20 @@ public static partial class ExperienciaQueries
                     Semaforo(d, hoy);
                     filas.Add(d);
                 }
+                tRead.Filas(leidas);
             }
         }
 
         return filas;
+    }
+
+    // Cierra el tramo de ejecucion (ExecuteReader ya devolvio la primera
+    // fila) y abre el de lectura del reader.
+    private static DiagnosticoTiempos.Tramo AbrirLectura(
+        DiagnosticoTiempos.Tramo exec, DiagnosticoTiempos diag, string nombre)
+    {
+        exec.Dispose();
+        return diag.Medir(nombre);
     }
 
     // Detecta si está disponible el cálculo de Tickets Reduce (script 65).

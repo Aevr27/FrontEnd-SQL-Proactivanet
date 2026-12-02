@@ -155,9 +155,12 @@ public class AdminIniciativasValidar : IHttpHandler
                 context.Response.StatusCode = 422;
                 context.Response.TrySkipIisCustomErrors = true;
             }
-            // Ya con el COMMIT del alta (Guardada + Nuevo); no lanza.
-            AvisoNuevaSolicitud.Iniciativa(resultado);
-            return IniciativaService.ComoJson(resultado);
+            // Ya con el COMMIT del alta; Nuevo = false solo avisa si recupera un
+            // aviso perdido (AvisoNuevaSolicitud). No lanza.
+            var aviso = AvisoNuevaSolicitud.Iniciativa(resultado);
+            var salida = IniciativaService.ComoJson(resultado);
+            salida["aviso_teams"] = AvisoTeams.Diagnostico(aviso);
+            return salida;
         });
     }
 

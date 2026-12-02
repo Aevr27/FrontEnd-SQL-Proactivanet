@@ -107,9 +107,24 @@ static class AvisoNuevaSolicitudSmoke
         Iniciativa();
         Cambio();
         Resolver();
+        FechaCola();
         Console.WriteLine();
         Console.WriteLine(pasados + " pasaron, " + fallos + " fallaron");
         return fallos == 0 ? 0 : 1;
+    }
+
+    // La fecha de la cola de cambios que decide si un reintento recupera el
+    // aviso: tal como la formatea SolicitudesCambio (aaaa-mm-ddThh:mm:ssZ, UTC).
+    static void FechaCola()
+    {
+        var d = new Dictionary<string, object> { { "fecha_solicitud_utc", "2026-11-27T16:03:05Z" } };
+        var f = AvisoNuevaSolicitud.FechaDeDetalle(d);
+        Check("D fecha de la cola en UTC", "2026-11-27 16:03:05|Utc", f.HasValue ? f.Value.ToString("yyyy-MM-dd HH:mm:ss") + "|" + f.Value.Kind : "null");
+        Check("D sin detalle = null", "null", Convert.ToString(AvisoNuevaSolicitud.FechaDeDetalle(null) as object ?? "null"));
+        d["fecha_solicitud_utc"] = null;
+        Check("D fecha null = null", "null", Convert.ToString(AvisoNuevaSolicitud.FechaDeDetalle(d) as object ?? "null"));
+        d["fecha_solicitud_utc"] = "27/11/2026";
+        Check("D fecha con otro formato = null", "null", Convert.ToString(AvisoNuevaSolicitud.FechaDeDetalle(d) as object ?? "null"));
     }
 
     static void Fecha()

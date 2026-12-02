@@ -16,7 +16,7 @@
 //                            mes: meses completos de un solo año.
 //     tipo=inc|req           opcional, el mismo de kpis.ashx (TipoRegistroSla).
 //     ti=excluir             opcional: "Sin TI a TI" (TicketTIaTI), para que
-//                            "Volumen - Cierres de incidentes masivos" reste lo
+//                            "Volumen menos Cierres de incidentes masivos" reste lo
 //                            mismo que se ve.
 //
 // Respuesta:

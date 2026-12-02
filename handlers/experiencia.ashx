@@ -44,12 +44,19 @@ public class Experiencia : IHttpHandler
         var serializador = new JavaScriptSerializer();
         serializador.MaxJsonLength = int.MaxValue;
 
+        // Tiempos por paso en Server-Timing, solo con la llave de Web.config
+        // Y ?diag=1 (DiagnosticoTiempos). Apagado, el cuerpo y los
+        // encabezados son los de siempre; encendido, el cuerpo tambien.
+        var diag = DiagnosticoTiempos.Desde(context.Request, ExperienciaQueries.LLAVE_DIAGNOSTICO);
+
         try
         {
             var anio = DashboardParams.Entero(context.Request, "anio", DashboardDataInfo.HoyEnPresentacion().Year);
 
-            var salida = ExperienciaQueries.Construir(anio);
-            context.Response.Write(serializador.Serialize(salida));
+            var salida = ExperienciaQueries.Construir(anio, diag);
+            var cuerpo = diag.Serializar(serializador, salida);
+            diag.Poner(context.Response);
+            context.Response.Write(cuerpo);
         }
         catch (Exception ex)
         {

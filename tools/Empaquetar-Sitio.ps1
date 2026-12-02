@@ -13,14 +13,24 @@
     panel de pruebas de Power Automate (solo localhost). Antes de entregar el
     ZIP lo abre y valida; si algo falla borra lo armado y sale con codigo 1.
 
+    VERSION DEL SITIO: el ZIP lleva version.json en la raiz (lo lee
+    handlers/admin_version.ashx para la cabecera de Admin). Se GENERA aqui y
+    no esta en git: version = el archivo VERSION de ESE commit (semver),
+    commit = sus 12 primeros caracteres y fecha_compilacion = la hora UTC del
+    empaquetado (-FechaCompilacion para repetir un paquete). Como el
+    contenido sale de git archive, nunca lleva cambios sin commitear; el
+    arbol de trabajo sucio solo se anota en el manifiesto.
+
     Salida (en -Salida, que debe existir y estar FUERA del repositorio):
         sitio-<commit12>.zip                el paquete (raiz = raiz del sitio)
         sitio-<commit12>.manifiesto.txt     commit, SHA-256 del ZIP, incluidos
                                             (con su blob) y excluidos (con motivo)
 
-    Reproducible: mismo commit y misma version de git = mismo ZIP byte a byte
-    (git archive fija la fecha de cada entrada a la del commit;
-    core.autocrlf=false deja el contenido tal como esta en el commit).
+    Reproducible: mismo commit, misma -FechaCompilacion y misma version de
+    git = mismo ZIP byte a byte (git archive fija la fecha de cada entrada a
+    la del commit, y version.json usa la misma; core.autocrlf=false deja el
+    contenido tal como esta en el commit). Sin -FechaCompilacion solo cambia
+    version.json.
 
 .PARAMETER Commit
     Commit a empaquetar (hash o referencia; se registra el hash completo).
@@ -28,12 +38,16 @@
 .PARAMETER Salida
     Carpeta existente, fuera del repositorio, donde dejar ZIP y manifiesto.
 
+.PARAMETER FechaCompilacion
+    Opcional, aaaa-mm-ddThh:mm:ssZ (UTC). Por omision, la hora actual.
+
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\Empaquetar-Sitio.ps1 -Commit b86004f -Salida C:\paquetes
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Commit,
-    [Parameter(Mandatory = $true)][string]$Salida
+    [Parameter(Mandatory = $true)][string]$Salida,
+    [string]$FechaCompilacion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,6 +68,7 @@ $Requeridos = @(
     'admin/admin.html', 'admin/admin.js', 'admin/admin.css', 'admin/rca-correo.js', 'admin/iniciativas.html',
     'handlers/admin_sesion.ashx', 'handlers/admin_correos.ashx', 'handlers/admin_rca_correo.ashx',
     'App_Code/AvisoTeams.cs', 'App_Code/AvisoNuevaSolicitud.cs', 'App_Code/AvisoRevisionSolicitud.cs',
+    'App_Code/VersionSitio.cs', 'handlers/admin_version.ashx', 'admin/version-sitio.js',
     'handlers/admin_iniciativas_validar.ashx', 'handlers/admin_iniciativas_solicitudes.ashx',
     'handlers/admin_iniciativas_solicitudes_nuevas_revision.ashx')
 
@@ -78,6 +93,10 @@ $Secretos = @(
     @('webhook o destinatario de prueba con valor', '<add\s+key\s*=\s*"(TeamsWebhookUrl|TeamsPruebaDestinatario)"\s+value\s*=\s*"[^"]+"'),
     @('contrasena en cadena de conexion', '(?i)(^|[;"''])\s*(password|pwd)\s*=\s*[^;"''\s]{3,}'))
 
+# version.json: lo genera este script; un commit que lo traiga tendria dos fuentes.
+$ArchivoVersion = 'version.json'
+$FormatoFecha = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+
 function Fallar([string]$m) { throw "Empaquetar-Sitio: $m" }
 
 function Invoke-GitRepo {
@@ -101,6 +120,26 @@ try {
     $sha = ((Invoke-GitRepo rev-parse ($Commit + '^{commit}')) | Select-Object -First 1).ToString().Trim()
     $arbol = ((Invoke-GitRepo rev-parse ($sha + '^{tree}')) | Select-Object -First 1).ToString().Trim()
     $corto = $sha.Substring(0, 12)
+
+    # VERSION del MISMO commit, no la del arbol de trabajo.
+    $semver = ((Invoke-GitRepo show ($sha + ':VERSION')) | Select-Object -First 1)
+    if ($null -eq $semver) { Fallar "el commit no tiene archivo VERSION." }
+    $semver = $semver.ToString().Trim()
+    if ($semver -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$') { Fallar "VERSION del commit no es semver (x.y.z): '$semver'." }
+    if ($FechaCompilacion) {
+        $f = [DateTime]::MinValue
+        if (-not [DateTime]::TryParseExact($FechaCompilacion, $FormatoFecha, [Globalization.CultureInfo]::InvariantCulture,
+                [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$f)) {
+            Fallar "-FechaCompilacion debe ser aaaa-mm-ddThh:mm:ssZ."
+        }
+        $fechaPaquete = $FechaCompilacion
+    }
+    else { $fechaPaquete = [DateTime]::UtcNow.ToString($FormatoFecha, [Globalization.CultureInfo]::InvariantCulture) }
+    $fechaCommit = ((Invoke-GitRepo show -s --format=%ct $sha) | Select-Object -First 1).ToString().Trim()
+    $fechaEntrada = [DateTimeOffset]::FromUnixTimeSeconds([long]$fechaCommit)
+    $sucio = @(Invoke-GitRepo status --porcelain --untracked-files=no).Count -gt 0
+    # Llaves en orden fijo y sin espacios: mismo texto para los mismos datos.
+    $versionJson = '{"version":"' + $semver + '","commit":"' + $corto + '","commit_completo":"' + $sha + '","fecha_compilacion":"' + $fechaPaquete + '"}'
 
     if (-not (Test-Path -LiteralPath $Salida -PathType Container)) { Fallar "la carpeta de salida '$Salida' no existe." }
     $Salida = (Resolve-Path -LiteralPath $Salida).ProviderPath
@@ -135,6 +174,7 @@ try {
         else { $incluidos.Add($ruta) }
     }
     foreach ($p in $ExcluidosPanel) { if (-not $todos.ContainsKey($p)) { $excluidos.Add("$p`tpanel de pruebas (no existe en este commit)") } }
+    if ($todos.ContainsKey($ArchivoVersion)) { Fallar "el commit trae ${ArchivoVersion}: lo genera este script, no se versiona." }
     if ($incluidos.Count -eq 0) { Fallar "el commit no tiene archivos del sitio." }
     $faltan = @($Requeridos | Where-Object { -not $incluidos.Contains($_) })
     if ($faltan.Count -gt 0) { Fallar ("faltan archivos requeridos en $corto : " + ($faltan -join ', ')) }
@@ -143,7 +183,17 @@ try {
     $tmp = Join-Path $Salida ("sitio-$corto.zip.tmp-" + [Guid]::NewGuid().ToString('N'))
     Invoke-GitRepo (@('archive', '--format=zip', '-o', $tmp, $sha, '--') + $incluidos.ToArray()) | Out-Null
 
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $escribir = [IO.Compression.ZipFile]::Open($tmp, [IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $entrada = $escribir.CreateEntry($ArchivoVersion, [IO.Compression.CompressionLevel]::Optimal)
+        $entrada.LastWriteTime = $fechaEntrada
+        $s = $entrada.Open()
+        try { $b = (New-Object Text.UTF8Encoding($false)).GetBytes($versionJson); $s.Write($b, 0, $b.Length) }
+        finally { $s.Dispose() }
+    }
+    finally { $escribir.Dispose() }
     $errores = New-Object System.Collections.Generic.List[string]
     $textos = @{}
     $leido = [IO.Compression.ZipFile]::OpenRead($tmp)
@@ -161,8 +211,16 @@ try {
     }
     finally { $leido.Dispose() }
 
-    # El ZIP trae exactamente la lista del manifiesto.
-    $sobran = @($nombres | Where-Object { -not $incluidos.Contains($_) })
+    # El ZIP trae exactamente la lista del manifiesto (mas version.json).
+    if (-not $nombres.Contains($ArchivoVersion)) { $errores.Add("falta $ArchivoVersion en el ZIP") }
+    elseif ($textos[$ArchivoVersion] -cne $versionJson) { $errores.Add("$ArchivoVersion del ZIP no es el generado") }
+    else {
+        $v = ConvertFrom-Json $textos[$ArchivoVersion]
+        if ($v.version -cne $semver -or $v.commit -cne $corto -or $v.commit_completo -cne $sha -or $v.fecha_compilacion -cne $fechaPaquete) {
+            $errores.Add("$ArchivoVersion no coincide con el commit empaquetado")
+        }
+    }
+    $sobran = @($nombres | Where-Object { -not $incluidos.Contains($_) -and $_ -cne $ArchivoVersion })
     $noEstan = @($incluidos | Where-Object { -not $nombres.Contains($_) })
     if ($sobran.Count -gt 0) { $errores.Add("el ZIP trae archivos fuera de la lista: " + ($sobran -join ', ')) }
     if ($noEstan.Count -gt 0) { $errores.Add("faltan en el ZIP: " + ($noEstan -join ', ')) }
@@ -194,13 +252,17 @@ try {
     [void]$m.AppendLine("git:         $gitVer")
     [void]$m.AppendLine("zip:         sitio-$corto.zip")
     [void]$m.AppendLine("sha256:      $hash")
+    [void]$m.AppendLine("version:     $semver (VERSION del commit)")
+    [void]$m.AppendLine("compilado:   $fechaPaquete (UTC, hora del empaquetado)")
+    [void]$m.AppendLine("$ArchivoVersion`: $versionJson")
+    if ($sucio) { [void]$m.AppendLine("nota:        el arbol de trabajo tenia cambios sin commitear; NO van en el paquete (sale del commit).") }
     [void]$m.AppendLine("")
     [void]$m.AppendLine("Web.config: NO va en el paquete. El servidor conserva el suyo; debe tener")
     [void]$m.AppendLine("TeamsWebhookUrl, NO tener TeamsPruebaDestinatario ni AdminDevOverride, y")
     [void]$m.AppendLine("compilation debug=""false"" (DASHBOARD.md).")
     [void]$m.AppendLine("")
     [void]$m.AppendLine("Validado: lista exacta, requeridos presentes, tres avisos reales conectados,")
-    [void]$m.AppendLine("sin panel de pruebas, sin .config, sin valores secretos.")
+    [void]$m.AppendLine("sin panel de pruebas, sin .config, sin valores secretos, $ArchivoVersion del commit.")
     [void]$m.AppendLine("")
     [void]$m.AppendLine("INCLUIDOS ($($incluidos.Count)) - blob<TAB>ruta")
     foreach ($r in $incluidos) { [void]$m.AppendLine($todos[$r] + "`t" + $r) }
@@ -212,6 +274,7 @@ try {
     $tmp = $null
 
     Write-Output "OK  commit $sha"
+    Write-Output "    version $semver, compilado $fechaPaquete"
     Write-Output "    $zip"
     Write-Output "    sha256 $hash"
     Write-Output "    $($incluidos.Count) incluidos, $($excluidos.Count) excluidos (ver $manifiesto)"

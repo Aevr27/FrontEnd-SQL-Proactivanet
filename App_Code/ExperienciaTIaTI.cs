@@ -29,14 +29,23 @@ public static partial class ExperienciaQueries
 
     public static Dictionary<string, object> TIaTI(int anio)
     {
+        return TIaTI(anio, DiagnosticoTiempos.Apagado);
+    }
+
+    // Lo mismo, midiendo en diag (Server-Timing de experiencia_ti.ashx):
+    // cn_open, ti_slot_exec/read, ti_mes_exec/read y ti_armar.
+    public static Dictionary<string, object> TIaTI(int anio, DiagnosticoTiempos diag)
+    {
+        if (diag == null) diag = DiagnosticoTiempos.Apagado;
         List<Volumen> slot, mes;
         using (var cn = new SqlConnection(DashboardDb.CadenaConexion()))
         {
-            cn.Open();
-            slot = LeerTIaTI(cn, false, 0);
-            mes = LeerTIaTI(cn, true, anio);
+            using (diag.Medir("cn_open")) cn.Open();
+            slot = LeerTIaTIMedido(cn, false, 0, diag);
+            mes = LeerTIaTIMedido(cn, true, anio, diag);
         }
 
+        var tArmar = diag.Medir("ti_armar");
         var regla = new Dictionary<string, object>();
         regla["servicio_ti"] = TicketTIaTI.ServicioTI;
         regla["cliente"] = TicketTIaTI.ClienteOAT;
@@ -48,6 +57,7 @@ public static partial class ExperienciaQueries
         salida["categorias"] = SeriesTIaTI(Unir(Replegar(slot, true), Replegar(slot, false)),
                                            Unir(Replegar(mes, true), Replegar(mes, false)));
         salida["categorias_v2"] = SeriesTIaTI(slot, mes);
+        tArmar.Dispose();
         return salida;
     }
 
@@ -69,6 +79,14 @@ public static partial class ExperienciaQueries
 
     private static List<Volumen> LeerTIaTI(SqlConnection cn, bool porMes, int anio)
     {
+        return LeerTIaTIMedido(cn, porMes, anio, DiagnosticoTiempos.Apagado);
+    }
+
+    // Nombre distinto, y no sobrecarga: TiATiSqlLocalDbSmoke busca LeerTIaTI
+    // por nombre con reflexion.
+    private static List<Volumen> LeerTIaTIMedido(SqlConnection cn, bool porMes, int anio, DiagnosticoTiempos diag)
+    {
+        var prefijo = porMes ? "ti_mes" : "ti_slot";
         var filas = new List<Volumen>();
         using (var cmd = new SqlCommand())
         {
@@ -79,7 +97,9 @@ public static partial class ExperienciaQueries
             if (porMes)
                 cmd.Parameters.Add("@anio", SqlDbType.Int).Value = anio;
 
+            var tExec = diag.Medir(prefijo + "_exec");
             using (var rd = cmd.ExecuteReader())
+            using (var tRead = AbrirLectura(tExec, diag, prefijo + "_read"))
             {
                 while (rd.Read())
                 {
@@ -94,6 +114,7 @@ public static partial class ExperienciaQueries
                         TiPermisos = Entero(rd.GetValue(3)),
                     });
                 }
+                tRead.Filas(filas.Count);
             }
         }
         return filas;

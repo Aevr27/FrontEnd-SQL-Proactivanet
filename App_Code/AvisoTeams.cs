@@ -1,8 +1,9 @@
 // Aviso a Microsoft Teams por el webhook de Power Automate (NEW_REQUEST,
 // REQUEST_APPROVED, REQUEST_REJECTED). Lo usan los flujos reales
 // (NEW_REQUEST: App_Code/AvisoNuevaSolicitud.cs; aprobar / rechazar:
-// App_Code/AvisoRevisionSolicitud.cs) y el panel de pruebas local
-// (App_Code/PruebasPowerAutomate.cs).
+// App_Code/AvisoRevisionSolicitud.cs), la prueba manual de Admin en la VM
+// (App_Code/PruebaAvisoTeams.cs, por AvisoTeams.Sitio) y el panel de pruebas
+// local (App_Code/PruebasPowerAutomate.cs).
 //
 // RESTRICCIONES
 //   - El URL vive SOLO en Web.config del servidor (appSettings
@@ -188,6 +189,16 @@ public sealed class AvisoTeams
     {
         try { return NormalizarFormato(_formato()); }
         catch (Exception) { return null; }
+    }
+
+    // Para la respuesta JSON de los handlers reales (llave "aviso_teams"): en
+    // la VM la traza de ASP.NET esta apagada, asi que sin esto un aviso que
+    // no sale no deja rastro. NoAplica = la regla decidio no avisar
+    // (reintento, modificar, solicitud no guardada). Solo el resultado: nada
+    // del URL ni del solicitante.
+    public static string Diagnostico(ResultadoAvisoTeams? r)
+    {
+        return r.HasValue ? r.Value.ToString() : "NoAplica";
     }
 
     // Unico punto de envio. Nunca lanza.

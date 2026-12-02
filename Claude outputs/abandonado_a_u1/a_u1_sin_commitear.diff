@@ -1,0 +1,273 @@
+﻿diff --git a/App_Code/ExperienciaQueries.cs b/App_Code/ExperienciaQueries.cs
+index 8d21fb6..8d81cd9 100644
+--- a/App_Code/ExperienciaQueries.cs
++++ b/App_Code/ExperienciaQueries.cs
+@@ -133,6 +133,17 @@ public static partial class ExperienciaQueries
+     // separarse. No cambia la semantica: 0-30d, 31-60d, etc. siguen igual.
+     private const int DIAS_SLOT = DashboardDataInfo.DiasSlot;
+ 
++    // El ultimo SLOT que se lee de la base (el tablero pinta 0..SLOTS-1). Lo
++    // usan la lectura de volumen y la de TI a TI, para que la resta compare
++    // la misma ventana.
++    private const int SLOT_MAX = SLOTS - 1;
++
++    private static void ParametroSlotMax(SqlCommand cmd)
++    {
++        if (cmd.Parameters.Contains("@slotMax")) return;
++        cmd.Parameters.Add("@slotMax", SqlDbType.Int).Value = SLOT_MAX;
++    }
++
+     // ------------------------------------------------------------------
+     // Punto de entrada
+     // ------------------------------------------------------------------
+@@ -173,6 +184,16 @@ public static partial class ExperienciaQueries
+             var slotCat = LeerVolumenMedido(cn, "dbo.vw_TBSlotCAT", "Slot", "[Categoria V2]",  0, diag, "vol_slot");
+             var mesCat  = LeerVolumenMedido(cn, "dbo.vw_TBMesCAT",  "Mes",  "[Categoria V2]",  anio, diag, "vol_mes");
+ 
++            // Las categorias que solo tienen tickets fuera de 0..SLOT_MAX:
++            // la lectura SLOT ya no las trae y siguen siendo parte del
++            // universo (filas en cero). Ver LeerUniversoFueraDeVentana.
++            List<string> universoFuera;
++            using (var t = diag.Medir("universo"))
++            {
++                universoFuera = LeerUniversoFueraDeVentana(cn, diag);
++                t.Filas(universoFuera.Count);
++            }
++
+             List<Volumen> slotC1, slotC2, mesC1, mesC2;
+             using (var t = diag.Medir("replegar"))
+             {
+@@ -235,13 +256,13 @@ public static partial class ExperienciaQueries
+             List<object> categorias;
+             using (var t = diag.Medir("cat"))
+             {
+-                categorias = ArmarCategorias(slotC1, slotC2, mesC1, mesC2, detalle, dir, mesActual);
++                categorias = ArmarCategoriasConUniverso(slotC1, slotC2, mesC1, mesC2, detalle, dir, mesActual, universoFuera);
+                 t.Filas(categorias.Count);
+             }
+             List<object> categoriasV2;
+             using (var t = diag.Medir("cat_v2"))
+             {
+-                categoriasV2 = ArmarCategoriasV2(slotCat, mesCat, detalle, dir);
++                categoriasV2 = ArmarCategoriasV2ConUniverso(slotCat, mesCat, detalle, dir, universoFuera);
+                 t.Filas(categoriasV2.Count);
+             }
+             var tResto = diag.Medir("resto");
+@@ -383,8 +404,21 @@ public static partial class ExperienciaQueries
+ 
+         // Las vistas por mes acumulan años; las de slot son ventanas
+         // relativas y no tienen columna Anio.
++        //
++        // Las de slot se acotan a los SLOT que pinta el tablero (0..SLOT_MAX):
++        // vw_Tickets.Slot numera TODO el historial (en QA, 0..23 el
++        // 2026-11-30, dos tercios de los tickets fuera de 0..9), y sin el
++        // filtro la vista normaliza y agrega tickets que nadie lee. El filtro
++        // va en SQL, sobre la columna de agrupacion, para que el optimizador
++        // lo baje por debajo del GROUP BY y de fn_NormalizaCategoria. Es la
++        // misma columna Slot: los grupos 0..9 no cambian.
++        // OPTIMIZACION_VOLUMEN_PROPUESTA.md, propuesta A.
++        var porSlot = anio <= 0 && string.Equals(columnaPeriodo, "Slot", StringComparison.Ordinal);
+         if (anio > 0)
+             sql.Append(" WHERE Anio = @anio");
++        else if (porSlot)
++            sql.Append(" WHERE ").Append(columnaPeriodo).Append(" >= 0 AND ")
++               .Append(columnaPeriodo).Append(" <= @slotMax");
+ 
+         sql.Append(" GROUP BY ").Append(columnaPeriodo).Append(", ").Append(columnaLlave);
+ 
+@@ -395,6 +429,8 @@ public static partial class ExperienciaQueries
+             cmd.CommandType = CommandType.Text;
+             if (anio > 0)
+                 cmd.Parameters.AddWithValue("@anio", anio);
++            else if (porSlot)
++                ParametroSlotMax(cmd);
+ 
+             var tExec = diag.Medir(prefijo + "_exec");
+             using (var rd = cmd.ExecuteReader())
+@@ -422,6 +458,70 @@ public static partial class ExperienciaQueries
+         return filas;
+     }
+ 
++    // UNIVERSO FUERA DE LA VENTANA (OPTIMIZACION_VOLUMEN_PROPUESTA.md, U1)
++    // ---------------------------------------------------------------
++    // Las llaves [Categoria V2] con algun ticket fuera de 0..SLOT_MAX (SLOT
++    // >= 10 o negativo). Antes las traia la lectura SLOT completa, y con
++    // ellas existian como categoria aunque el tablero no pinte esos SLOT:
++    // cuentan en "N categorias" (aggCats) y en el arbol del Historico, y
++    // pesan en es_hoja. Esta lectura las conserva sin normalizar ticket por
++    // ticket.
++    //
++    // POR QUE DA LAS MISMAS LLAVES
++    //   - Mismas filas que vw_TicketsSlotsBase: su WHERE es FechaRegistro IS
++    //     NOT NULL AND Slot IS NOT NULL, sobre dbo.vw_Tickets.
++    //   - La misma funcion que arma [Categoria V2]: dbo.fn_NormalizaCategoria.
++    //   - El DISTINCT de adentro es sobre el valor TAL COMO LO RECIBE la
++    //     funcion: su parametro es NVARCHAR(500) (recorta lo largo) y toma la
++    //     intercalacion de la base. Dos valores iguales ahi dan la misma
++    //     llave, asi que la funcion corre una vez por valor distinto y no
++    //     por ticket, con el mismo resultado.
++    //   - Se agrupa POR SLOT, como el GROUP BY Slot, CategoriaV2 de
++    //     vw_TBSlotCAT (con la intercalacion de la base). Entre llaves que
++    //     solo difieren en mayusculas, SQL devuelve UNA grafia por grupo: con
++    //     un DISTINCT global, "/Caso/X" en un SLOT y "/caso/x" en otro
++    //     saldrian una sola vez, y antes salian las dos (dos filas para C#,
++    //     que compara exacto). Por SLOT salen las mismas grafias que antes
++    //     siempre que el SLOT tenga una sola; si un SLOT mezcla grafias, cual
++    //     gana es tan arbitrario como antes (depende del plan).
++    // C# junta los SLOT y deja cada grafia una vez (comparacion exacta, como
++    // el diccionario de Acumular).
++    //
++    // Si cambian vw_TicketsSlotsBase o fn_NormalizaCategoria en la base,
++    // hay que revisar esta consulta.
++    private static List<string> LeerUniversoFueraDeVentana(SqlConnection cn, DiagnosticoTiempos diag)
++    {
++        const string SQL =
++            "SELECT DISTINCT r.Slot, Llave = dbo.fn_NormalizaCategoria(r.Categoria) " +
++            "FROM (SELECT DISTINCT t.Slot, Categoria = CAST(t.Categoria AS NVARCHAR(500)) COLLATE DATABASE_DEFAULT " +
++            "      FROM dbo.vw_Tickets AS t " +
++            "      WHERE t.FechaRegistro IS NOT NULL AND t.Slot IS NOT NULL " +
++            "        AND NOT (t.Slot >= 0 AND t.Slot <= @slotMax)) AS r";
++
++        var llaves = new List<string>();
++        var vistas = new HashSet<string>(StringComparer.Ordinal);
++        using (var cmd = new SqlCommand(SQL, cn))
++        {
++            cmd.CommandType = CommandType.Text;
++            ParametroSlotMax(cmd);
++            var tExec = diag.Medir("universo_exec");
++            using (var rd = cmd.ExecuteReader())
++            using (var tRead = AbrirLectura(tExec, diag, "universo_read"))
++            {
++                while (rd.Read())
++                {
++                    // Como LeerVolumen: sin llave no hay categoria (Acumular
++                    // y AsegurarFila descartan la vacia).
++                    if (rd.IsDBNull(1)) continue;
++                    var llave = Convert.ToString(rd.GetValue(1));
++                    if (vistas.Add(llave)) llaves.Add(llave);
++                }
++                tRead.Filas(llaves.Count);
++            }
++        }
++        return llaves;
++    }
++
+     // Repliega las filas de vw_TBSlotCAT / vw_TBMesCAT al nivel C1 (aC1 =
+     // true) o C1&C2 (aC1 = false), o sea: lo mismo que devolvian
+     // vw_TBSlotC1 / _C2 y vw_TBMesC1 / _C2, sin volver a la base.
+@@ -1370,11 +1470,35 @@ public static partial class ExperienciaQueries
+         List<Volumen> slotC1, List<Volumen> slotC2,
+         List<Volumen> mesC1, List<Volumen> mesC2,
+         List<Detalle> detalle, DirectorioOrganizacional dir, int mesActual)
++    {
++        return ArmarCategoriasConUniverso(slotC1, slotC2, mesC1, mesC2, detalle, dir, mesActual, null);
++    }
++
++    // ArmarCategorias con las categorias que solo tienen tickets fuera de la
++    // ventana de SLOT (LeerUniversoFueraDeVentana). Nombre aparte, y no
++    // sobrecarga: varias pruebas buscan ArmarCategorias por nombre.
++    //
++    // Entran como filas en CERO (AsegurarFila), en la misma etapa en la que
++    // antes las creaba Acumular con sus SLOT viejos: cada nivel despues de
++    // su lectura SLOT y antes de la de mes, de las iniciativas y del
++    // ensamblado. Sus C1 / C1&C2 salen de las MISMAS funciones que usa
++    // Replegar (C1DeTsql / C1C2De), asi que las llaves son las que antes
++    // traian slotC1 / slotC2. El tablero no lee los SLOT >= 10 que antes
++    // traian, asi que en cero se pintan igual.
++    private static List<object> ArmarCategoriasConUniverso(
++        List<Volumen> slotC1, List<Volumen> slotC2,
++        List<Volumen> mesC1, List<Volumen> mesC2,
++        List<Detalle> detalle, DirectorioOrganizacional dir, int mesActual,
++        List<string> universoFuera)
+     {
+         var filas = new Dictionary<string, Fila>(StringComparer.Ordinal);
+ 
+         Acumular(filas, slotC1, "C1", true);
++        if (universoFuera != null)
++            foreach (var llave in universoFuera) AsegurarFila(filas, C1DeTsql(llave), "C1");
+         Acumular(filas, slotC2, "C2", true);
++        if (universoFuera != null)
++            foreach (var llave in universoFuera) AsegurarFila(filas, C1C2De(llave), "C2");
+         Acumular(filas, mesC1, "C1", false);
+         Acumular(filas, mesC2, "C2", false);
+ 
+@@ -1633,10 +1757,24 @@ public static partial class ExperienciaQueries
+     private static List<object> ArmarCategoriasV2(
+         List<Volumen> slotCat, List<Volumen> mesCat,
+         List<Detalle> detalle, DirectorioOrganizacional dir)
++    {
++        return ArmarCategoriasV2ConUniverso(slotCat, mesCat, detalle, dir, null);
++    }
++
++    // ArmarCategoriasV2 con las rutas que solo tienen tickets fuera de la
++    // ventana de SLOT, en cero, en la etapa de la lectura SLOT: antes de mes,
++    // de las iniciativas y de es_hoja (que se calcula sobre el catalogo
++    // completo de rutas, asi que tiene que verlas). Ver
++    // ArmarCategoriasConUniverso.
++    private static List<object> ArmarCategoriasV2ConUniverso(
++        List<Volumen> slotCat, List<Volumen> mesCat,
++        List<Detalle> detalle, DirectorioOrganizacional dir, List<string> universoFuera)
+     {
+         var filas = new Dictionary<string, Fila>(StringComparer.Ordinal);
+ 
+         Acumular(filas, slotCat, null, true);
++        if (universoFuera != null)
++            foreach (var llave in universoFuera) AsegurarFila(filas, llave, null);
+         Acumular(filas, mesCat, null, false);
+ 
+         // Tickets Reduce comprometido contra la ruta exacta, solo de
+diff --git a/App_Code/ExperienciaTIaTI.cs b/App_Code/ExperienciaTIaTI.cs
+index e7e74a6..c1c7137 100644
+--- a/App_Code/ExperienciaTIaTI.cs
++++ b/App_Code/ExperienciaTIaTI.cs
+@@ -63,17 +63,24 @@ public static partial class ExperienciaQueries
+ 
+     // SQL de la lectura, aparte para que una prueba contra SQL Server pueda
+     // correr el mismo texto (ese arnes no esta en este repositorio).
++    //
++    // Por SLOT, solo 0..SLOT_MAX: la misma ventana que el volumen
++    // (LeerVolumenMedido), para que la resta compare lo mismo y la base no
++    // clasifique tickets de todo el historial que nadie lee. Pone su
++    // parametro en cmd, como Clase().
+     public static string ConsultaTIaTI(SqlCommand cmd, bool porMes)
+     {
+         string clase = TicketTIaTI.Clase(cmd, "b.TipoTicket", "b.C1", "t.Cliente", "t.Tienda");
+         string periodo = porMes ? "b.Mes" : "b.Slot";
++        if (!porMes) ParametroSlotMax(cmd);
+         return
+             "SELECT Periodo = " + periodo + ", Llave = b.CategoriaV2, Ti = COUNT_BIG(*), " +
+             "       TiPermisos = SUM(CASE WHEN x.Clase = " + TicketTIaTI.EsDePermisos + " THEN 1 ELSE 0 END) " +
+             "FROM " + (porMes ? "dbo.vw_TicketsMesBase" : "dbo.vw_TicketsSlotsBase") + " AS b " +
+             "INNER JOIN dbo.Tickets AS t ON t.CodigoTicket = b.CodigoTicket " +
+             "CROSS APPLY (SELECT Clase = " + clase + ") AS x " +
+-            "WHERE x.Clase <> " + TicketTIaTI.NoEs + (porMes ? " AND b.Anio = @anio" : "") + " " +
++            "WHERE x.Clase <> " + TicketTIaTI.NoEs +
++            (porMes ? " AND b.Anio = @anio" : " AND b.Slot >= 0 AND b.Slot <= @slotMax") + " " +
+             "GROUP BY " + periodo + ", b.CategoriaV2";
+     }
+ 
+diff --git a/tools/tests/VolumenTiposExperienciaSmoke.cs b/tools/tests/VolumenTiposExperienciaSmoke.cs
+index 7dc8b77..205c122 100644
+--- a/tools/tests/VolumenTiposExperienciaSmoke.cs
++++ b/tools/tests/VolumenTiposExperienciaSmoke.cs
+@@ -206,13 +206,17 @@ public static class VolumenTiposSmoke
+         var fuenteVol = File.ReadAllText(Path.Combine(raiz, @"App_Code\ExperienciaVolumetria.cs"));
+         var fuenteDash = File.ReadAllText(Path.Combine(raiz, @"App_Code\DashboardQueries.cs"));
+         var fuenteAut = File.ReadAllText(Path.Combine(raiz, @"App_Code\ExperienciaAutomatizados.cs"));
+-        var leer = Cuerpo(fuenteExp, "private static List<Volumen> LeerVolumen");
++        // La lectura vive en LeerVolumenMedido (LeerVolumen la llama apagada).
++        var leer = Cuerpo(fuenteExp, "private static List<Volumen> LeerVolumenMedido");
+         Chk("T7 LeerVolumen lee las cuatro columnas de tipo y Total general", "True|True|True|True|True",
+             leer.Contains("SUM(ISNULL([Incidencia], 0))") + "|" + leer.Contains("SUM(ISNULL([SorIA Incidentes], 0))") + "|"
+             + leer.Contains("SUM(ISNULL([Petición de Servicio], 0))") + "|" + leer.Contains("SUM(ISNULL([SorIA Peticiones], 0))") + "|"
+             + leer.Contains("Total = SUM([Total general])"));
+-        Chk("T7 Construir lee vw_TBSlotCAT y vw_TBMesCAT con la misma llamada, sin filtro", 2,
+-            Regex.Matches(fuenteExp, @"= LeerVolumen\(cn, ""dbo\.vw_TB(Slot|Mes)CAT"", +""(Slot|Mes)"", +""\[Categoria V2\]""").Count);
++        Chk("T7 Construir lee vw_TBSlotCAT y vw_TBMesCAT con la misma llamada", 2,
++            Regex.Matches(fuenteExp, @"= LeerVolumenMedido\(cn, ""dbo\.vw_TB(Slot|Mes)CAT"", +""(Slot|Mes)"", +""\[Categoria V2\]""").Count);
++        Chk("T7 SLOT acotado en SQL a 0..SLOT_MAX; MES sigue con solo Anio", "True|True|True",
++            leer.Contains("\" >= 0 AND \")") + "|" + leer.Contains("\" <= @slotMax\")") + "|"
++            + leer.Contains("sql.Append(\" WHERE Anio = @anio\");"));
+         Chk("T7 ya no existe SinSorIA ni el filtro SorIA del export", "False|False",
+             fuenteExp.Contains("SinSorIA(") + "|" + fuenteExp.Contains("NOT IN (N'SorIA"));
+         Chk("T7 automatizados sin filtro SorIA", "False|False|True",

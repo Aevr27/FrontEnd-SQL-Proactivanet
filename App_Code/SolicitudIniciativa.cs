@@ -486,6 +486,8 @@ public sealed class ValidadorIniciativa
         public bool Guardada;
         public bool Nuevo;
         public int ReemplazaA;   // sql/42: la solicitud que esta reemplazo (0 = envio nuevo)
+        // FechaUtc de la fila guardada (la del alta original si Nuevo = false).
+        public DateTime? FechaGuardadaUtc;
 
         public void Agregar(string campo, string mensaje)
         {

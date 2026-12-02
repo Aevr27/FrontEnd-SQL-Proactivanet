@@ -14,6 +14,13 @@
 //      pide numero; el mismo token devuelve el mismo numero (nuevo=false);
 //      un error de la base no se traga.
 //   J  la respuesta JSON.
+//   N  aviso NEW_REQUEST de punta a punta (servicio + AvisoNuevaSolicitud con
+//      transporte falso): alta nueva = un aviso; fallo del aviso = la
+//      solicitud sigue guardada; COMMIT y luego excepcion (timeout de SQL)
+//      = el reintento con el mismo token recupera UN aviso; un segundo
+//      reintento, un reintento tras un aviso ya intentado (aunque fallara)
+//      o fuera de la ventana no avisa; reemplazo no avisa; webhook apagado
+//      o URL invalido no envian.
 //   X  ADM / MOD sin CatPersona (2026-10-29, sql/35): con rol ADM o MOD
 //      (del servidor) y sin persona (no encontrado, ambiguo, nombre
 //      repetido) se guarda con el CorreoUsuario de dbo.UsuariosAdmin y sin
@@ -43,6 +50,9 @@ sealed class AlmacenFalso : IAlmacenSolicitudes
     public bool Hay = true;
     public bool Admin = true;   // sql/36 en la base
     public Exception Lanza;
+    // Guarda (como si la base hiciera COMMIT) y LUEGO lanza: un timeout de SQL
+    // que llega despues del COMMIT.
+    public Exception LanzaTrasGuardar;
     public string FuenteGuardada, NombreGuardado;   // lo que devolveria _Crear de sql/36
     public readonly List<AltaSolicitud> Altas = new List<AltaSolicitud>();
     readonly Dictionary<Guid, int> porToken = new Dictionary<Guid, int>();
@@ -57,6 +67,7 @@ sealed class AlmacenFalso : IAlmacenSolicitudes
             return new SolicitudGuardada { Numero = new NumeroSolicitud(n), Nuevo = false, FechaUtc = DateTime.UtcNow };
         Altas.Add(a);
         porToken[a.Token] = ++ultimo;
+        if (LanzaTrasGuardar != null) { var x = LanzaTrasGuardar; LanzaTrasGuardar = null; throw x; }
         return new SolicitudGuardada { Numero = new NumeroSolicitud(ultimo), Nuevo = true, FechaUtc = DateTime.UtcNow,
                                        Fuente = a.ConFuente ? FuenteGuardada : null, NombreGuardado = a.ConFuente ? NombreGuardado : null };
     }
@@ -502,7 +513,133 @@ public static class SolicitudIniciativaAltaSmoke
                   (hv.IndexOf("ErrorMotivo(context, motivoCancelacion, \"motivo_cancelacion\")") < hv.IndexOf("new IniciativaService().Solicitar(")));
         }
 
+        AvisoDePuntaAPunta();
+
         Console.WriteLine(fallos == 0 ? "OK: todo paso (" + pasados + ")" : "FALLOS: " + fallos);
         return fallos == 0 ? 0 : 1;
+    }
+
+    sealed class TransporteN : ITransporteAvisoTeams
+    {
+        public int Estado = 202;
+        public Exception Lanza;
+        public readonly List<string> Cuerpos = new List<string>();
+        public int Post(Uri url, byte[] cuerpo, int timeoutMs)
+        {
+            Cuerpos.Add(System.Text.Encoding.UTF8.GetString(cuerpo));
+            if (Lanza != null) throw Lanza;
+            return Estado;
+        }
+    }
+
+    static string Diag(ValidadorIniciativa.Resultado r) { return AvisoTeams.Diagnostico(AvisoNuevaSolicitud.Iniciativa(r)); }
+
+    static void AvisoDePuntaAPunta()
+    {
+        var t = new TransporteN();
+        var url = "https://prueba.invalid/hook?sig=FALSO";
+        AvisoNuevaSolicitud.Avisador = delegate { return new AvisoTeams(delegate { return url; }, t, null, 1000); };
+        AvisoNuevaSolicitud.AhoraUtc = delegate { return DateTime.UtcNow; };
+        var yo = Win(@"SORIANA\andresvr");
+
+        // N1 alta nueva: un aviso con los datos guardados y el contrato de seis campos.
+        AvisoNuevaSolicitud.Intentos = new RegistroIntentosAviso();
+        var a = new AlmacenFalso();
+        var r = Enviar(yo, Form(PO), a, null);
+        Check("N1 alta nueva: aviso_teams = Enviado", "Enviado", Diag(r));
+        Check("N1 un aviso", 1, t.Cuerpos.Count);
+        var p = t.Cuerpos.Count == 1 ? t.Cuerpos[0] : "";
+        Check("N1 seis campos: evento|tipo|correo|nombre|numero|fecha", true,
+              p.Contains("NEW_REQUEST|Initiative|andresvr@soriana.com|Andres Vera Rios|#0000001|" + AvisoNuevaSolicitud.Fecha(DateTime.UtcNow) + "\""));
+        t.Cuerpos.Clear();
+        r = Enviar(yo, Form(PO), a, null);
+        Check("N1 reintento tras un aviso: NoAplica, sin duplicado", "NoAplica|0|False", Diag(r) + "|" + t.Cuerpos.Count + "|" + r.Nuevo);
+
+        // N2 el aviso falla: la solicitud sigue guardada y la respuesta lo dice.
+        foreach (var falla in new[] { "500", "timeout", "red" })
+        {
+            AvisoNuevaSolicitud.Intentos = new RegistroIntentosAviso();
+            a = new AlmacenFalso(); t.Cuerpos.Clear();
+            t.Estado = falla == "500" ? 500 : 202;
+            t.Lanza = falla == "timeout" ? new System.Net.WebException("t", System.Net.WebExceptionStatus.Timeout)
+                    : falla == "red" ? new System.Net.WebException("r", System.Net.WebExceptionStatus.ConnectFailure) : null;
+            r = Enviar(yo, Form(PO), a, null);
+            var d = Diag(r);
+            var j = IniciativaService.ComoJson(r);
+            Check("N2 aviso " + falla + ": Fallido y la solicitud sigue guardada y nueva", "Fallido|True|True|True|#0000001",
+                  d + "|" + r.Valida + "|" + j["guardada"] + "|" + j["nuevo"] + "|" + j["numero_solicitud"]);
+            t.Cuerpos.Clear(); t.Estado = 202; t.Lanza = null;
+            r = Enviar(yo, Form(PO), a, null);
+            Check("N2 aviso " + falla + ": el reintento no reenvia (pudo haber llegado)", "NoAplica|0", Diag(r) + "|" + t.Cuerpos.Count);
+        }
+
+        // N3 COMMIT y luego excepcion: el handler responde 500 sin avisar; el
+        // reintento del navegador (mismo token) recupera UN aviso.
+        AvisoNuevaSolicitud.Intentos = new RegistroIntentosAviso();
+        a = new AlmacenFalso { LanzaTrasGuardar = new TimeoutException("SQL timeout tras COMMIT") };
+        t.Cuerpos.Clear();
+        string lanzo = null;
+        try { Enviar(yo, Form(PO), a, null); } catch (TimeoutException ex) { lanzo = ex.GetType().Name; }
+        Check("N3 primer envio: guardado, lanza, ningun aviso", "1|TimeoutException|0", a.Altas.Count + "|" + lanzo + "|" + t.Cuerpos.Count);
+        r = Enviar(yo, Form(PO), a, null);
+        Check("N3 reintento: Nuevo = false y mismo numero", "False|#0000001", r.Nuevo + "|" + r.Numero);
+        Check("N3 reintento: recupera el aviso (Enviado, uno)", "Enviado|1", Diag(r) + "|" + t.Cuerpos.Count);
+        Check("N3 aviso recuperado con el mismo contrato", true,
+              t.Cuerpos.Count == 1 && t.Cuerpos[0].Contains("NEW_REQUEST|Initiative|andresvr@soriana.com|Andres Vera Rios|#0000001|"));
+        Check("N3 respuesta del reintento: guardada, no nueva", "True|False",
+              IniciativaService.ComoJson(r)["guardada"] + "|" + IniciativaService.ComoJson(r)["nuevo"]);
+        t.Cuerpos.Clear();
+        r = Enviar(yo, Form(PO), a, null);
+        Check("N3 segundo reintento: NoAplica, sin duplicado", "NoAplica|0", Diag(r) + "|" + t.Cuerpos.Count);
+
+        // N4 reintento fuera de la ventana o sin fecha: no se avisa.
+        AvisoNuevaSolicitud.Intentos = new RegistroIntentosAviso();
+        a = new AlmacenFalso { LanzaTrasGuardar = new TimeoutException("x") };
+        try { Enviar(yo, Form(PO), a, null); } catch (TimeoutException) { }
+        t.Cuerpos.Clear();
+        AvisoNuevaSolicitud.AhoraUtc = delegate { return DateTime.UtcNow + AvisoNuevaSolicitud.VentanaRecuperacion + TimeSpan.FromMinutes(1); };
+        r = Enviar(yo, Form(PO), a, null);
+        Check("N4 reintento fuera de la ventana: NoAplica", "NoAplica|0", Diag(r) + "|" + t.Cuerpos.Count);
+        AvisoNuevaSolicitud.AhoraUtc = delegate { return DateTime.UtcNow; };
+        r.FechaGuardadaUtc = null;
+        Check("N4 reintento sin fecha guardada: NoAplica", "NoAplica|0", Diag(r) + "|" + t.Cuerpos.Count);
+
+        // N5 un reintento concurrente recupero primero: el alta original ya no avisa.
+        AvisoNuevaSolicitud.Intentos = new RegistroIntentosAviso();
+        var ahora = DateTime.UtcNow;
+        Check("N5 recuperacion primero y luego el alta: un solo aviso", "True|False|False",
+              AvisoNuevaSolicitud.Intentos.MarcarRecuperacion("I#9", ahora) + "|" + AvisoNuevaSolicitud.Intentos.MarcarNuevo("I#9", ahora) + "|" +
+              AvisoNuevaSolicitud.Intentos.MarcarRecuperacion("I#9", ahora));
+
+        // N6 reemplazo (Modificar): no avisa (decision pendiente).
+        AvisoNuevaSolicitud.Intentos = new RegistroIntentosAviso();
+        t.Cuerpos.Clear();
+        r = Enviar(yo, Form(PO), new AlmacenFalso(), null);
+        r.ReemplazaA = 7;
+        Check("N6 reemplazo: NoAplica", "NoAplica|0", Diag(r) + "|" + t.Cuerpos.Count);
+
+        // N7 webhook apagado o URL invalido: nada sale y la solicitud sigue guardada.
+        foreach (var caso in new[] { "", "http://prueba.invalid/hook", "no es url" })
+        {
+            AvisoNuevaSolicitud.Intentos = new RegistroIntentosAviso();
+            url = caso; t.Cuerpos.Clear();
+            r = Enviar(yo, Form(PO), new AlmacenFalso(), null);
+            var esperado = caso == "" ? "Desactivado" : "Invalido";
+            Check("N7 webhook '" + caso + "': " + esperado + ", 0 envios, guardada", esperado + "|0|True",
+                  Diag(r) + "|" + t.Cuerpos.Count + "|" + r.Guardada);
+        }
+
+        // N8 solicitante sin correo ni nombre: posiciones vacias, el aviso sale.
+        url = "https://prueba.invalid/hook?sig=FALSO";
+        AvisoNuevaSolicitud.Intentos = new RegistroIntentosAviso();
+        t.Cuerpos.Clear();
+        r = Enviar(yo, Form(PO), new AlmacenFalso(), null);
+        r.Destinatarios.SolicitanteNombre = null;
+        r.Destinatarios.SolicitanteCorreo = null;
+        Check("N8 sin correo ni nombre: Enviado con posiciones vacias", true,
+              Diag(r) == "Enviado" && t.Cuerpos.Count == 1 && t.Cuerpos[0].Contains("NEW_REQUEST|Initiative|||#0000001|"));
+
+        AvisoNuevaSolicitud.Avisador = delegate { return AvisoTeams.Sitio; };
+        AvisoNuevaSolicitud.Intentos = new RegistroIntentosAviso();
     }
 }

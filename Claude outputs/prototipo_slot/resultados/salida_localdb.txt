@@ -1,0 +1,135 @@
+﻿INFO  instancia (localdb)\MSSQLLocalDB: 17.0.4025.3 Express Edition (64-bit)
+
+==================== CI_MIXTAS (SQL_Latin1_General_CP1_CI_AS, 200000 tickets, mixtas=True)
+INFO  CI_MIXTAS base cargada en 4.4 s
+INFO  CI_MIXTAS dbo.Tickets=200013 vw_Tickets=87905 vw_TicketsSlotsBase=87799
+PASS  CI_MIXTAS 0. vw_Tickets excluye los grupos y categorias de su lista (incluidos los acentuados)
+PASS  CI_MIXTAS 0b. llegan a las lecturas: NBSP, espacios extremos, vacia, sin barra, '//', historicas
+INFO  CI_MIXTAS filas: ORIGINAL=27007 A=11199 U1=15808 COMPLETA=27007 VENTANA=11199
+PASS  CI_MIXTAS 1. COMPLETA: mismas columnas y tipos .NET que ORIGINAL
+PASS  CI_MIXTAS 1. COMPLETA = ORIGINAL (todas las filas, 5 conteos) [salvo grafia elegida en grupos mixtos]
+INFO  CI_MIXTAS 1. COMPLETA = ORIGINAL (todas las filas, 5 conteos): grupos donde la grafia elegida difiere de ORIGINAL: 1131 de 27007
+INFO  CI_MIXTAS 1. COMPLETA en el MISMO orden de filas que ORIGINAL en esta base: False (ORIGINAL sin ORDER BY: su orden depende del plan; en QA es Llave DESC, Slot DESC)
+PASS  CI_MIXTAS 1. COMPLETA ordenada por Llave DESC, Slot DESC (intercalacion de la base)
+PASS  CI_MIXTAS 2. VENTANA: mismas columnas y tipos .NET que A
+PASS  CI_MIXTAS 2. VENTANA solo SLOT 0..9
+PASS  CI_MIXTAS 2. VENTANA = ORIGINAL en SLOT 0..9 [salvo grafia elegida en grupos mixtos]
+INFO  CI_MIXTAS 2. VENTANA = ORIGINAL en SLOT 0..9: grupos donde la grafia elegida difiere de ORIGINAL: 477 de 11199
+PASS  CI_MIXTAS 2. VENTANA = A [salvo grafia elegida en grupos mixtos]
+INFO  CI_MIXTAS 2. VENTANA = A: grupos donde la grafia elegida difiere de ORIGINAL: 491 de 11199
+PASS  CI_MIXTAS 3. universo: toda llave de COMPLETA es una grafia posible
+PASS  CI_MIXTAS 3. universo: mismos grupos sin mayusculas (COMPLETA = ORIGINAL)
+INFO  CI_MIXTAS 3. llaves que difieren solo en la grafia elegida: 421 de 2248
+PASS  CI_MIXTAS 4. bordes de SLOT en ORIGINAL
+PASS  CI_MIXTAS 4. bordes de SLOT en COMPLETA
+PASS  CI_MIXTAS 4. bordes en VENTANA (solo 0..9)
+INFO  CI_MIXTAS 5. tickets por columna (ORIGINAL): Inc=22374 SorInc=14882 Pet=21792 SorPet=7167 Total=87799
+PASS  CI_MIXTAS 5. cada columna de tipo tiene tickets (si no, la prueba no ejercita esa condicion)
+PASS  CI_MIXTAS base desechable borrada
+
+==================== CS_MIXTAS (Latin1_General_CS_AS, 200000 tickets, mixtas=True)
+INFO  CS_MIXTAS base cargada en 5.5 s
+INFO  CS_MIXTAS dbo.Tickets=200013 vw_Tickets=87905 vw_TicketsSlotsBase=87799
+PASS  CS_MIXTAS 0. vw_Tickets excluye los grupos y categorias de su lista (incluidos los acentuados)
+PASS  CS_MIXTAS 0b. llegan a las lecturas: NBSP, espacios extremos, vacia, sin barra, '//', historicas
+INFO  CS_MIXTAS filas: ORIGINAL=30434 A=12631 U1=17803 COMPLETA=30434 VENTANA=12631
+PASS  CS_MIXTAS 1. COMPLETA: mismas columnas y tipos .NET que ORIGINAL
+PASS  CS_MIXTAS 1. COMPLETA = ORIGINAL (todas las filas, 5 conteos) [exacta]
+INFO  CS_MIXTAS 1. COMPLETA en el MISMO orden de filas que ORIGINAL en esta base: False (ORIGINAL sin ORDER BY: su orden depende del plan; en QA es Llave DESC, Slot DESC)
+PASS  CS_MIXTAS 1. COMPLETA ordenada por Llave DESC, Slot DESC (intercalacion de la base)
+PASS  CS_MIXTAS 2. VENTANA: mismas columnas y tipos .NET que A
+PASS  CS_MIXTAS 2. VENTANA solo SLOT 0..9
+PASS  CS_MIXTAS 2. VENTANA = ORIGINAL en SLOT 0..9 [exacta]
+PASS  CS_MIXTAS 2. VENTANA = A [exacta]
+PASS  CS_MIXTAS 3. universo de llaves: COMPLETA = ORIGINAL
+PASS  CS_MIXTAS 3. universo de llaves: VENTANA + U1 = ORIGINAL
+PASS  CS_MIXTAS 3. C1 (C1DeTsql): COMPLETA = ORIGINAL
+PASS  CS_MIXTAS 3. C1&C2 (C1C2De): COMPLETA = ORIGINAL
+PASS  CS_MIXTAS 3. es_hoja: mismas rutas con hijas (COMPLETA = ORIGINAL)
+PASS  CS_MIXTAS 4. bordes de SLOT en ORIGINAL
+PASS  CS_MIXTAS 4. bordes de SLOT en COMPLETA
+PASS  CS_MIXTAS 4. bordes en VENTANA (solo 0..9)
+INFO  CS_MIXTAS 5. tickets por columna (ORIGINAL): Inc=14454 SorInc=14882 Pet=21792 SorPet=7167 Total=87799
+PASS  CS_MIXTAS 5. cada columna de tipo tiene tickets (si no, la prueba no ejercita esa condicion)
+PASS  CS_MIXTAS base desechable borrada
+
+==================== CI_LIMPIO (SQL_Latin1_General_CP1_CI_AS, 1072297 tickets, mixtas=False)
+INFO  CI_LIMPIO base cargada en 25.2 s
+INFO  CI_LIMPIO dbo.Tickets=1072310 vw_Tickets=471133 vw_TicketsSlotsBase=470623
+PASS  CI_LIMPIO 0. vw_Tickets excluye los grupos y categorias de su lista (incluidos los acentuados)
+PASS  CI_LIMPIO 0b. llegan a las lecturas: NBSP, espacios extremos, vacia, sin barra, '//', historicas
+INFO  CI_LIMPIO filas: ORIGINAL=27312 A=11216 U1=16096 COMPLETA=27312 VENTANA=11216
+PASS  CI_LIMPIO 1. COMPLETA: mismas columnas y tipos .NET que ORIGINAL
+PASS  CI_LIMPIO 1. COMPLETA = ORIGINAL (todas las filas, 5 conteos) [exacta]
+INFO  CI_LIMPIO 1. COMPLETA en el MISMO orden de filas que ORIGINAL en esta base: False (ORIGINAL sin ORDER BY: su orden depende del plan; en QA es Llave DESC, Slot DESC)
+PASS  CI_LIMPIO 1. COMPLETA ordenada por Llave DESC, Slot DESC (intercalacion de la base)
+PASS  CI_LIMPIO 2. VENTANA: mismas columnas y tipos .NET que A
+PASS  CI_LIMPIO 2. VENTANA solo SLOT 0..9
+PASS  CI_LIMPIO 2. VENTANA = ORIGINAL en SLOT 0..9 [exacta]
+PASS  CI_LIMPIO 2. VENTANA = A [exacta]
+PASS  CI_LIMPIO 3. universo de llaves: COMPLETA = ORIGINAL
+PASS  CI_LIMPIO 3. universo de llaves: VENTANA + U1 = ORIGINAL
+PASS  CI_LIMPIO 3. C1 (C1DeTsql): COMPLETA = ORIGINAL
+PASS  CI_LIMPIO 3. C1&C2 (C1C2De): COMPLETA = ORIGINAL
+PASS  CI_LIMPIO 3. es_hoja: mismas rutas con hijas (COMPLETA = ORIGINAL)
+PASS  CI_LIMPIO 4. bordes de SLOT en ORIGINAL
+PASS  CI_LIMPIO 4. bordes de SLOT en COMPLETA
+PASS  CI_LIMPIO 4. bordes en VENTANA (solo 0..9)
+INFO  CI_LIMPIO 5. tickets por columna (ORIGINAL): Inc=119866 SorInc=79785 Pet=116803 SorPet=38423 Total=470623
+PASS  CI_LIMPIO 5. cada columna de tipo tiene tickets (si no, la prueba no ejercita esa condicion)
+
+---- planes reales (CI_LIMPIO) ----
+INFO  PLAN ORIGINAL: CPU=3147ms Elapsed=3147ms DOP=0 NonParallel=TSQLUserDefinedFunctionsNotParallelizable grant=413440KB usado=15568KB avisos=1
+INFO        accesos: Index Scan [IX_Tickets_CorreoQA_FechaCategoriaGrupo] leidas=1072310 salen=470623
+INFO        normalizacion evaluada sobre filas: []  operadores: Compute Scalarx3 Stream Aggregatex1 Sortx1 Hash Matchx1 Index Scanx1
+INFO  PLAN A: CPU=1753ms Elapsed=1753ms DOP=0 NonParallel=TSQLUserDefinedFunctionsNotParallelizable grant=203056KB usado=5184KB avisos=1
+INFO        accesos: Index Scan [IX_Tickets_CorreoQA_FechaCategoriaGrupo] leidas=1072310 salen=191812
+INFO        normalizacion evaluada sobre filas: []  operadores: Compute Scalarx3 Stream Aggregatex1 Sortx1 Hash Matchx1 Index Scanx1
+INFO  PLAN U1: CPU=1141ms Elapsed=1142ms DOP=0 NonParallel=TSQLUserDefinedFunctionsNotParallelizable grant=37824KB usado=5512KB avisos=0
+INFO        accesos: Index Scan [IX_Tickets_CorreoQA_FechaCategoriaGrupo] leidas=1072310 salen=278811
+INFO        normalizacion evaluada sobre filas: [0]  operadores: Sortx1 Compute Scalarx3 Hash Matchx1 Index Scanx1
+INFO  PLAN COMPLETA: CPU=1414ms Elapsed=1414ms DOP=0 NonParallel=TSQLUserDefinedFunctionsNotParallelizable grant=66592KB usado=10976KB avisos=0
+INFO        accesos: Index Scan [IX_Tickets_CorreoQA_FechaCategoriaGrupo] leidas=1072310 salen=470623
+INFO        normalizacion evaluada sobre filas: [0]  operadores: Compute Scalarx4 Stream Aggregatex1 Sortx1 Hash Matchx1 Index Scanx1
+INFO  PLAN VENTANA: CPU=1518ms Elapsed=1519ms DOP=0 NonParallel=TSQLUserDefinedFunctionsNotParallelizable grant=29888KB usado=4264KB avisos=0
+INFO        accesos: Index Seek [IX_Tickets_CorreoQA_FechaCategoriaGrupo] [SEEK] leidas=438766 salen=191812
+INFO        normalizacion evaluada sobre filas: [0]  operadores: Compute Scalarx4 Stream Aggregatex1 Sortx1 Hash Matchx1 Index Seekx1
+
+---- benchmark (CI_LIMPIO): 1 calentamiento + 5 repeticiones rotadas, sin limpiar caches ----
+RUN   rep=1 ORIGINAL  filas=  27312 elapsed=  2903.0ms cpu=  2578ms logicas=   70027 fisicas=0
+RUN   rep=1 A         filas=  11216 elapsed=  1821.6ms cpu=  1625ms logicas=   70027 fisicas=0
+RUN   rep=1 U1        filas=  16096 elapsed=  1081.3ms cpu=  1047ms logicas=   70027 fisicas=0
+RUN   rep=1 COMPLETA  filas=  27312 elapsed=  1372.6ms cpu=  1375ms logicas=   70027 fisicas=0
+RUN   rep=1 VENTANA   filas=  11216 elapsed=  1464.7ms cpu=  1375ms logicas=   28294 fisicas=0
+RUN   rep=2 A         filas=  11216 elapsed=  1724.4ms cpu=  1672ms logicas=   70027 fisicas=0
+RUN   rep=2 U1        filas=  16096 elapsed=  1092.6ms cpu=  1047ms logicas=   70027 fisicas=0
+RUN   rep=2 COMPLETA  filas=  27312 elapsed=  1365.5ms cpu=  1312ms logicas=   70027 fisicas=0
+RUN   rep=2 VENTANA   filas=  11216 elapsed=  1483.3ms cpu=  1453ms logicas=   28294 fisicas=0
+RUN   rep=2 ORIGINAL  filas=  27312 elapsed=  2922.3ms cpu=  2672ms logicas=   70027 fisicas=0
+RUN   rep=3 U1        filas=  16096 elapsed=  1079.0ms cpu=   953ms logicas=   70027 fisicas=0
+RUN   rep=3 COMPLETA  filas=  27312 elapsed=  1384.9ms cpu=  1219ms logicas=   70027 fisicas=0
+RUN   rep=3 VENTANA   filas=  11216 elapsed=  1447.0ms cpu=  1297ms logicas=   28294 fisicas=0
+RUN   rep=3 ORIGINAL  filas=  27312 elapsed=  2900.6ms cpu=  2531ms logicas=   70027 fisicas=0
+RUN   rep=3 A         filas=  11216 elapsed=  1736.7ms cpu=  1610ms logicas=   70027 fisicas=0
+RUN   rep=4 COMPLETA  filas=  27312 elapsed=  1338.6ms cpu=  1265ms logicas=   70027 fisicas=0
+RUN   rep=4 VENTANA   filas=  11216 elapsed=  1404.0ms cpu=  1360ms logicas=   28294 fisicas=0
+RUN   rep=4 ORIGINAL  filas=  27312 elapsed=  2768.4ms cpu=  2609ms logicas=   70027 fisicas=0
+RUN   rep=4 A         filas=  11216 elapsed=  1658.1ms cpu=  1531ms logicas=   70027 fisicas=0
+RUN   rep=4 U1        filas=  16096 elapsed=  1037.6ms cpu=  1016ms logicas=   70027 fisicas=0
+RUN   rep=5 VENTANA   filas=  11216 elapsed=  1435.8ms cpu=  1421ms logicas=   28294 fisicas=0
+RUN   rep=5 ORIGINAL  filas=  27312 elapsed=  2750.2ms cpu=  2594ms logicas=   70027 fisicas=0
+RUN   rep=5 A         filas=  11216 elapsed=  1768.7ms cpu=  1703ms logicas=   70027 fisicas=0
+RUN   rep=5 U1        filas=  16096 elapsed=  1103.8ms cpu=  1063ms logicas=   70027 fisicas=0
+RUN   rep=5 COMPLETA  filas=  27312 elapsed=  1423.0ms cpu=  1390ms logicas=   70027 fisicas=0
+
+MEDIANA variante    filas  elapsed_ms  cpu_ms  lecturas_logicas
+MEDIANA ORIGINAL     27312     2900.6  2594.0        70027
+MEDIANA A            11216     1736.7  1625.0        70027
+MEDIANA U1           16096     1081.3  1047.0        70027
+MEDIANA A+U1         27312     2817.0  2672.0       140054
+MEDIANA COMPLETA     27312     1372.6  1312.0        70027
+MEDIANA VENTANA      11216     1447.0  1375.0        28294
+MEDIANA VENTANA+U1   27312     2539.6  2422.0        98321
+PASS  CI_LIMPIO base desechable borrada
+
+TODO OK

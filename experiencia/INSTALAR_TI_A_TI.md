@@ -30,7 +30,7 @@ Cómo se comporta en la pantalla:
 - **Qué cambia.** Con el botón puesto cambian:
   - las tarjetas, gráficas y tablas;
   - el histórico y el pronóstico;
-  - «Volumen - Cierres de incidentes masivos» y su serie en la Evolución.
+  - «Volumen menos Cierres de incidentes masivos» y su serie en la Evolución.
 - **La nota.** Arriba de las tarjetas aparece una nota con cuántos se quitaron
   y qué incluye.
 - **Qué no cambia.** Tickets Reduce, % Efectividad Reducción, las listas de
@@ -69,7 +69,7 @@ Hay que copiar todo `App_Code` junto: si falta `TicketTIaTI.cs` o
    y `categorias_v2`.
 3. Pica el botón. Cambia a «Incluidos», «Volumen Actual» vuelve a subir lo
    mismo y la nota se va.
-4. Revisa «Volumen - Cierres de incidentes masivos». Si dice «Error al consultar SLA» solo con
+4. Revisa «Volumen menos Cierres de incidentes masivos». Si dice «Error al consultar SLA» solo con
    el botón puesto, la cuenta del sitio no puede ejecutar `dbo.fn_CategoriaC1`
    (con el botón, los automatizados la usan directo). Concentración ya llama
    igual a `dbo.fn_CategoriaC1C2`. Prueba
