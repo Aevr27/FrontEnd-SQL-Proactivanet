@@ -19,6 +19,11 @@
 //   R  clasificacion: 2xx, no 2xx, timeout, red, sin webhook, URL invalido.
 //   M  modulo: la pagina y el handler son solo ADM.
 //   T  la traza no lleva URL, correo, nombre ni dato.
+//   P  el numero tiene que empezar con PRUEBA (todo aviso se reconoce como
+//      prueba), tambien si el POST no sale del formulario.
+//   N  ni el handler ni la clase tocan la base: no crean, aprueban ni
+//      rechazan solicitudes.
+//   E  admin.html no muestra la entrada: solo la abre un 200 del handler.
 //
 // Compilar y correr desde la raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -108,7 +113,7 @@ public static class PruebaAvisoTeamsSmoke
         Check("F LeerFormato ausente = null", true, AvisoTeams.LeerFormato() == null);
         Check("F NormalizarFormato(null) = texto", "texto", AvisoTeams.NormalizarFormato(null));
         string c0;
-        var real = AvisoTeams.Sitio.EnviarConDetalle(Armar(E("NEW_REQUEST", "INICIATIVA", null, null, "1", null), out c0));
+        var real = AvisoTeams.Sitio.EnviarConDetalle(Armar(E("NEW_REQUEST", "INICIATIVA", null, null, "PRUEBA-1", null), out c0));
         Check("F Sitio real sin URL = Desactivado, sin red", "Desactivado", real.Resultado);
         Check("F Desactivado se clasifica SinWebhook", "SinWebhook", PruebaAvisoTeams.Clasificar(real));
 
@@ -162,29 +167,29 @@ public static class PruebaAvisoTeamsSmoke
         foreach (var c in casos)
         {
             string cod;
-            var a = Armar(E(c[0], c[1], "ana.perez@soriana.com", "Ana Perez", "#0000142", c[3]), out cod);
+            var a = Armar(E(c[0], c[1], "ana.perez@soriana.com", "Ana Perez", "PRUEBA-0000142", c[3]), out cod);
             var p = a == null ? new string[0] : AvisoTeams.ComoTexto(a).Split('|');
             Check("A " + c[0] + " " + c[1] + " armado", true, a != null && cod == null);
-            Check("A " + c[0] + " " + c[1] + " seis campos en orden", c[0] + "|" + c[2] + "|ana.perez@soriana.com|Ana Perez|#0000142|" + c[3],
+            Check("A " + c[0] + " " + c[1] + " seis campos en orden", c[0] + "|" + c[2] + "|ana.perez@soriana.com|Ana Perez|PRUEBA-0000142|" + c[3],
                   string.Join("|", p));
             Check("A " + c[0] + " " + c[1] + " estado no viaja (como produccion)", true, a != null && a.Estado == null);
         }
         string ct;
-        Check("A tipo del contrato tambien se acepta", "Change request", Armar(E("NEW_REQUEST", "Change request", null, null, "1", null), out ct).Tipo);
+        Check("A tipo del contrato tambien se acepta", "Change request", Armar(E("NEW_REQUEST", "Change request", null, null, "PRUEBA-1", null), out ct).Tipo);
 
         // ---- B vacios
         string cb;
-        var nuevaVacia = Armar(E("NEW_REQUEST", "INICIATIVA", "", "  ", "7", ""), out cb);
+        var nuevaVacia = Armar(E("NEW_REQUEST", "INICIATIVA", "", "  ", "PRUEBA-7", ""), out cb);
         Check("B NEW_REQUEST sin correo / nombre / dato se arma", true, nuevaVacia != null);
-        Check("B posiciones vacias", "NEW_REQUEST|Initiative|||7|", AvisoTeams.ComoTexto(nuevaVacia));
-        Check("B REQUEST_APPROVED sin correo = AvisoInvalido", "AvisoInvalido", Codigo(E("REQUEST_APPROVED", "INICIATIVA", "", "n", "7", "x")));
-        Check("B REQUEST_REJECTED sin correo = AvisoInvalido", "AvisoInvalido", Codigo(E("REQUEST_REJECTED", "CAMBIO", null, "n", "7", "x")));
-        Check("B sin numero = AvisoInvalido", "AvisoInvalido", Codigo(E("NEW_REQUEST", "INICIATIVA", null, null, " ", null)));
-        Check("B aprobar sin codigo se arma (dato opcional)", null, Codigo(E("REQUEST_APPROVED", "INICIATIVA", "a@b.com", null, "7", "")));
+        Check("B posiciones vacias", "NEW_REQUEST|Initiative|||PRUEBA-7|", AvisoTeams.ComoTexto(nuevaVacia));
+        Check("B REQUEST_APPROVED sin correo = AvisoInvalido", "AvisoInvalido", Codigo(E("REQUEST_APPROVED", "INICIATIVA", "", "n", "PRUEBA-7", "x")));
+        Check("B REQUEST_REJECTED sin correo = AvisoInvalido", "AvisoInvalido", Codigo(E("REQUEST_REJECTED", "CAMBIO", null, "n", "PRUEBA-7", "x")));
+        Check("B sin numero = NumeroSinPrueba", "NumeroSinPrueba", Codigo(E("NEW_REQUEST", "INICIATIVA", null, null, " ", null)));
+        Check("B aprobar sin codigo se arma (dato opcional)", null, Codigo(E("REQUEST_APPROVED", "INICIATIVA", "a@b.com", null, "PRUEBA-7", "")));
 
         // ---- C "|" y saltos
         string cc;
-        var raro = Armar(E("REQUEST_REJECTED", "INICIATIVA", "a@b.com", "Ana | Perez\r\nLopez", "#9", "linea 1\nlinea|2\r\n\tfin"), out cc);
+        var raro = Armar(E("REQUEST_REJECTED", "INICIATIVA", "a@b.com", "Ana | Perez\r\nLopez", "PRUEBA-9", "linea 1\nlinea|2\r\n\tfin"), out cc);
         var pr = AvisoTeams.ComoTexto(raro).Split('|');
         Check("C siguen siendo seis campos", 6, pr.Length);
         Check("C nombre neutralizado", "Ana / Perez  Lopez", pr[3]);
@@ -193,23 +198,33 @@ public static class PruebaAvisoTeamsSmoke
         Check("C tarjeta sin saltos crudos", false, tarjeta.Contains("\n") || tarjeta.Contains("\r"));
 
         // ---- D invalidos
-        Check("D evento desconocido", "EventoDesconocido", Codigo(E("REQUEST_DELETED", "INICIATIVA", "a@b.com", null, "1", null)));
-        Check("D evento vacio", "EventoDesconocido", Codigo(E(null, "INICIATIVA", "a@b.com", null, "1", null)));
-        Check("D evento en minusculas no es del contrato", "EventoDesconocido", Codigo(E("new_request", "INICIATIVA", null, null, "1", null)));
-        Check("D tipo desconocido", "TipoDesconocido", Codigo(E("NEW_REQUEST", "Iniciativa", null, null, "1", null)));
-        Check("D tipo vacio", "TipoDesconocido", Codigo(E("NEW_REQUEST", "", null, null, "1", null)));
-        Check("D CHANGE_REQUEST como evento", "EventoDesconocido", Codigo(E("CHANGE_REQUEST", "CAMBIO", null, null, "1", null)));
-        Check("D correo sin forma", "CorreoInvalido", Codigo(E("REQUEST_APPROVED", "INICIATIVA", "no-es-correo", null, "1", null)));
-        Check("D correo con marcado", "CorreoInvalido", Codigo(E("REQUEST_APPROVED", "INICIATIVA", "<a>@b.com", null, "1", null)));
+        Check("D evento desconocido", "EventoDesconocido", Codigo(E("REQUEST_DELETED", "INICIATIVA", "a@b.com", null, "PRUEBA-1", null)));
+        Check("D evento vacio", "EventoDesconocido", Codigo(E(null, "INICIATIVA", "a@b.com", null, "PRUEBA-1", null)));
+        Check("D evento en minusculas no es del contrato", "EventoDesconocido", Codigo(E("new_request", "INICIATIVA", null, null, "PRUEBA-1", null)));
+        Check("D tipo desconocido", "TipoDesconocido", Codigo(E("NEW_REQUEST", "Iniciativa", null, null, "PRUEBA-1", null)));
+        Check("D tipo vacio", "TipoDesconocido", Codigo(E("NEW_REQUEST", "", null, null, "PRUEBA-1", null)));
+        Check("D CHANGE_REQUEST como evento", "EventoDesconocido", Codigo(E("CHANGE_REQUEST", "CAMBIO", null, null, "PRUEBA-1", null)));
+        Check("D correo sin forma", "CorreoInvalido", Codigo(E("REQUEST_APPROVED", "INICIATIVA", "no-es-correo", null, "PRUEBA-1", null)));
+        Check("D correo con marcado", "CorreoInvalido", Codigo(E("REQUEST_APPROVED", "INICIATIVA", "<a>@b.com", null, "PRUEBA-1", null)));
         Check("D numero largo", "CampoDemasiadoLargo", Codigo(E("NEW_REQUEST", "INICIATIVA", null, null, new string('9', 51), null)));
-        Check("D dato largo", "CampoDemasiadoLargo", Codigo(E("REQUEST_REJECTED", "INICIATIVA", "a@b.com", null, "1", new string('x', 2001))));
-        Check("D nombre largo", "CampoDemasiadoLargo", Codigo(E("NEW_REQUEST", "INICIATIVA", null, new string('n', 201), "1", null)));
-        Check("D dato en el limite se arma", null, Codigo(E("REQUEST_REJECTED", "INICIATIVA", "a@b.com", null, "1", new string('x', 2000))));
+        Check("D dato largo", "CampoDemasiadoLargo", Codigo(E("REQUEST_REJECTED", "INICIATIVA", "a@b.com", null, "PRUEBA-1", new string('x', 2001))));
+        Check("D nombre largo", "CampoDemasiadoLargo", Codigo(E("NEW_REQUEST", "INICIATIVA", null, new string('n', 201), "PRUEBA-1", null)));
+        Check("D dato en el limite se arma", null, Codigo(E("REQUEST_REJECTED", "INICIATIVA", "a@b.com", null, "PRUEBA-1", new string('x', 2000))));
+
+        // ---- P numero de prueba
+        Check("P numero sin PRUEBA", "NumeroSinPrueba", Codigo(E("NEW_REQUEST", "INICIATIVA", null, null, "#57", null)));
+        Check("P PRUEBA a la mitad no cuenta", "NumeroSinPrueba", Codigo(E("NEW_REQUEST", "INICIATIVA", null, null, "57-PRUEBA", null)));
+        Check("P aprobar con numero real", "NumeroSinPrueba", Codigo(E("REQUEST_APPROVED", "CAMBIO", "a@b.com", null, "0000142", "INI-1")));
+        Check("P minusculas y espacios se aceptan", null, Codigo(E("NEW_REQUEST", "INICIATIVA", null, null, "  prueba-2 ", null)));
+        string cp;
+        var porOmision = Armar(E("NEW_REQUEST", "INICIATIVA", "", "Usuario de Prueba", "PRUEBA-001", "2026-12-03"), out cp);
+        Check("P valores por omision de la pagina = NEW_REQUEST de seis campos", "NEW_REQUEST|Initiative||Usuario de Prueba|PRUEBA-001|2026-12-03",
+              porOmision == null ? cp : AvisoTeams.ComoTexto(porOmision));
 
         // ---- R clasificacion (instancia con transporte falso)
         var t = new TransportePrueba();
         string cr;
-        var av = Armar(E("REQUEST_APPROVED", "CAMBIO", "a@b.com", "Ana", "#57", "INI-1"), out cr);
+        var av = Armar(E("REQUEST_APPROVED", "CAMBIO", "a@b.com", "Ana", "PRUEBA-57", "INI-1"), out cr);
         t.Estado = 202;
         Check("R 202 = Aceptado", "Aceptado", PruebaAvisoTeams.Clasificar(Avisador(t, UrlFalso, null).EnviarConDetalle(av)));
         Check("R timeout de produccion", AvisoTeams.TimeoutMsPorOmision, t.Timeout);
@@ -242,7 +257,7 @@ public static class PruebaAvisoTeamsSmoke
         var campos = new[]
         {
             new[] { "evento", "NEW_REQUEST" }, new[] { "tipo", "CAMBIO" }, new[] { "correo", "ana.perez@soriana.com" },
-            new[] { "nombre", "Ana | Perez" }, new[] { "numero", "#57" }, new[] { "dato", "2026-11-25" },
+            new[] { "nombre", "Ana | Perez" }, new[] { "numero", "PRUEBA-57" }, new[] { "dato", "2026-11-25" },
         };
         int estado; string cuerpo;
         foreach (var quien in new[] { null, "", Viewer, Mod })
@@ -270,18 +285,18 @@ public static class PruebaAvisoTeamsSmoke
         Check("H ADM POST = 200 Aceptado", true, estado == 200 && cuerpo.Contains("\"clase\":\"Aceptado\"") && cuerpo.Contains("\"http\":202"));
         Check("H ADM POST envia una vez por AvisoTeams.Sitio", 1, tSitio.Llamadas);
         string ch;
-        var esperado = AvisoTeams.ComoTarjeta(Armar(E("NEW_REQUEST", "CAMBIO", "ana.perez@soriana.com", "Ana | Perez", "#57", "2026-11-25"), out ch));
+        var esperado = AvisoTeams.ComoTarjeta(Armar(E("NEW_REQUEST", "CAMBIO", "ana.perez@soriana.com", "Ana | Perez", "PRUEBA-57", "2026-11-25"), out ch));
         Check("H cuerpo = ComoTarjeta de produccion", esperado, Encoding.UTF8.GetString(tSitio.Cuerpo));
-        Check("H texto enviado", "NEW_REQUEST|Change request|ana.perez@soriana.com|Ana / Perez|#57|2026-11-25",
+        Check("H texto enviado", "NEW_REQUEST|Change request|ana.perez@soriana.com|Ana / Perez|PRUEBA-57|2026-11-25",
               PruebasTexto(Encoding.UTF8.GetString(tSitio.Cuerpo)));
 
         foreach (var r in new[] { Get(Adm, out estado), Post(Adm, campos, true, out estado) })
             Check("H respuesta sin URL ni firma", false, r.Contains("ejemplo.invalid") || r.Contains("sig=") || r.Contains("FIRMASECRETA"));
 
         var antes = tSitio.Llamadas;
-        cuerpo = Post(Adm, new[] { new[] { "evento", "NEW_REQUEST" }, new[] { "tipo", "OTRO" }, new[] { "numero", "1" } }, true, out estado);
+        cuerpo = Post(Adm, new[] { new[] { "evento", "NEW_REQUEST" }, new[] { "tipo", "OTRO" }, new[] { "numero", "PRUEBA-1" } }, true, out estado);
         Check("H tipo invalido = 400 sin enviar", true, estado == 400 && cuerpo.Contains("TipoDesconocido") && tSitio.Llamadas == antes);
-        cuerpo = Post(Adm, new[] { new[] { "evento", "REQUEST_APPROVED" }, new[] { "tipo", "INICIATIVA" }, new[] { "numero", "1" } }, true, out estado);
+        cuerpo = Post(Adm, new[] { new[] { "evento", "REQUEST_APPROVED" }, new[] { "tipo", "INICIATIVA" }, new[] { "numero", "PRUEBA-1" } }, true, out estado);
         Check("H aprobar sin correo = 400 AvisoInvalido sin enviar", true, estado == 400 && cuerpo.Contains("AvisoInvalido") && tSitio.Llamadas == antes);
 
         tSitio.Lanza = new WebException("x", WebExceptionStatus.Timeout);
@@ -291,6 +306,44 @@ public static class PruebaAvisoTeamsSmoke
         cuerpo = Post(Adm, campos, true, out estado);
         Check("H HTTP 400 = 502 HttpNoExitoso con codigo", true, estado == 502 && cuerpo.Contains("HttpNoExitoso") && cuerpo.Contains("\"http\":400"));
 
+        tSitio.Estado = 202; tSitio.Lanza = new WebException("x", WebExceptionStatus.ConnectFailure);
+        cuerpo = Post(Adm, campos, true, out estado);
+        Check("H red = 502 FalloRed con estado, distinto de timeout", true,
+              estado == 502 && cuerpo.Contains("\"clase\":\"FalloRed\"") && cuerpo.Contains("\"red\":\"ConnectFailure\"") && !cuerpo.Contains("TiempoAgotado"));
+        tSitio.Lanza = new WebException("x", WebExceptionStatus.NameResolutionFailure);
+        cuerpo = Post(Adm, campos, true, out estado);
+        Check("H DNS = 502 FalloRed NameResolutionFailure", true, estado == 502 && cuerpo.Contains("NameResolutionFailure"));
+        tSitio.Lanza = null;
+        foreach (var r in new[] { cuerpo })
+            Check("H respuesta de fallo sin URL ni firma", false, r.Contains("ejemplo.invalid") || r.Contains("sig=") || r.Contains("FIRMASECRETA"));
+        antes = tSitio.Llamadas;
+        var camposReal = new[]
+        {
+            new[] { "evento", "NEW_REQUEST" }, new[] { "tipo", "INICIATIVA" }, new[] { "numero", "0000142" }, new[] { "dato", "2026-12-03" },
+        };
+        cuerpo = Post(Adm, camposReal, true, out estado);
+        Check("H numero sin PRUEBA = 400 NumeroSinPrueba sin enviar", true,
+              estado == 400 && cuerpo.Contains("NumeroSinPrueba") && tSitio.Llamadas == antes);
+
+        // ---- N sin base de datos
+        foreach (var f in new[] { fuente, fuenteClase })
+            Check("N sin SQL ni procedimientos", false,
+                  f.Contains("SqlConnection") || f.Contains("SqlCommand") || f.Contains("usp_") || f.Contains("ConexionSql")
+                  || System.Text.RegularExpressions.Regex.IsMatch(f, @"Aviso(Nueva|Revision)Solicitud\.\w+\("));
+
+        // ---- E entrada en admin.html
+        var adminHtml = File.ReadAllText(Path.Combine("admin", "admin.html"));
+        var iSec = adminHtml.IndexOf("<section class=\"admin-seccion\" id=\"paSeccion\"");
+        var finSec = iSec < 0 ? -1 : adminHtml.IndexOf("</section>", iSec);
+        Check("E seccion oculta por omision", true, iSec >= 0 && adminHtml.Substring(iSec, adminHtml.IndexOf('>', iSec) - iSec).Contains(" hidden"));
+        Check("E enlace solo dentro de la seccion oculta", true,
+              finSec > 0 && adminHtml.IndexOf("prueba-aviso-teams.html") > iSec && adminHtml.LastIndexOf("prueba-aviso-teams.html") < finSec);
+        Check("E admin.html carga aviso-teams-entrada.js", true, adminHtml.Contains("<script src=\"aviso-teams-entrada.js\"></script>"));
+        var entrada = File.ReadAllText(Path.Combine("admin", "aviso-teams-entrada.js"));
+        Check("E entrada pregunta al handler ADM y muestra solo con 200", true,
+              entrada.Contains("handlers/admin_prueba_aviso_teams.ashx") && entrada.Contains("r.status === 200") && entrada.Contains("seccion.hidden = false"));
+        Check("E entrada nunca envia", false, entrada.Contains("POST") || entrada.Contains("accion=enviar"));
+
         // ---- M modulo
         Check("M pagina ADM pasa", true, Modulo("~/admin/prueba-aviso-teams.html", Adm, out estado));
         Check("M pagina MOD = 403", true, !Modulo("~/admin/prueba-aviso-teams.html", Mod, out estado) && estado == 403);
@@ -298,6 +351,10 @@ public static class PruebaAvisoTeamsSmoke
         Check("M pagina anonimo = 403", true, !Modulo("~/admin/prueba-aviso-teams.html", "", out estado) && estado == 403);
         Check("M pagina mayusculas = 403", true, !Modulo("~/ADMIN/Prueba-Aviso-Teams.html", Mod, out estado) && estado == 403);
         Check("M handler MOD = 403", true, !Modulo("~/handlers/admin_prueba_aviso_teams.ashx", Mod, out estado) && estado == 403);
+        Check("M handler VIEWER = 403", true, !Modulo("~/handlers/admin_prueba_aviso_teams.ashx", Viewer, out estado) && estado == 403);
+        Check("M handler anonimo = 403", true, !Modulo("~/handlers/admin_prueba_aviso_teams.ashx", "", out estado) && estado == 403);
+        Check("M handler sin usuario = 403", true, !Modulo("~/handlers/admin_prueba_aviso_teams.ashx", null, out estado) && estado == 403);
+        Check("M handler ADM pasa", true, Modulo("~/handlers/admin_prueba_aviso_teams.ashx", Adm, out estado));
         Check("M admin.html sigue sin puerta del modulo", true, Modulo("~/admin/admin.html", Viewer, out estado));
 
         // ---- T traza
