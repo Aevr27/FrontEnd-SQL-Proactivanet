@@ -4,22 +4,25 @@
 // verdad (tools/tests/BancoHeadless.js; no escribe en disco).
 //
 // El mock de assets/js/mock-data.js no respeta la ventana ni la agrupacion,
-// asi que aqui backlog_historico.ashx se reemplaza por uno que hace lo mismo
-// que el handler real: ventana [corte - (dias-1), corte], porLider SIEMPRE
-// diario, total agrupado por Dia / Semana / Mes y los dos filtrados por
-// lideres. Ademas puede tardar o fallar a pedido, para ver el velo.
+// asi que aqui backlog_historico.ashx se reemplaza por uno con el mismo
+// contrato que el real: ventana [corte - (dias-1), corte], porLider diario y
+// filtrado por lideres con porLiderCompleto, y el total diario solo como
+// respaldo. Ademas puede tardar o fallar a pedido, para ver el velo.
 //
 // Comprueba:
 //   A) 3 x 3 x 3: sin lider / un lider / dos lideres x 30 / 90 / 365 dias x
 //      Dia / Semana / Mes: lo pedido, las fechas de "Tendencia del backlog"
 //      y sus cifras -por Semana y Mes, el ULTIMO corte de cada periodo, no la
-//      suma que devuelve el SP-, y "Tendencia por lider" siempre diaria;
+//      suma que devuelve el SP-, "Tendencia por lider" siempre diaria, y
+//      que cambiar Dia / Semana / Mes redibuja sin pedir nada;
 //   B) durante una carga por cambio de filtro: velo "cargando" sobre graficas,
 //      KPIs y tablas, y el puntero en progress; al terminar no queda nada;
 //   C) si falla: velo de error opaco con la causa, en todas las zonas, y la
 //      pastilla de la cabecera en error; la siguiente carga buena lo quita y
 //      pinta lo nuevo;
-//   D) un fallo de una carga ya superada por otra no pinta error.
+//   D) un fallo de una carga ya superada por otra no pinta error;
+//   E) si el handler avisa que la serie por lider llego al tope, se agrupa el
+//      total diario de respaldo.
 //
 //   node tools\tests\BacklogTendenciaHeadlessSmoke.js   # sale 0 si todo paso
 //
@@ -76,6 +79,7 @@ var ANTES = '<script>window.MockData.MOCK_DATA = true; Element.prototype.scrollI
     window.__retraso = 0;          // ms que tarda backlog_historico
     window.__fallaHist = false;    // falla backlog_historico
     window.__fallaUna = false;     // falla SOLO la proxima peticion de historico
+    window.__capado = false;       // el SP llego al tope de lideres
     var original = window.MockData.obtenerJSONMock;
     window.MockData.obtenerJSONMock = function (ruta) {
       window.__rutas.push(ruta);
@@ -90,7 +94,12 @@ var ANTES = '<script>window.MockData.MOCK_DATA = true; Element.prototype.scrollI
           window.__pendientes--;
           if (falla) return mal(new Error('backlog_historico.ashx -> HTTP 500. La tendencia tardo mas de 90 s y se cancelo'));
           var lideres = p.get('lideres') ? p.get('lideres').split(',') : [];
-          ok(window.__historicoFalso(p.get('fecha_corte'), Number(p.get('dias')), p.get('granularidad'), lideres, window.__LIDERES));
+          var h = window.__historicoFalso(p.get('fecha_corte'), Number(p.get('dias')), p.get('granularidad') || 'Dia', lideres, window.__LIDERES);
+          // Como backlog_historico.ashx: serie por lider completa y sin total,
+          // o -si el SP llego al tope de lideres- el total DIARIO de respaldo.
+          ok(window.__capado
+            ? { porLider: h.porLider.slice(0, 1), porLiderCompleto: false, total: h.total }
+            : { porLider: h.porLider, porLiderCompleto: true, total: [] });
         }, retraso);
       });
     };
@@ -115,6 +124,7 @@ function sonda() {
     if (!g) return null;
     return { labels: g.data.labels.slice(), datos: g.data.datasets[0].data.slice(), series: g.data.datasets.length };
   }
+  function nHist() { return window.__rutas.filter(function (x) { return x.indexOf('backlog_historico') === 0; }).length; }
   function hist() { var r = window.__rutas.filter(function (x) { return x.indexOf('backlog_historico') === 0; }); return r[r.length - 1]; }
   function velos() {
     return Array.prototype.map.call(document.querySelectorAll('.velo-bl'), function (v) {
@@ -141,12 +151,17 @@ function sonda() {
       for (var a = 0; a < grupos.length; a++) {
         poner('f-lideres-bl', grupos[a]);
         for (var dias of ['30', '90', '365']) {
+          document.getElementById('f-granularidad-bl').value = 'Dia';
           document.getElementById('f-dias-bl').value = dias;
+          document.getElementById('f-dias-bl').dispatchEvent(new Event('change', { bubbles: true }));
+          await termina();
+          var pedidas = nHist();
           for (var gran of ['Dia', 'Semana', 'Mes']) {
             document.getElementById('f-granularidad-bl').value = gran;
             document.getElementById('f-granularidad-bl').dispatchEvent(new Event('change', { bubbles: true }));
-            await termina();
+            await espera(30);
             R.matriz.push({ lideres: grupos[a], dias: Number(dias), gran: gran, ruta: hist(),
+                            peticionesExtra: nHist() - pedidas,
                             total: grafica('chart-tendencia-bl'), lider: grafica('chart-tendencia-lider-bl'),
                             linea: document.getElementById('tendencia-linea-bl').textContent,
                             velos: velos().length });
@@ -177,6 +192,8 @@ function sonda() {
       window.__fallaHist = true;
       document.getElementById('f-granularidad-bl').value = 'Mes';
       document.getElementById('f-granularidad-bl').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('f-dias-bl').value = '30';
+      document.getElementById('f-dias-bl').dispatchEvent(new Event('change', { bubbles: true }));
       await termina();
       R.cError = estadoVelo();
       window.__fallaHist = false;
@@ -190,16 +207,30 @@ function sonda() {
       // D) fallo de una carga superada
       window.__retraso = 900;
       window.__fallaUna = true;
-      document.getElementById('f-dias-bl').value = '30';
+      document.getElementById('f-dias-bl').value = '90';
       document.getElementById('f-dias-bl').dispatchEvent(new Event('change', { bubbles: true }));
       await espera(450);                   // la primera ya salio y sigue en vuelo
       window.__retraso = 100;
+      // Con una carga en vuelo la agrupacion no redibuja: la toma la carga.
       document.getElementById('f-granularidad-bl').value = 'Dia';
       document.getElementById('f-granularidad-bl').dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('f-dias-bl').value = '30';
+      document.getElementById('f-dias-bl').dispatchEvent(new Event('change', { bubbles: true }));
       await termina();
       await espera(700);                   // la superada ya respondio con error
       R.dFinal = estadoVelo();
       R.dGrafica = grafica('chart-tendencia-bl');
+
+      // E) respaldo del handler: serie por lider topada, total diario del SP
+      window.__retraso = 50;
+      window.__capado = true;
+      poner('f-lideres-bl', []);
+      document.getElementById('f-dias-bl').value = '90';
+      document.getElementById('f-granularidad-bl').value = 'Mes';
+      document.getElementById('f-granularidad-bl').dispatchEvent(new Event('change', { bubbles: true }));
+      await termina();
+      R.eGrafica = grafica('chart-tendencia-bl');
+      window.__capado = false;
     } catch (e) { errores.push('sonda: ' + e.message + ' ' + e.stack); }
     var pre = document.createElement('pre'); pre.id = '__res';
     pre.textContent = JSON.stringify({ errores: errores, r: R });
@@ -223,8 +254,8 @@ Banco.correr({ '/backlog/__banco.html': BANCO }, ['/backlog/__banco.html'], 2400
     var n = (c.lideres.length || 'todos') + ' lider(es) ' + c.dias + ' ' + c.gran + ': ';
     var srv = historicoFalso(corte, c.dias, c.gran, c.lideres, LIDERES);
     var ruta = new URLSearchParams(c.ruta.split('?')[1]);
-    Check(n + 'pide dias / granularidad / lideres',
-      [String(c.dias), c.gran, c.lideres.join(',') || null],
+    Check(n + 'pide dias y lideres, sin granularidad (se agrupa aqui)',
+      [String(c.dias), null, c.lideres.join(',') || null],
       [ruta.get('dias'), ruta.get('granularidad'), ruta.get('lideres')]);
     var diario = [];
     for (var i = c.dias - 1; i >= 0; i--) diario.push(menos(corte, i));
@@ -242,6 +273,7 @@ Banco.correr({ '/backlog/__banco.html': BANCO }, ['/backlog/__banco.html'], 2400
       [c.lider.labels[0], c.lider.labels[c.lider.labels.length - 1], c.lider.labels.length]);
     Check(n + 'por lider: una linea por lider', c.lideres.length || LIDERES.length, c.lider.series);
     Check(n + 'sin velo al terminar', 0, c.velos);
+    Check(n + 'cambiar la agrupacion no pide nada', 0, c.peticionesExtra);
   });
 
   // B) carga lenta
@@ -268,13 +300,18 @@ Banco.correr({ '/backlog/__banco.html': BANCO }, ['/backlog/__banco.html'], 2400
   Check('C error: puntero normal', true, R.cError.cursor !== 'progress');
   Check('C error: pastilla en error', true, /Error al cargar/.test(R.cError.pastilla));
   Check('C recupera: sin velo', 0, R.cRecupera.velos.length);
-  Check('C recupera: pide 365 por Mes', ['365', 'Mes'], (function (p) { return [p.get('dias'), p.get('granularidad')]; })(new URLSearchParams(R.cRecuperaRuta.split('?')[1])));
+  Check('C recupera: pide 365 (la agrupacion no viaja)', ['365', null], (function (p) { return [p.get('dias'), p.get('granularidad')]; })(new URLSearchParams(R.cRecuperaRuta.split('?')[1])));
   Check('C recupera: pinta los 13 meses', historicoFalso(corte, 365, 'Mes', ['Lider Norte'], LIDERES).cierres.map(function (p) { return p.Periodo; }), R.cRecuperaGrafica.labels);
   Check('C recupera: pastilla sin error', false, /Error/.test(R.cRecupera.pastilla));
 
   // D) fallo superado
   Check('D superado: sin velo de error', 0, R.dFinal.velos.length);
   Check('D superado: pinta la ultima (30 dias por Dia)', 30, R.dGrafica.labels.length);
+
+  // E) respaldo
+  var srvE = historicoFalso(corte, 90, 'Mes', [], LIDERES);
+  Check('E respaldo: cierre mensual sobre el total diario del SP', [srvE.cierres.map(function (p) { return p.Periodo; }), srvE.cierres.map(function (p) { return p.TicketsBacklog; })],
+    [R.eGrafica.labels, R.eGrafica.datos]);
 
   console.log('tiempo total: ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
   console.log(fallos === 0 ? 'TODO OK' : fallos + ' FALLO(S)');

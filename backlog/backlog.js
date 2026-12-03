@@ -571,37 +571,30 @@ const TableroBacklog = (function () {
   /* Serie total del periodo, siempre como el backlog AL CIERRE de cada
      periodo: por Semana o Mes, el ultimo corte guardado de esa semana o mes
      -el Backlog es una foto, no un flujo: sumar los cortes de un mes contaria
-     los mismos tickets veinte veces-. Por eso no se usa el total agrupado de
-     usp_CorreoBacklog_Historico: por Semana / Mes SUMA los cortes del periodo
-     (QA 2026-12-03, un lider: diciembre = 4,229 + 4,292 + 4,324 = 12,845).
-     Lo diario sale de la serie por lider, que es diaria, viene con los mismos
-     filtros y en QA cuadra exacta con el total del SP. Sin lideres elegidos y
-     por Dia se deja el total del SP tal cual: es el mismo numero. */
+     los mismos tickets veinte veces, que es lo que hace el total agrupado de
+     usp_CorreoBacklog_Historico (QA 2026-12-03, un lider: diciembre =
+     4,229 + 4,292 + 4,324 = 12,845)-. Por eso la agrupacion se hace aqui,
+     sobre una serie diaria.
+
+     La serie diaria sale de la serie por lider (diaria, con los mismos
+     filtros, y en QA exacta contra el total del SP) cuando el handler dice
+     que viene completa; si llego al tope de lideres, el handler manda el
+     total DIARIO del SP y se usa ese (backlog_historico.ashx, Series). */
   function serieTotalVisible() {
     const elegidos = seleccionados('f-lideres-bl');
-    const total = datos.historico.total || [];
-    if (!elegidos.length && datos.granularidad === 'Dia') return total;
-
-    // usp_..._HistoricoPorLider topea la serie en TopLideres: si un lider
-    // elegido no viene, o sin eleccion la serie llega al tope, sumarla daria
-    // de menos. Queda el total del SP; por Dia es exacto, por Semana / Mes
-    // arrastra la suma de arriba (con 8 lideres y tope 50 no se alcanza).
-    const filas = datos.historico.porLider || [];
-    const presentes = new Set(filas.map(x => x.Lider));
-    if (elegidos.length ? !elegidos.every(l => presentes.has(l)) : presentes.size >= TOPE_LIDERES_HISTORICO) return total;
-
-    const m = new Map();
-    for (const x of filas) {
-      if (elegidos.length && !elegidos.includes(x.Lider)) continue;
-      const d = String(x.FechaCorte).slice(0, 10);
-      m.set(d, (m.get(d) ?? 0) + (x.Tickets ?? 0));
+    const h = datos.historico;
+    const diario = new Map();
+    if (h.porLiderCompleto !== false) {
+      for (const x of h.porLider || []) {
+        if (elegidos.length && !elegidos.includes(x.Lider)) continue;
+        const d = String(x.FechaCorte).slice(0, 10);
+        diario.set(d, (diario.get(d) ?? 0) + (x.Tickets ?? 0));
+      }
+    } else {
+      for (const x of h.total || []) diario.set(String(x.Periodo).slice(0, 10), x.TicketsBacklog ?? 0);
     }
-    if (!m.size) return total;
-    return cierrePorPeriodo(m, datos.granularidad);
+    return cierrePorPeriodo(diario, datos.granularidad);
   }
-
-  // Default de ?top_lideres en handlers/backlog_historico.ashx.
-  const TOPE_LIDERES_HISTORICO = 50;
 
   // { 'yyyy-mm-dd' -> tickets } diario -> [{Periodo, TicketsBacklog}] con el
   // ultimo corte de cada periodo. Periodo = inicio de la semana (lunes) o del
@@ -1839,6 +1832,14 @@ const TableroBacklog = (function () {
   let cargaProgramada = null;
   let cargaVigente = 0;
 
+  // Dia / Semana / Mes solo reagrupa lo que ya llego: sin peticion nueva.
+  // Con una carga pendiente o en vuelo, esa ya lee la agrupacion al terminar.
+  function cambiarAgrupacion() {
+    if (!datos || cargaProgramada || cargasEnVuelo) return;
+    datos.granularidad = document.getElementById('f-granularidad-bl').value;
+    renderTodo();
+  }
+
   function programarCarga() {
     clearTimeout(cargaProgramada);
     velo('cargando');
@@ -1907,9 +1908,9 @@ const TableroBacklog = (function () {
       const p = paramsFiltros();
       const qs = p.toString();
       const qsHist = new URLSearchParams(p);
-      const granularidad = document.getElementById('f-granularidad-bl').value;
+      // La agrupacion no viaja: el handler devuelve series diarias y aqui se
+      // agrupa (serieTotalVisible, cambiarAgrupacion).
       qsHist.set('dias', document.getElementById('f-dias-bl').value);
-      qsHist.set('granularidad', granularidad);
 
       // "Lider (Categoria)" va aparte y su fallo NO tumba el tablero: la
       // pestaña dice que no se pudo leer y lo demas se pinta igual.
@@ -1922,7 +1923,8 @@ const TableroBacklog = (function () {
       ]);
       // Llego tarde: otro cambio de filtro ya lanzo una carga posterior.
       if (miCarga !== cargaVigente) return;
-      datos = { resumen, historico, antiguos, categorias, granularidad };
+      datos = { resumen, historico, antiguos, categorias,
+                granularidad: document.getElementById('f-granularidad-bl').value };
 
       // El roster de lideres del corte se da de alta UNA vez en la tabla
       // compartida, que lo devuelve en el orden canonico -A->Z con `Sin
@@ -2016,14 +2018,15 @@ const TableroBacklog = (function () {
       document.getElementById('f-granularidad-bl').value = 'Dia';
       cargarTodo();
     });
-    // Todos los filtros del backlog recargan solos. Los multi-select emiten
+    // Los filtros del backlog recargan solos. Los multi-select emiten
     // `change` sobre el <select> original desde su capa visual, asi que los
-    // seis pasan por el mismo camino, con el debounce agrupando los cambios
+    // cinco pasan por el mismo camino, con el debounce agrupando los cambios
     // seguidos en una sola peticion.
-    for (const id of ['f-corte-bl', 'f-dias-bl', 'f-granularidad-bl',
+    for (const id of ['f-corte-bl', 'f-dias-bl',
                       'f-c1-bl', 'f-grupos-bl', 'f-lideres-bl']) {
       document.getElementById(id).addEventListener('change', programarCarga);
     }
+    document.getElementById('f-granularidad-bl').addEventListener('change', cambiarAgrupacion);
     activarSubtabs(document.querySelector('#tab-backlog .tabs').parentElement, () => redimensionar(graficos));
     const botonSubestado = document.getElementById('plegar-subestado-bl');
     if (botonSubestado) {

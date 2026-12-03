@@ -1,15 +1,19 @@
-// Prueba en SQL Server LocalDB del tiempo de espera de
-// handlers/backlog_historico.ashx. NO forma parte del sitio y NO toca QA:
-// arma una base desechable con dos procedimientos de PRUEBA que tienen la
-// misma firma que los reales y tardan lo que diga dbo.EsperaPrueba.
+// Prueba en SQL Server LocalDB de handlers/backlog_historico.ashx: que
+// procedimientos llama y con que, y su tiempo de espera. NO forma parte del
+// sitio y NO toca QA: arma una base desechable con dos procedimientos de
+// PRUEBA con la firma de los reales (tres lideres: A, B, C), que anotan cada
+// llamada en dbo.Llamadas y tardan / fallan segun dbo.EsperaPrueba.
 // Comprueba:
 //
-//   T1) sin espera: 200, la ventana es [corte - (dias-1), corte] y los dos
-//       procedimientos reciben los filtros;
+//   T1) camino rapido: UNA llamada a HistoricoPorLider sin @Lideres, el
+//       recorte a los lideres pedidos en el handler, porLiderCompleto, sin
+//       total y sin llamar a Historico; la ventana es [corte - (dias-1), corte];
+//   T6) respaldo con lideres (tope alcanzado): segunda llamada CON @Lideres,
+//       sin Historico;
+//   T7) respaldo sin lideres: total DIARIO de Historico, porLiderCompleto false;
 //   T2) DashboardDb.Ejecutar sin timeout sigue cortando a los 30 s (error -2):
 //       el resto de los handlers no cambia;
-//   T3) el handler aguanta un procedimiento de 33 s (el caso medido en QA:
-//       365 dias por Dia sin lider = 32 s);
+//   T3) el handler aguanta un procedimiento de 33 s;
 //   T4) pasados los 90 s responde HTTP 500 con tipo "TiempoAgotado" y un
 //       mensaje que dice que hacer, no el "error -2" generico;
 //   T5) cualquier otro error de SQL sigue saliendo por DashboardHandler
@@ -64,6 +68,7 @@ public static class BacklogHistoricoTimeoutSqlLocalDbSmoke
     const string ESQUEMA = @"
 CREATE TABLE dbo.EsperaPrueba (Procedimiento sysname PRIMARY KEY, Espera char(8) NOT NULL, Falla bit NOT NULL DEFAULT 0);
 INSERT INTO dbo.EsperaPrueba (Procedimiento, Espera) VALUES (N'Historico', '00:00:00'), (N'PorLider', '00:00:00');
+CREATE TABLE dbo.Llamadas (Id int IDENTITY PRIMARY KEY, Procedimiento sysname, Lideres nvarchar(max), Granularidad nvarchar(20));
 GO
 CREATE PROCEDURE dbo.usp_CorreoBacklog_Historico
     @FechaInicio date, @FechaFin date, @Granularidad nvarchar(20),
@@ -71,13 +76,14 @@ CREATE PROCEDURE dbo.usp_CorreoBacklog_Historico
 AS
 BEGIN
     SET NOCOUNT ON;
+    INSERT INTO dbo.Llamadas (Procedimiento, Lideres, Granularidad) VALUES (N'Historico', @Lideres, @Granularidad);
     DECLARE @e char(8), @f bit;
     SELECT @e = Espera, @f = Falla FROM dbo.EsperaPrueba WHERE Procedimiento = N'Historico';
     IF @f = 1 RAISERROR(N'falla de prueba', 16, 1);
     WAITFOR DELAY @e;
-    SELECT CAST(@FechaInicio AS datetime) AS Periodo, 1 AS TicketsBacklog, @Granularidad AS Granularidad, @Lideres AS Lideres
+    SELECT CAST(@FechaInicio AS datetime) AS Periodo, 1 AS TicketsBacklog
     UNION ALL
-    SELECT CAST(@FechaFin AS datetime), 2, @Granularidad, @Lideres;
+    SELECT CAST(@FechaFin AS datetime), 2;
 END
 GO
 CREATE PROCEDURE dbo.usp_CorreoBacklog_HistoricoPorLider
@@ -86,11 +92,33 @@ CREATE PROCEDURE dbo.usp_CorreoBacklog_HistoricoPorLider
 AS
 BEGIN
     SET NOCOUNT ON;
-    DECLARE @e char(8);
-    SELECT @e = Espera FROM dbo.EsperaPrueba WHERE Procedimiento = N'PorLider';
+    INSERT INTO dbo.Llamadas (Procedimiento, Lideres) VALUES (N'PorLider', @Lideres);
+    DECLARE @e char(8), @f bit;
+    SELECT @e = Espera, @f = Falla FROM dbo.EsperaPrueba WHERE Procedimiento = N'PorLider';
+    IF @f = 1 RAISERROR(N'falla de prueba', 16, 1);
     WAITFOR DELAY @e;
-    SELECT @FechaInicio AS FechaCorte, ISNULL(@Lideres, N'Todos') AS Lider, @TopLideres AS Tickets;
+    WITH L AS (SELECT TOP (@TopLideres) Lider FROM (VALUES (N'A'), (N'B'), (N'C')) v(Lider)
+               WHERE @Lideres IS NULL OR Lider IN (SELECT LTRIM(RTRIM(value)) FROM STRING_SPLIT(@Lideres, ','))
+               ORDER BY Lider)
+    SELECT f.FechaCorte, L.Lider, 10 AS Tickets
+    FROM L CROSS JOIN (VALUES (@FechaInicio), (@FechaFin)) f(FechaCorte)
+    ORDER BY f.FechaCorte, L.Lider;
 END";
+
+    static string Llamadas()
+    {
+        var partes = new List<string>();
+        using (var cn = new SqlConnection(PRUEBA))
+        using (var c = new SqlCommand("SELECT Procedimiento, ISNULL(Lideres, N'NULL'), ISNULL(Granularidad, N'-') FROM dbo.Llamadas ORDER BY Id; DELETE dbo.Llamadas;", cn))
+        {
+            cn.Open();
+            using (var rd = c.ExecuteReader())
+                while (rd.Read()) partes.Add(rd.GetString(0) + "(" + rd.GetString(1) + (rd.GetString(0) == "Historico" ? "," + rd.GetString(2) : "") + ")");
+        }
+        return string.Join(" ", partes);
+    }
+
+    static int Filas(Respuesta r, string serie) { return ((System.Collections.ArrayList)r.Json[serie]).Count; }
 
     static void Espera(string proc, string espera, bool falla)
     {
@@ -145,23 +173,42 @@ END";
         {
             Exec(PRUEBA, ESQUEMA);
 
-            var r = Llamar("fecha_corte=2026-12-03&dias=365&granularidad=Mes&lideres=Laura%20Cardenas");
+            var r = Llamar("fecha_corte=2026-12-03&dias=365&lideres=B");
             Chk("T1 status", 200, r.Status);
-            Chk("T1 inicio = corte - 364", "2025-12-04", Campo(r, "total", 0, "Periodo"));
-            Chk("T1 fin = corte", "2026-12-03", Campo(r, "total", 1, "Periodo"));
-            Chk("T1 granularidad llega", "Mes", Campo(r, "total", 0, "Granularidad"));
-            Chk("T1 lideres a Historico", "Laura Cardenas", Campo(r, "total", 0, "Lideres"));
-            Chk("T1 lideres a PorLider", "Laura Cardenas", Campo(r, "porLider", 0, "Lider"));
-            Chk("T1 TopLideres", 50, Campo(r, "porLider", 0, "Tickets"));
+            Chk("T1 una sola llamada, sin @Lideres", "PorLider(NULL)", Llamadas());
+            Chk("T1 porLiderCompleto", true, r.Json["porLiderCompleto"]);
+            Chk("T1 recortado al lider pedido (2 cortes)", 2, Filas(r, "porLider"));
+            Chk("T1 solo B", "B", Campo(r, "porLider", 1, "Lider"));
+            Chk("T1 inicio = corte - 364", "2025-12-04", Campo(r, "porLider", 0, "FechaCorte"));
+            Chk("T1 fin = corte", "2026-12-03", Campo(r, "porLider", 1, "FechaCorte"));
+            Chk("T1 sin total", 0, Filas(r, "total"));
 
-            Espera("Historico", "00:00:33", false);
+            r = Llamar("fecha_corte=2026-12-03&dias=30&lideres=A,%20C");
+            Chk("T1b dos lideres con espacio tras la coma", 4, Filas(r, "porLider"));
+            Llamadas();
+            r = Llamar("fecha_corte=2026-12-03&dias=30");
+            Chk("T1c sin lideres: los tres", 6, Filas(r, "porLider"));
+            Chk("T1c sin lideres: una llamada", "PorLider(NULL)", Llamadas());
+
+            r = Llamar("fecha_corte=2026-12-03&dias=30&lideres=B&top_lideres=3");
+            Chk("T6 tope con lideres: segunda llamada con @Lideres, sin Historico", "PorLider(NULL) PorLider(B)", Llamadas());
+            Chk("T6 completo", true, r.Json["porLiderCompleto"]);
+            Chk("T6 solo B", 2, Filas(r, "porLider"));
+            Chk("T6 sin total", 0, Filas(r, "total"));
+
+            r = Llamar("fecha_corte=2026-12-03&dias=30&top_lideres=3");
+            Chk("T7 tope sin lideres: total diario de Historico", "PorLider(NULL) Historico(NULL,Dia)", Llamadas());
+            Chk("T7 incompleto", false, r.Json["porLiderCompleto"]);
+            Chk("T7 trae total", 2, Filas(r, "total"));
+
+            Espera("PorLider", "00:00:33", false);
             var reloj = Stopwatch.StartNew();
             int numero = 0;
             try
             {
-                DashboardDb.Ejecutar("dbo.usp_CorreoBacklog_Historico", new Dictionary<string, object>
+                DashboardDb.Ejecutar("dbo.usp_CorreoBacklog_HistoricoPorLider", new Dictionary<string, object>
                 {
-                    { "FechaInicio", "2025-12-04" }, { "FechaFin", "2026-12-03" }, { "Granularidad", "Dia" },
+                    { "FechaInicio", "2025-12-04" }, { "FechaFin", "2026-12-03" }, { "TopLideres", 50 },
                     { "C1", null }, { "Grupos", null }, { "Lideres", null },
                 });
             }
@@ -171,10 +218,10 @@ END";
 
             r = Llamar("fecha_corte=2026-12-03&dias=365&granularidad=Dia");
             Chk("T3 33 s: status", 200, r.Status);
-            Chk("T3 33 s: trae total", "2025-12-04", Campo(r, "total", 0, "Periodo"));
+            Chk("T3 33 s: trae la serie", "2025-12-04", Campo(r, "porLider", 0, "FechaCorte"));
             Console.WriteLine("      T3 tardo " + r.Segundos.ToString("0.0") + " s");
 
-            Espera("Historico", "00:01:35", false);
+            Espera("PorLider", "00:01:35", false);
             r = Llamar("fecha_corte=2026-12-03&dias=365&granularidad=Dia");
             Chk("T4 >90 s: status", 500, r.Status);
             Chk("T4 tipo", "TiempoAgotado", r.Json["tipo"]);
@@ -182,7 +229,7 @@ END";
             Chk("T4 corto cerca de 90 s", true, r.Segundos > 89 && r.Segundos < 95);
             Console.WriteLine("      T4 tardo " + r.Segundos.ToString("0.0") + " s");
 
-            Espera("Historico", "00:00:00", true);
+            Espera("PorLider", "00:00:00", true);
             r = Llamar("fecha_corte=2026-12-03&dias=30&granularidad=Dia");
             Chk("T5 otro error: status", 500, r.Status);
             Chk("T5 otro error: tipo", "SqlException", r.Json["tipo"]);
