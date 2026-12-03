@@ -568,32 +568,55 @@ const TableroBacklog = (function () {
     return esc ? txt + ' \u00b7 estimado con la proporcion del corte actual' : txt;
   }
 
-  // Serie total del periodo. Por Dia, con lideres elegidos en el multiselect,
-  // se reconstruye sumando sus series para que cuadre punto a punto con
-  // "Tendencia por lider". Por Semana o Mes NO: la serie por lider es siempre
-  // diaria (usp_..._HistoricoPorLider no agrupa), asi que sumarla ignoraba la
-  // agrupacion; ahi se usa el total del SP, que ya viene agrupado y con
-  // @Lideres aplicado. La agrupacion es la que se PIDIO en esta carga, no la
-  // que tenga el <select> ahora.
+  /* Serie total del periodo, siempre como el backlog AL CIERRE de cada
+     periodo: por Semana o Mes, el ultimo corte guardado de esa semana o mes
+     -el Backlog es una foto, no un flujo: sumar los cortes de un mes contaria
+     los mismos tickets veinte veces-. Por eso no se usa el total agrupado de
+     usp_CorreoBacklog_Historico: por Semana / Mes SUMA los cortes del periodo
+     (QA 2026-12-03, un lider: diciembre = 4,229 + 4,292 + 4,324 = 12,845).
+     Lo diario sale de la serie por lider, que es diaria, viene con los mismos
+     filtros y en QA cuadra exacta con el total del SP. Sin lideres elegidos y
+     por Dia se deja el total del SP tal cual: es el mismo numero. */
   function serieTotalVisible() {
     const elegidos = seleccionados('f-lideres-bl');
-    if (!elegidos.length || datos.granularidad !== 'Dia') return datos.historico.total || [];
+    const total = datos.historico.total || [];
+    if (!elegidos.length && datos.granularidad === 'Dia') return total;
 
-    // usp_..._HistoricoPorLider topea la serie en TopLideres: si alguno de los
-    // lideres elegidos no viene en ella, sumarla daria de menos. En ese caso se
-    // deja el total que mando el SP, que si trae el filtro aplicado.
+    // usp_..._HistoricoPorLider topea la serie en TopLideres: si un lider
+    // elegido no viene, o sin eleccion la serie llega al tope, sumarla daria
+    // de menos. Queda el total del SP; por Dia es exacto, por Semana / Mes
+    // arrastra la suma de arriba (con 8 lideres y tope 50 no se alcanza).
     const filas = datos.historico.porLider || [];
     const presentes = new Set(filas.map(x => x.Lider));
-    if (!elegidos.every(l => presentes.has(l))) return datos.historico.total || [];
+    if (elegidos.length ? !elegidos.every(l => presentes.has(l)) : presentes.size >= TOPE_LIDERES_HISTORICO) return total;
 
     const m = new Map();
     for (const x of filas) {
-      if (!elegidos.includes(x.Lider)) continue;
+      if (elegidos.length && !elegidos.includes(x.Lider)) continue;
       const d = String(x.FechaCorte).slice(0, 10);
       m.set(d, (m.get(d) ?? 0) + (x.Tickets ?? 0));
     }
-    if (!m.size) return datos.historico.total || [];
-    return [...m.entries()].sort().map(([Periodo, TicketsBacklog]) => ({ Periodo, TicketsBacklog }));
+    if (!m.size) return total;
+    return cierrePorPeriodo(m, datos.granularidad);
+  }
+
+  // Default de ?top_lideres en handlers/backlog_historico.ashx.
+  const TOPE_LIDERES_HISTORICO = 50;
+
+  // { 'yyyy-mm-dd' -> tickets } diario -> [{Periodo, TicketsBacklog}] con el
+  // ultimo corte de cada periodo. Periodo = inicio de la semana (lunes) o del
+  // mes, las mismas etiquetas que mandaba el SP.
+  function cierrePorPeriodo(diario, granularidad) {
+    const inicio = d => {
+      if (granularidad === 'Mes') return d.slice(0, 8) + '01';
+      if (granularidad !== 'Semana') return d;
+      const f = new Date(d + 'T00:00:00Z');
+      f.setUTCDate(f.getUTCDate() - (f.getUTCDay() + 6) % 7);
+      return f.toISOString().slice(0, 10);
+    };
+    const cierre = new Map();
+    for (const d of [...diario.keys()].sort()) cierre.set(inicio(d), diario.get(d));
+    return [...cierre.entries()].map(([Periodo, TicketsBacklog]) => ({ Periodo, TicketsBacklog }));
   }
 
   function renderTendenciaTotal() {
@@ -605,7 +628,7 @@ const TableroBacklog = (function () {
       const f = (datos.historico.porLider || []).filter(x => x.Lider === filtro.lider);
       const m = new Map();
       for (const x of f) m.set(String(x.FechaCorte).slice(0, 10), x.Tickets);
-      serie = [...m.entries()].sort().map(([Periodo, TicketsBacklog]) => ({ Periodo, TicketsBacklog }));
+      serie = cierrePorPeriodo(m, datos.granularidad);
       serie = escalarSerie(serie, esc ? (esc.porLider.get(filtro.lider) ?? 0) : null);
     } else {
       serie = escalarSerie(serieTotalVisible(), esc ? esc.global : null);
