@@ -58,7 +58,7 @@ Check('html: pestaña y panel "Líder (Categoría)"', [true, true, true],
    marcado.indexOf('id="tabla-lideres-cat-bl"') >= 0, marcado.indexOf('id="cap-lideres-cat-bl"') >= 0]);
 var carga = fuente.slice(fuente.indexOf('async function cargarTodo('), fuente.indexOf('async function cargarTodo(') + 4000);
 Check('cargarTodo pide backlog_categorias.ashx con los filtros (qs) y atrapa su error', [true, true],
-  [/obtenerJSON\(`backlog_categorias\.ashx\?\$\{qs\}`\)\s*\.catch\(/.test(carga), /datos = \{ resumen, historico, antiguos, categorias \}/.test(carga)]);
+  [/obtenerJSON\(`backlog_categorias\.ashx\?\$\{qs\}`\)\s*\.catch\(/.test(carga), /datos = \{ resumen, historico, antiguos, categorias[ ,]/.test(carga)]);
 Check('renderTodo pinta las dos pestañas', [true, true],
   [recortar('renderTodo', '  ').indexOf('renderLideres();') >= 0, recortar('renderTodo', '  ').indexOf('renderLideresCategoria();') >= 0]);
 

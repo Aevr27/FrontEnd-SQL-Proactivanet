@@ -23,12 +23,21 @@ public static class DashboardDb
     public static List<List<Dictionary<string, object>>> EjecutarMultiple(
         string procedimiento, Dictionary<string, object> parametros)
     {
+        return EjecutarMultiple(procedimiento, parametros, null);
+    }
+
+    // timeoutSegundos null = el default de SqlCommand (30 s), que es lo que
+    // usan todos los handlers; solo quien necesite otro lo pasa.
+    public static List<List<Dictionary<string, object>>> EjecutarMultiple(
+        string procedimiento, Dictionary<string, object> parametros, int? timeoutSegundos)
+    {
         var resultados = new List<List<Dictionary<string, object>>>();
 
         using (var cn = new SqlConnection(ConnectionString()))
         using (var cmd = new SqlCommand(procedimiento, cn))
         {
             cmd.CommandType = CommandType.StoredProcedure;
+            if (timeoutSegundos.HasValue) cmd.CommandTimeout = timeoutSegundos.Value;
 
             if (parametros != null)
             {
@@ -55,7 +64,13 @@ public static class DashboardDb
     public static List<Dictionary<string, object>> Ejecutar(
         string procedimiento, Dictionary<string, object> parametros)
     {
-        var resultados = EjecutarMultiple(procedimiento, parametros);
+        return Ejecutar(procedimiento, parametros, null);
+    }
+
+    public static List<Dictionary<string, object>> Ejecutar(
+        string procedimiento, Dictionary<string, object> parametros, int? timeoutSegundos)
+    {
+        var resultados = EjecutarMultiple(procedimiento, parametros, timeoutSegundos);
         return resultados.Count > 0 ? resultados[0] : new List<Dictionary<string, object>>();
     }
 
