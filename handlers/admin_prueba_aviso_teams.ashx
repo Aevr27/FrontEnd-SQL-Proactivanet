@@ -11,7 +11,8 @@
 //                      numero, dato
 //        -> 200 { enviado: true, clase: Aceptado, http, formato, contenido }
 //           400 { clase: EventoDesconocido | TipoDesconocido | CorreoInvalido |
-//                 CampoDemasiadoLargo | AvisoInvalido | TextoNoPermitido }
+//                 CampoDemasiadoLargo | NumeroSinPrueba | AvisoInvalido |
+//                 TextoNoPermitido }
 //           503 SinWebhook | 422 ConfiguracionInvalida | 409 EnvioEnCurso
 //           502 HttpNoExitoso { http } | FalloRed { red } | FalloInterno
 //           504 TiempoAgotado

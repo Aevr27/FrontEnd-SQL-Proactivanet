@@ -2,7 +2,7 @@
    version-sitio.js — la version desplegada en la cabecera de Admin.
 
    Solo pinta lo que responde handlers/admin_version.ashx (que lee el
-   version.json generado por tools/Empaquetar-Sitio.ps1). Aqui no hay ningun
+   version.json de la raiz, escrito a mano por entrega). Aqui no hay ningun
    numero de version: si la respuesta no trae los tres datos, el texto es
    "Versión no identificada".
    ========================================================================= */

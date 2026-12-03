@@ -1,12 +1,9 @@
 // Version del sitio desplegado, para la cabecera de admin/admin.html
 // (handlers/admin_version.ashx).
 //
-// UNICA FUENTE: version.json en la raiz del sitio. Lo GENERA
-// tools/Empaquetar-Sitio.ps1 dentro del ZIP a partir del commit empaquetado
-// (VERSION de ese commit, su hash y la hora del empaquetado); no se versiona
-// ni se escribe a mano. Un sitio copiado del arbol de trabajo no lo tiene y
-// sale "no identificada": nunca se presenta como un commit limpio algo que
-// no salio de uno.
+// UNICA FUENTE: version.json en la raiz del sitio, escrito a mano en el
+// repositorio antes de cada entrega (DASHBOARD.md, "version.json versionado
+// a mano").
 //
 // Si falta el archivo o un campo no tiene la forma esperada, la respuesta es
 // "no identificada" entera: no se muestra un dato suelto ni se inventa.

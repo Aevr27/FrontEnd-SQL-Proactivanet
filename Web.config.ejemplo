@@ -117,12 +117,6 @@
     <add key="TeamsWebhookUrl"          value="" />
     <add key="TeamsWebhookFormato"      value="texto" />
 
-    <!-- SOLO DESARROLLO LOCAL (panel "Pruebas de Power Automate" de
-         admin/admin.html): TeamsPruebaDestinatario = correo corporativo que
-         recibe los mensajes privados de prueba. NO va en este ejemplo ni en
-         la VM; ausente = la cuenta de desarrollo resuelta en CatPersona o
-         UsuariosAdmin. En la VM el panel no existe (App_Code/PruebasPowerAutomate.cs). -->
-
     <!-- Admin -> Iniciativas (admin/iniciativas.html y los handlers
          admin_iniciativas_*). Cuentas Windows autorizadas, DOMINIO\cuenta,
          separadas por ";". Sin distinguir mayusculas. Una entrada sin

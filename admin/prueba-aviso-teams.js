@@ -30,6 +30,7 @@
     TipoDesconocido: 'Aviso no armado: tipo desconocido.',
     CorreoInvalido: 'Aviso no armado: el correo no tiene forma de correo.',
     CampoDemasiadoLargo: 'Aviso no armado: algún campo excede su largo máximo.',
+    NumeroSinPrueba: 'Aviso no armado: el número tiene que empezar con PRUEBA (p. ej. PRUEBA-001).',
     AvisoInvalido: 'Aviso no armado',
     TextoNoPermitido: 'Aviso no armado: el servidor rechazó el texto (marcado HTML).',
     EnvioEnCurso: 'Ya hay un envío en curso; espera a que termine.',

@@ -6,9 +6,6 @@
 // AvisoTeams.Sitio.EnviarConDetalle, la misma instancia que usan
 // AvisoNuevaSolicitud y AvisoRevisionSolicitud (configuracion, formato por
 // omision, HTTP, timeout y traza). No se fuerza formato ni se lee otra clave.
-//
-// No confundir con el panel SOLO LOCALHOST (App_Code/PruebasPowerAutomate.cs):
-// ese manda datos sinteticos fijos y se excluye del paquete.
 
 using System;
 using System.Globalization;
@@ -29,6 +26,16 @@ public static class PruebaAvisoTeams
     public const int MaxNombre = 200;
     public const int MaxNumero = 50;
     public const int MaxDato = 2000;
+
+    // Todo aviso de esta pagina llega a gente real (chat de revisores o un
+    // privado): el numero tiene que decir que es prueba. Se exige aqui y no
+    // solo en el formulario, que se puede saltar.
+    public const string PrefijoNumero = "PRUEBA";
+
+    public static bool NumeroDePrueba(string numero)
+    {
+        return numero != null && numero.Trim().StartsWith(PrefijoNumero, StringComparison.OrdinalIgnoreCase);
+    }
 
     // El panel ofrece INICIATIVA / CAMBIO; al webhook viaja el valor del
     // contrato (Initiative / Change request), que es lo que lee el flujo.
@@ -64,6 +71,13 @@ public static class PruebaAvisoTeams
             codigo = "CampoDemasiadoLargo";
             motivo = string.Format(CultureInfo.InvariantCulture,
                 "Algun campo excede su largo maximo (correo {0}, nombre {1}, numero {2}, dato {3}).", MaxCorreo, MaxNombre, MaxNumero, MaxDato);
+            return null;
+        }
+
+        if (!NumeroDePrueba(e.Numero))
+        {
+            codigo = "NumeroSinPrueba";
+            motivo = "El numero de solicitud tiene que empezar con " + PrefijoNumero + " (p. ej. PRUEBA-001).";
             return null;
         }
 
