@@ -6,9 +6,6 @@
 // AvisoTeams.Sitio.EnviarConDetalle, la misma instancia que usan
 // AvisoNuevaSolicitud y AvisoRevisionSolicitud (configuracion, formato por
 // omision, HTTP, timeout y traza). No se fuerza formato ni se lee otra clave.
-//
-// No confundir con el panel SOLO LOCALHOST (App_Code/PruebasPowerAutomate.cs):
-// ese manda datos sinteticos fijos y se excluye del paquete.
 
 using System;
 using System.Globalization;
