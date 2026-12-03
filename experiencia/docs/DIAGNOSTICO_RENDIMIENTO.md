@@ -314,14 +314,16 @@ Tramos a medir:
 | `vol_mes_exec` / `vol_mes_read` (+filas) | `LeerVolumen` MES |
 | `replegar` | Los cuatro `Replegar` |
 | `ini_exec` / `ini_read` (+filas leídas y conservadas) | `LeerIniciativasDe` (mide el abanico) |
-| `corte` | `LeerFechaCorte` |
+| `corte` | `ExperienciaResumen.LeerSello`: MAX y COUNT de `dbo.Tickets` (con el resumen activo, `usp_Exp_ResumenVigente`); también es la llave de la caché |
 | `dir` | `DirectorioOrganizacional.Cargar` |
 | `sueltas` (+filas) | `LeerIniciativasSinCategoria` |
 | `efect` (+filas) | `LeerEfectividad` |
 | `cal`, `cat`, `cat_v2`, `catalogos` | `Armar*` |
 | `serialize` (+bytes) | Handler |
 | `total` | Handler |
-| `ti_slot_exec/read`, `ti_mes_exec/read`, `ti_armar` | `TIaTI` |
+| `vol_comb_exec/read` | `LeerVolumenPrincipal`: SLOT + mes en una pasada (`LECTURA_COMBINADA`); `vol_res_slot/mes_*` si sale del resumen; `vol_slot/mes_*` si cae a las lecturas de antes |
+| `ti_exec/read`, `ti_armar` | `TIaTI` (una pasada); `ti_res_*` del resumen; `ti_orig_slot/mes_*` las de antes |
+| `exp_cache`, `exp_fuente`, `exp_resumen` (sin duración) | Caché (hit/miss/wait/bypass/off), de dónde salió el volumen (resumen/combinada/una-pasada/original, `-tras-errorN` si la anterior no pudo correr) y por qué sí o no el resumen (ok/apagado/sin_publicar/invalidada/version/regla/definicion/sello/errorN) |
 
 Además, **una** línea en la traza de ASP.NET (`DashboardHandler.Registrar` o
 `System.Diagnostics.Trace`) con los mismos tramos, solo con el modo
@@ -375,8 +377,8 @@ Para apagarlo: `localStorage.removeItem('expDiag')` y quitar la llave.
 
 | Request | Tramos (`Server-Timing`) |
 |---|---|
-| `experiencia.ashx` | `cn_open`, `vol_slot_exec`, `vol_slot_read` (filas), `vol_mes_exec`, `vol_mes_read` (filas), `replegar` (filas), `ini_check`, `ini_exec`, `ini_read` (filas leídas, con el abanico), `ini` (filas conservadas), `corte`, `dir`, `alinear`, `sueltas` (filas), `efect` (filas), `cal`, `folio` (folios), `cat` (filas), `cat_v2` (filas), `resto`, `serializar` (bytes), `total` |
-| `experiencia_ti.ashx` | `cn_open`, `ti_slot_exec`, `ti_slot_read` (filas), `ti_mes_exec`, `ti_mes_read` (filas), `ti_armar`, `total` (incluye la serialización de `DashboardHandler.Responder`) |
+| `experiencia.ashx` | `cn_open`, `corte`, `vol_comb_exec`, `vol_comb_read` (filas de SLOT y mes juntas), `replegar` (filas), `ini_check`, `ini_exec`, `ini_read` (filas leídas, con el abanico), `ini` (filas conservadas), `dir`, `alinear`, `sueltas` (filas), `efect` (filas), `cal`, `folio` (folios), `cat` (filas), `cat_v2` (filas), `resto`, `serializar` (bytes), `total` |
+| `experiencia_ti.ashx` | `cn_open`, `ti_sello`, `ti_exec`, `ti_read` (filas de SLOT y mes juntas: una sola lectura), `ti_armar`, `total` (incluye la serialización de `DashboardHandler.Responder`); `exp_cache`, `exp_fuente`, `exp_resumen` |
 | Navegador | `<archivo> fetch`, `json`, `espera_servidor`, `descarga` (bytes), `srv:<tramo>`, `renderAll #n` (marca si ya va Sin TI a TI) |
 
 `*_exec` es lo que tarda `ExecuteReader` hasta la primera fila (ejecución
@@ -484,7 +486,7 @@ cambiarían y requieren aprobación.
 | Índice | Qué operación ayudaría | Condición |
 |---|---|---|
 | `dbo.Tickets (FechaRegistro) INCLUDE (Categoria, Tipo, TipoRelacion)` | Las cuatro lecturas, **solo si** el predicado pasa a ser un rango sobre `FechaRegistro` (§8.2-P4) | Sin ese cambio no sirve de nada |
-| `dbo.Tickets (FechaUltimaCargaDW)` | `LeerFechaCorte` (`MAX` pasa a ser una búsqueda) | Solo si §5 muestra que `corte` pesa |
+| `dbo.Tickets (FechaUltimaCargaDW)` | `ExperienciaResumen.LeerSello` (`MAX` pasa a ser una búsqueda) | Solo si §5 muestra que `corte` pesa |
 | Ninguno para `CROSS APPLY` de TI a TI | `LIKE '%OAT%'` no puede usar índices | La clase se calcularía en el ETL (§8.4-S4) |
 
 No se propone crear ninguno ahora.
