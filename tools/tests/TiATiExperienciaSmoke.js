@@ -4,7 +4,7 @@
 // handlers/experiencia_ti.ashx por categoria y periodo; con el boton,
 // camposVolumenTipo los resta del volumen de cada categoria. Lo que fija:
 //
-//   I)  abre con ellos: boton "Incluidos" deshabilitado hasta tener datos;
+//   I)  abre en "Sin TI a TI" (deshabilitado) hasta tener datos;
 //       no hay casilla de permisos;
 //   A)  apagado, con o sin datos, pinta lo mismo que antes;
 //   Q)  con el boton: tarjeta, evolucion, detalle, Con / Sin Iniciativa y
@@ -176,8 +176,8 @@ function pie(kpis) { var m = /<div class="foot">([^<]*)<\/div>/.exec(kpis); retu
 
 // ---- I) como abre ----
 var bTi = /<button[^>]*id="btnTiATi"[^>]*>([^<]*)<\/button>/.exec(html);
-Check('I1 el boton abre "Incluidos", data-estado todos, deshabilitado hasta tener datos',
-  ['Incluidos', true, true], [bTi && bTi[1], /data-estado="todos"/.test(bTi[0]), /\sdisabled[\s>]/.test(bTi[0])]);
+Check('I1 el boton abre ya en "Sin TI a TI" (la vista por omision), deshabilitado hasta tener datos',
+  ['Sin TI a TI', true, true], [bTi && bTi[1], /data-estado="excluir"/.test(bTi[0]), /\sdisabled[\s>]/.test(bTi[0])]);
 Check('I2 no hay casilla de permisos ni nada que la lea', [false, false, false],
   [/chkTiPermisos|grpTiPermisos|lblTiPermisos|de permisos/.test(html), /tiATi\.permisos|ti_permisos|chkTiPerm/.test(fuente),
    /permisos_slot|permisos_mes/.test(fuente)]);
@@ -270,12 +270,13 @@ Check('U4 automatizados: manda los parametros y solo repinta si la llave sigue i
   [/parametrosTIaTI\(\)\.forEach\(\(\[k,v\]\)=>url\.searchParams\.set\(k, v\)\)/.test(pedir),
    /claveAutomatizados\(modo\)!==clave\) return;/.test(pedir)]);
 var exp = fuente.slice(fuente.indexOf('async function pedirTicketsExport('), fuente.indexOf('let xlsxCargando='));
-Check('U5 la descarga no manda TI a TI ni dueños: solo el periodo', [false, false, true],
-  [/parametrosTIaTI|tiATi/.test(exp), /fDir|fPO|fMgr|fSO/.test(exp), /periodo\.params/.test(exp)]);
+Check('U5 la descarga manda el periodo, los dueños y TI a TI', [true, true, true],
+  [/parametrosTIaTI\(\)\.forEach/.test(exp), /\['director',fDir\],\['po',fPO\],\['manager',fMgr\],\['so',fSO\]/.test(exp),
+   /periodo\.params/.test(exp)]);
 var libro = fuente.slice(fuente.indexOf('async function descargarTickets('),
   fuente.indexOf('const nombre=', fuente.indexOf('async function descargarTickets(')));
-Check('U6 el libro dice que va sin filtros y no lee los de la pestaña', [true, false],
-  [/\['Filtros', 'Ninguno: todos los tickets del periodo'\]/.test(libro), /fDir|fPO|fMgr|fSO|textoEstadoTIaTI/.test(libro)]);
+Check('U6 el libro dice con que filtros se genero', [true, true],
+  [/\['Director', fDir \|\| 'Todos'\]/.test(libro), /\['TI a TI', textoEstadoTIaTI\(\)\]/.test(libro)]);
 
 // ---- L) Limpiar, volver a la pestaña y el servidor ----
 var reset = fuente.slice(fuente.indexOf("document.getElementById('btnReset').onclick=()=>{"));
@@ -311,6 +312,12 @@ Check('L7 experiencia_ti.ashx se pide antes de esperar experiencia.ashx', true,
   && fuente.indexOf('let tiTemprano = traer(TI_URL);') < fuente.indexOf('DATOS = await traer(API_URL);'));
 Check('L8 mientras llegan los datos se avisa que se esta calculando', true,
   /tiATi\.estado==='pendiente'/.test(recortar(fuente, 'pintarTIaTI')) && /Calculando Sin TI a TI/.test(fuente));
+
+// El primer pintado espera a TI a TI (con tope) para no mostrar cifras que luego bajan.
+var inicio = fuente.slice(fuente.indexOf('const ESPERA_TI_MS='), fuente.indexOf('/* Capa visual de los desplegables'));
+Check('L9 el primer pintado espera a TI a TI, con tope y sin await', [true, true, true, false],
+  [/if\(TI_SIN_POR_OMISION && !errApi\)/.test(inicio), /setTimeout\(pintar, ESPERA_TI_MS\)/.test(inicio),
+   /pedirTIaTI\(\)\.then\(/.test(inicio), /await /.test(inicio)]);
 
 // ---- O) por omision: Sin TI a TI en cuanto hay datos ----
 // pedirTIaTI y limpiarTIaTI tal cual, con un servidor de mentira. ponerTIaTI
