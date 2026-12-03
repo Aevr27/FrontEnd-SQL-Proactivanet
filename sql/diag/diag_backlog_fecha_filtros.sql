@@ -27,6 +27,10 @@
         (siete result sets cada uno; comparar el primero, BacklogTotal, con 4).
      7) Datos: tickets del lider en los ultimos 20 cortes y lideres distintos
         por corte, para ver si el lider existe en cortes viejos (Backfill).
+     8) Ventana de tendencia x agrupacion, con el lider y sin el: las mismas
+        dos llamadas que hace backlog_historico.ashx, con su tiempo y su error.
+        Si una tarda mas de 30 s (el CommandTimeout por omision del sitio) o
+        falla, el handler responde 500 y el tablero deja las graficas viejas.
 
    Esperado si la base esta bien: en (5) Diferencia = 0 en todas las filas; en (6)
    BacklogTotal de cada llamada = Esperado de (4) para S1 en esa fecha; en (7) el
@@ -133,7 +137,9 @@ FROM #Esperado GROUP BY Esc ORDER BY Esc;
       (FechaInicio = FechaFin - 29, granularidad Dia, TopLideres 50) */
 IF OBJECT_ID('tempdb..#Hist') IS NOT NULL DROP TABLE #Hist;
 IF OBJECT_ID('tempdb..#HistLider') IS NOT NULL DROP TABLE #HistLider;
-CREATE TABLE #Hist (Periodo NVARCHAR(30), TicketsBacklog INT);
+-- sql_variant conserva el tipo que devuelva el procedimiento: con NVARCHAR un
+-- datetime llegaba como 'Dec  3 2026' y no cuadraba con ninguna fecha.
+CREATE TABLE #Hist (Periodo SQL_VARIANT, TicketsBacklog INT);
 CREATE TABLE #HistLider (FechaCorte DATE, Lider NVARCHAR(200), Tickets INT);
 IF OBJECT_ID('tempdb..#Obtenido') IS NOT NULL DROP TABLE #Obtenido;
 CREATE TABLE #Obtenido (Esc VARCHAR(4), FechaCorte DATE, Historico INT NULL,
@@ -158,7 +164,7 @@ BEGIN
             @C1 = @eC1, @Grupos = @eGr, @Lideres = @eLi;
         INSERT INTO #Obtenido (Esc, FechaCorte, Historico, HistoricoPorLider)
         SELECT @Esc, @Fin,
-               (SELECT TicketsBacklog FROM #Hist WHERE TRY_CONVERT(DATE, LEFT(Periodo, 10)) = @Fin),
+               (SELECT TicketsBacklog FROM #Hist WHERE TRY_CONVERT(DATE, Periodo) = @Fin),
                (SELECT SUM(Tickets) FROM #HistLider WHERE FechaCorte = @Fin);
     END TRY
     BEGIN CATCH
@@ -196,4 +202,48 @@ FROM dbo.CorreoBacklogSnapshot AS s
 GROUP BY s.FechaCorte
 ORDER BY s.FechaCorte DESC;
 
-DROP TABLE #Esc; DROP TABLE #Esperado; DROP TABLE #Hist; DROP TABLE #HistLider; DROP TABLE #Obtenido;
+/* 8) Ventana x agrupacion: cuanto tarda y que devuelve cada llamada del handler */
+IF OBJECT_ID('tempdb..#Ventana') IS NOT NULL DROP TABLE #Ventana;
+CREATE TABLE #Ventana (ConLider BIT, Dias INT, Granularidad NVARCHAR(20),
+    MsHistorico INT NULL, FilasHistorico INT NULL, PrimerPeriodo SQL_VARIANT NULL,
+    MsPorLider INT NULL, FilasPorLider INT NULL, PrimerCortePorLider DATE NULL, Error NVARCHAR(400) NULL);
+DECLARE @cl BIT, @d INT, @g NVARCHAR(20), @li NVARCHAR(MAX), @t0 DATETIME2, @msH INT;
+DECLARE v CURSOR LOCAL FAST_FORWARD FOR
+    SELECT l.ConLider, d.Dias, g.Gr
+    FROM (VALUES (CAST(0 AS BIT)), (CAST(1 AS BIT))) AS l (ConLider)
+    CROSS JOIN (VALUES (30), (90), (365)) AS d (Dias)
+    CROSS JOIN (VALUES (N'Dia'), (N'Semana'), (N'Mes')) AS g (Gr);
+OPEN v;
+FETCH NEXT FROM v INTO @cl, @d, @g;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    SET @li = CASE WHEN @cl = 1 THEN @Lider END;
+    SET @Ini = DATEADD(DAY, -(@d - 1), @FechaB);
+    TRUNCATE TABLE #Hist; TRUNCATE TABLE #HistLider; SET @msH = NULL;
+    BEGIN TRY
+        SET @t0 = SYSDATETIME();
+        INSERT INTO #Hist EXEC dbo.usp_CorreoBacklog_Historico
+            @FechaInicio = @Ini, @FechaFin = @FechaB, @Granularidad = @g,
+            @C1 = NULL, @Grupos = NULL, @Lideres = @li;
+        SET @msH = DATEDIFF(MILLISECOND, @t0, SYSDATETIME());
+        SET @t0 = SYSDATETIME();
+        INSERT INTO #HistLider EXEC dbo.usp_CorreoBacklog_HistoricoPorLider
+            @FechaInicio = @Ini, @FechaFin = @FechaB, @TopLideres = 50,
+            @C1 = NULL, @Grupos = NULL, @Lideres = @li;
+        INSERT INTO #Ventana
+        SELECT @cl, @d, @g, @msH, (SELECT COUNT(*) FROM #Hist),
+               (SELECT TOP (1) Periodo FROM #Hist ORDER BY TRY_CONVERT(DATE, Periodo)),
+               DATEDIFF(MILLISECOND, @t0, SYSDATETIME()), (SELECT COUNT(*) FROM #HistLider),
+               (SELECT MIN(FechaCorte) FROM #HistLider), NULL;
+    END TRY
+    BEGIN CATCH
+        INSERT INTO #Ventana (ConLider, Dias, Granularidad, MsHistorico, Error)
+        VALUES (@cl, @d, @g, @msH, CONCAT(ERROR_NUMBER(), N': ', ERROR_MESSAGE()));
+    END CATCH;
+    FETCH NEXT FROM v INTO @cl, @d, @g;
+END
+CLOSE v; DEALLOCATE v;
+
+SELECT * FROM #Ventana ORDER BY ConLider, Dias, Granularidad;
+
+DROP TABLE #Ventana; DROP TABLE #Esc; DROP TABLE #Esperado; DROP TABLE #Hist; DROP TABLE #HistLider; DROP TABLE #Obtenido;
