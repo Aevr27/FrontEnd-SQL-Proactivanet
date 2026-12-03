@@ -365,8 +365,7 @@ function cuantosTIaTI(cats){
   }, 0);
 }
 // Lo que el boton pide al servidor (TicketTIaTI.Desde), para los
-// automatizados. La descarga no lo manda: va sin filtros. Apagado, nada: la
-// URL de siempre.
+// automatizados y la descarga. Apagado, nada: la URL de siempre.
 function parametrosTIaTI(){
   return tiATi.sin ? [['ti','excluir']] : [];
 }
@@ -2057,16 +2056,16 @@ function renderAll(){
   if(modoResumen!=='oculto') renderChartEstados(cats);
 }
 
-// EL DETALLE SE PIDE APARTE, SIN FILTROS
+// EL DETALLE SE PIDE APARTE, YA FILTRADO
 // --------------------------------------
 // El payload del tablero no trae tickets individuales (son decenas de miles
 // de filas que solo sirven al exportar). Al pulsar el boton se elige un
 // periodo en #descargaBk -Último slot, Mes pasado, Año o Rango personalizado;
 // ver periodoDescarga- y se pide a handlers/experiencia_exportar.ashx ese
-// periodo. Es la unica entrada: la descarga no hereda nada de lo que se ve
-// (dueños, tipo de registro, "TI a TI", "Ver por", seleccion de graficas), y
-// el handler tampoco lee esos parametros. El servidor filtra por fecha en SQL
-// y devuelve solo los tickets que van al libro, sin tope.
+// periodo con los cuatro filtros de dueños y "TI a TI"; sin filtros puestos,
+// todos los del periodo. No hereda tipo de registro, "Ver por" ni la
+// seleccion de graficas: el handler no los acepta. El servidor filtra por
+// fecha en SQL y devuelve solo los tickets que van al libro, sin tope.
 const EXPORT_URL = new URL('../handlers/experiencia_exportar.ashx', BASE).href;
 
 /* === PERIODO DESCARGA (inicio) ===
@@ -2157,6 +2156,11 @@ function fueraDePeriodo(tickets, inicio, fin) {
 async function pedirTicketsExport(periodo){
   const url=new URL(EXPORT_URL);
   Object.keys(periodo.params).forEach(k=>url.searchParams.set(k, periodo.params[k]));
+  [['director',fDir],['po',fPO],['manager',fMgr],['so',fSO]].forEach(([k,v])=>{
+    if(v) url.searchParams.set(k, v);
+  });
+  // "Sin TI a TI": el libro trae el mismo volumen que se ve.
+  parametrosTIaTI().forEach(([k,v])=>url.searchParams.set(k, v));
   const resp=await fetch(url.href, {headers: {'Accept': 'application/json'}});
   let datos=null;
   try{ datos=await resp.json(); }catch(e){ /* cuerpo no JSON: se reporta abajo */ }
@@ -2550,8 +2554,9 @@ function confirmarDescarga(){
   descargarTickets(periodo);
 }
 
-// Descarga XLSX de todos los tickets del periodo elegido en el selector
-// (periodoDescarga), sin los filtros de la pestaña (ver pedirTicketsExport);
+// Descarga XLSX de los tickets del periodo elegido en el selector
+// (periodoDescarga) con los filtros de dueños y "TI a TI" de la pestaña; los
+// tickets llegan ya filtrados del servidor (ver pedirTicketsExport);
 // el libro se arma en memoria con SheetJS (vendor/xlsx.mini.min.js).
 async function descargarTickets(periodoElegido){
   const btn=document.getElementById('btnDescargaTickets');
@@ -2562,7 +2567,7 @@ async function descargarTickets(periodoElegido){
     try{ datos=await pedirTicketsExport(periodoElegido); }
     catch(e){ console.error(e); alert('No se pudo traer el detalle de tickets: '+e.message); return; }
     const filtrados=datos.tickets||[];
-    if(!filtrados.length){ alert('No hay tickets para el periodo '+periodoElegido.etiqueta+'.'); return; }
+    if(!filtrados.length){ alert('No hay tickets para el filtro y el periodo '+periodoElegido.etiqueta+'.'); return; }
     // Red de seguridad: ni un ticket fuera de los dias pedidos llega al libro.
     // "Último slot" no trae dias propios (los fija SQL): se omite la
     // comprobacion y el rango del libro sale de los tickets recibidos.
@@ -2585,8 +2590,9 @@ async function descargarTickets(periodoElegido){
        cabecera de reporte, los filtros con los que se genero y la tabla con
        encabezado fijo, autofiltro y filas alternas. Los metadatos salen SOLO
        de lo que ya tiene el tablero y de lo que confirmo el servidor: el
-       periodo exportado (en Mes, con el año que devolvio el handler), que va
-       sin filtros, el total de filas exportadas y la fecha del equipo. */
+       periodo exportado (en Mes, con el año que devolvio el handler), los
+       cuatro filtros -"Todos" cuando no hay uno puesto-, TI a TI, el total de
+       filas exportadas y la fecha del equipo. */
     const dias = sinDias ? rangoReal(filtrados) : periodoElegido;
     const periodo = periodoElegido.etiqueta+' ('+dias.inicio+' a '+dias.fin+')';
     const bytes = LibroTickets.construir(XLSX, {
@@ -2595,7 +2601,11 @@ async function descargarTickets(periodoElegido){
       subtitulo: 'Tablero de Experiencia',
       meta: [
         ['Periodo', periodo],
-        ['Filtros', 'Ninguno: todos los tickets del periodo'],
+        ['Director', fDir || 'Todos'],
+        ['Product Owner', fPO || 'Todos'],
+        ['Manager', fMgr || 'Todos'],
+        ['Service Owner', fSO || 'Todos'],
+        ['TI a TI', textoEstadoTIaTI()],
         ['Total de tickets', FMT(filas.length)],
         ['Exportado', new Date().toLocaleString('es-MX')],
       ],
@@ -2610,7 +2620,10 @@ async function descargarTickets(periodoElegido){
       largas: ['titulo','descripcion','solucion'].map(k=>cols.findIndex(c=>c[0]===k)),
       colEstado: cols.findIndex(c=>c[0]==='estado'),
     });
-    const nombre='Tickets_Experiencia.xlsx';
+    // Un solo filtro de dueño -> su nombre en el archivo; varios -> nombre corto.
+    const activos=[fDir,fPO,fMgr,fSO].filter(Boolean);
+    const sufijo=activos.length===1?activos[0]:(activos.length?'filtrado':'Experiencia');
+    const nombre='Tickets_'+sufijo.replace(/[^a-z0-9]+/gi,'_')+'.xlsx';
     /* Se descarga desde un Blob y no con XLSX.writeFile porque el libro ya
        viene retocado: writeFile volveria a generarlo desde el libro en
        memoria y se perderian los estilos y el panel congelado. */
@@ -3349,11 +3362,11 @@ function pintarTIaTI(agg){
     `en cuanto lleguen se quitan solos.`;
   else if(tiATi.sin) notaTi.innerHTML=
     `<b>Sin TI a TI:</b> se quitaron ${FMT(n)} tickets de este periodo, con los filtros de arriba, de todas las `+
-    `tarjetas, gráficas y tablas de la pestaña (también de los cierres de incidentes masivos). Son las `+
+    `tarjetas, gráficas y tablas de la pestaña (también de los cierres de incidentes masivos y de la descarga). Son las `+
     `peticiones de servicio de <b>${esc(r.servicio)}</b>, las notifique quien las notifique, y las del cliente `+
     `<b>${esc(r.cliente)}</b> que no pide una tienda; CEDIS y City Club se quedan. `+
-    `Es la misma regla de «Camino a 7,000». No cambian Tickets Reduce, % Efectividad Reducción, las listas de `+
-    `iniciativas ni la descarga.`;
+    `Es la misma regla de «Camino a 7,000». No cambian Tickets Reduce, % Efectividad Reducción ni las listas de `+
+    `iniciativas.`;
 }
 // Cambia el boton y rehace el volumen. true si cambio algo.
 function ponerTIaTI(sin){

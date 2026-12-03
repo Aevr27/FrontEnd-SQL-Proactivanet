@@ -30,11 +30,12 @@ Cómo se comporta en la pantalla:
 - **Qué cambia.** Con el botón puesto cambian:
   - las tarjetas, gráficas y tablas;
   - el histórico y el pronóstico;
-  - «Volumen menos Cierres de incidentes masivos» y su serie en la Evolución.
+  - «Volumen menos Cierres de incidentes masivos» y su serie en la Evolución;
+  - la descarga de tickets.
 - **La nota.** Arriba de las tarjetas aparece una nota con cuántos se quitaron
   y qué incluye.
-- **Qué no cambia.** Tickets Reduce, % Efectividad Reducción, las listas de
-  iniciativas y la descarga de tickets, que siempre va sin filtros.
+- **Qué no cambia.** Tickets Reduce, % Efectividad Reducción y las listas de
+  iniciativas.
 - **Cuándo vuelve a «Sin TI a TI».** Con «Limpiar», al cambiar de pestaña y al
   volver a abrir el tablero. No se guarda en ningún lado. El estado por
   omisión es la constante `TI_SIN_POR_OMISION` de `experiencia.js`.
@@ -48,9 +49,9 @@ Cómo se comporta en la pantalla:
 | `App_Code/TicketTIaTI.cs` | **Nuevo.** La regla, en un solo lugar. |
 | `App_Code/ExperienciaTIaTI.cs` | **Nuevo.** Cuántos de TI a TI hay por categoría y periodo. |
 | `handlers/experiencia_ti.ashx` | **Nuevo.** Lo sirve a la pestaña. |
-| `App_Code/ExperienciaQueries.cs` | La descarga trae la clase de TI a TI (el handler pide siempre «Todos»). |
+| `App_Code/ExperienciaQueries.cs` | La descarga trae la clase de TI a TI. |
 | `App_Code/ExperienciaAutomatizados.cs`, `App_Code/DashboardQueries.cs` | Los automatizados aceptan el botón. SLA no lo ofrece. |
-| `handlers/experiencia_automatizados.ashx` | Lee `?ti=excluir`. `experiencia_exportar.ashx` no lo lee: la descarga va sin filtros. |
+| `handlers/experiencia_automatizados.ashx`, `handlers/experiencia_exportar.ashx` | Leen `?ti=excluir`. |
 | `experiencia/experiencia.js`, `.html`, `.css` | El botón, la nota y la ayuda. |
 | `dashboard.js` | Avisa a Experiencia al volver a su pestaña desde otra. |
 
