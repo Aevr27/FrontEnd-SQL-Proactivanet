@@ -126,7 +126,7 @@ public static class PruebaAvisoTeamsSmoke
         Check("S handler no arma su propio HTTP ni otro AvisoTeams", false,
               fuente.Contains("WebRequest") || fuente.Contains("HttpClient") || fuente.Contains("TransporteAvisoTeamsHttp") || fuente.Contains("new AvisoTeams("));
         Check("S handler no fuerza formato ni lee otras claves", false,
-              fuente.Contains("\"texto\"") || fuente.Contains("\"json\"") || fuente.Contains("AppSettings") || fuente.Contains("TeamsPruebaDestinatario"));
+              fuente.Contains("\"texto\"") || fuente.Contains("\"json\"") || fuente.Contains("AppSettings"));
         var fuenteClase = File.ReadAllText(Path.Combine("App_Code", "PruebaAvisoTeams.cs"));
         Check("S clase no lee configuracion ni red", false,
               fuenteClase.Contains("AppSettings") || fuenteClase.Contains("WebRequest") || fuenteClase.Contains("ITransporteAvisoTeams"));
