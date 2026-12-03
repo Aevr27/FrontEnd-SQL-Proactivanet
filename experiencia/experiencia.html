@@ -94,7 +94,7 @@
         <div class="ti-fila">
           <button type="button" id="btnTiATi" class="btn-ti" data-estado="todos" aria-pressed="false"
                   aria-describedby="notaTiATi" disabled>Incluidos</button></div></div>
-      <button id="btnDescargaTickets" title="Todos los tickets del periodo elegido, sin los filtros de la pestaña">⬇ Descargar Tickets</button>
+      <button id="btnDescargaTickets" title="Tickets del periodo elegido con los filtros de dueños y TI a TI de la pestaña">⬇ Descargar Tickets</button>
       <button id="btnAyuda">❓ Ayuda / Glosario</button>
       <a id="ligaHeader" href="#" target="_blank" rel="noopener"
          style="display:none;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;
@@ -312,16 +312,17 @@
     solo sus categorías; al elegir Director se habilitan sus <b>Product Owners</b>. El botón
     «Limpiar», al final de la fila, devuelve el tablero al resumen general: borra los cuatro
     desplegables y también la selección hecha por clic en las gráficas de Vencidas y Activas.</p>
-    <p><b>⬇ Descargar Tickets</b> baja todos los tickets del periodo que se elija, sin ningún filtro de la pestaña
-    (dueños, tipo de registro, TI a TI ni selección de gráficas).</p>
+    <p><b>⬇ Descargar Tickets</b> baja los tickets del periodo que se elija con los filtros de dueños (Director,
+    Product Owner, Manager, Service Owner) y TI a TI de la pestaña; sin filtros, todos los del periodo. No aplica
+    el tipo de registro ni la selección de gráficas.</p>
 
     <h3 style="margin:14px 0 6px;color:var(--ink)">TI a TI</h3>
     <p>El botón <b>TI a TI</b> quita de toda la pestaña los <b>requerimientos de TI a TI</b>: las peticiones de
     servicio de <b>S-Servicios TI</b> (las notifique quien las notifique) y las del cliente <b>OAT</b> que no pide
     una tienda. CEDIS y City Club se quedan, y las SorIA Peticiones no cuentan.
     Es la misma regla de la página «Camino a 7,000». Entre paréntesis, cuántos son en el periodo y los filtros que
-    se ven. Cambian las tarjetas, las gráficas, las tablas, el histórico, el pronóstico y los cierres de incidentes
-    masivos; <b>no</b> cambian Tickets Reduce, % Efectividad Reducción, las listas de iniciativas ni la descarga. Abre <b>sin</b> ellos
+    se ven. Cambian las tarjetas, las gráficas, las tablas, el histórico, el pronóstico, los cierres de incidentes
+    masivos y la descarga; <b>no</b> cambian Tickets Reduce, % Efectividad Reducción ni las listas de iniciativas. Abre <b>sin</b> ellos
     (en cuanto llega su conteo; mientras, el botón dice «(…)» y el volumen va completo); el botón los vuelve a
     sumar, y «Limpiar» o cambiar de pestaña los quitan otra vez.</p>
 
@@ -396,7 +397,7 @@
 <div class="modal-bk" id="descargaBk" style="z-index:60"><div class="modal descarga" style="max-width:420px">
   <span class="close" id="descargaClose">&times;</span>
   <h2 style="font-size:15px">Descargar Experiencia</h2>
-  <div style="font-size:12px;color:var(--muted);margin-top:4px">Todos los tickets por fecha de registro, sin los filtros de la pestaña.</div>
+  <div style="font-size:12px;color:var(--muted);margin-top:4px">Tickets por fecha de registro, con los filtros de dueños y TI a TI actuales.</div>
   <label class="op"><input type="radio" name="descargaOpcion" value="slot"> Último slot
     <span id="descargaSlotTxt" class="sub"></span></label>
   <label class="op"><input type="radio" name="descargaOpcion" value="mes" checked> Mes pasado

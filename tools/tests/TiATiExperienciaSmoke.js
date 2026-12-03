@@ -270,12 +270,13 @@ Check('U4 automatizados: manda los parametros y solo repinta si la llave sigue i
   [/parametrosTIaTI\(\)\.forEach\(\(\[k,v\]\)=>url\.searchParams\.set\(k, v\)\)/.test(pedir),
    /claveAutomatizados\(modo\)!==clave\) return;/.test(pedir)]);
 var exp = fuente.slice(fuente.indexOf('async function pedirTicketsExport('), fuente.indexOf('let xlsxCargando='));
-Check('U5 la descarga no manda TI a TI ni dueños: solo el periodo', [false, false, true],
-  [/parametrosTIaTI|tiATi/.test(exp), /fDir|fPO|fMgr|fSO/.test(exp), /periodo\.params/.test(exp)]);
+Check('U5 la descarga manda el periodo, los dueños y TI a TI', [true, true, true],
+  [/parametrosTIaTI\(\)\.forEach/.test(exp), /\['director',fDir\],\['po',fPO\],\['manager',fMgr\],\['so',fSO\]/.test(exp),
+   /periodo\.params/.test(exp)]);
 var libro = fuente.slice(fuente.indexOf('async function descargarTickets('),
   fuente.indexOf('const nombre=', fuente.indexOf('async function descargarTickets(')));
-Check('U6 el libro dice que va sin filtros y no lee los de la pestaña', [true, false],
-  [/\['Filtros', 'Ninguno: todos los tickets del periodo'\]/.test(libro), /fDir|fPO|fMgr|fSO|textoEstadoTIaTI/.test(libro)]);
+Check('U6 el libro dice con que filtros se genero', [true, true],
+  [/\['Director', fDir \|\| 'Todos'\]/.test(libro), /\['TI a TI', textoEstadoTIaTI\(\)\]/.test(libro)]);
 
 // ---- L) Limpiar, volver a la pestaña y el servidor ----
 var reset = fuente.slice(fuente.indexOf("document.getElementById('btnReset').onclick=()=>{"));
