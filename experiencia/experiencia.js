@@ -3459,8 +3459,27 @@ if (DIAG) {
   };
 }
 
-fillPO(); fillSO(); renderAll();
-pedirTIaTI();
+fillPO(); fillSO();
+/* "Sin TI a TI" es la vista por omision: el primer pintado espera sus datos
+   para no mostrar unas cifras con TI a TI que segundos despues bajan. Un
+   handler lento no debe dejar la pestaña vacia: pasado ESPERA_TI_MS se pinta
+   completo con el aviso "Calculando" (pintarTIaTI) y se restan al llegar.
+   Sin await: el resto del modulo (desplegables, TableroExperienciaModulo)
+   tiene que quedar listo aunque TI a TI tarde. */
+const ESPERA_TI_MS=15000;
+if(TI_SIN_POR_OMISION && !errApi){
+  let pintado=false;
+  const pintar=()=>{ if(!pintado){ pintado=true; renderAll(); } };
+  notaTi.hidden=false;
+  notaTi.innerHTML='<b>Cargando el tablero sin TI a TI…</b>';
+  document.getElementById('kpis-exp').innerHTML='<div class="empty" style="grid-column:1/-1">Cargando…</div>';
+  const espera=setTimeout(pintar, ESPERA_TI_MS);
+  // Con los datos y el boton puesto, pedirTIaTI ya pinto; si fallo, aqui.
+  pedirTIaTI().then(()=>{ clearTimeout(espera); if(tiATi.sin) pintado=true; else pintar(); });
+} else {
+  renderAll();
+  pedirTIaTI();
+}
 
 /* Capa visual de los desplegables (Director, Product Owner, Manager, Service
    Owner, Ver por, "ver por" de las graficas...). Es el MISMO componente que
