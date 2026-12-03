@@ -37,9 +37,19 @@
 // backlog. Los defaults de dias y granularidad son los mismos que trae el
 // HTML, asi que una llamada sin esos parametros devuelve lo que muestra el
 // tablero al abrirse.
+//
+// TIEMPO DE ESPERA: los dos procedimientos corren con 90 s y no con los 30 s
+// por defecto de SqlCommand. Es una mitigacion TEMPORAL: en QA (2026-12-03,
+// sql/diag/diag_backlog_fecha_filtros.sql seccion 8) usp_CorreoBacklog_Historico
+// tardo 32 s con 365 dias agrupado por Dia y sin lider, y a los 30 s el
+// tablero se quedaba sin respuesta. Lo de fondo es el rendimiento de ese
+// procedimiento; cuando se corrija, este valor puede volver al default. Si
+// aun asi se agota, se responde con un mensaje que dice que hacer en vez del
+// "error -2" generico.
 
 using System;
 using System.Collections.Generic;
+using System.Data.SqlClient;
 using System.Globalization;
 using System.Web;
 
@@ -50,6 +60,11 @@ public class BacklogHistorico : IHttpHandler
     // devuelva una serie por lider sin limite. Se puede bajar con
     // ?top_lideres=N.
     private const int TopLideresPorDefecto = 50;
+
+    private const int TimeoutSegundos = 90;
+
+    // SqlException.Number cuando el cliente cancela por CommandTimeout.
+    private const int ErrorTiempoAgotado = -2;
 
     public void ProcessRequest(HttpContext context)
     {
@@ -71,12 +86,37 @@ public class BacklogHistorico : IHttpHandler
             porLider["TopLideres"] = DashboardParams.Entero(
                 context.Request, "top_lideres", TopLideresPorDefecto);
 
-            return new Dictionary<string, object>
+            try
             {
-                { "total",    DashboardDb.Ejecutar("dbo.usp_CorreoBacklog_Historico", total) },
-                { "porLider", DashboardDb.Ejecutar("dbo.usp_CorreoBacklog_HistoricoPorLider", porLider) },
-            };
+                return new Dictionary<string, object>
+                {
+                    { "total",    DashboardDb.Ejecutar("dbo.usp_CorreoBacklog_Historico", total, TimeoutSegundos) },
+                    { "porLider", DashboardDb.Ejecutar("dbo.usp_CorreoBacklog_HistoricoPorLider", porLider, TimeoutSegundos) },
+                };
+            }
+            catch (SqlException ex)
+            {
+                if (ex.Number != ErrorTiempoAgotado) throw;
+                return TiempoAgotado(context, ex);
+            }
         });
+    }
+
+    // Mismo contrato que el error de DashboardHandler.Responder -HTTP 500 con
+    // {error, tipo}-, que es lo que el tablero ya sabe mostrar; solo cambia el
+    // texto, que aqui si puede decir la causa y la salida.
+    private static Dictionary<string, object> TiempoAgotado(HttpContext context, SqlException ex)
+    {
+        DashboardHandler.Registrar("BacklogHistorico", ex);
+        context.Response.StatusCode = 500;
+        context.Response.TrySkipIisCustomErrors = true;
+        return new Dictionary<string, object>
+        {
+            { "error", "La tendencia tardo mas de " + TimeoutSegundos +
+                       " s y se cancelo (tiempo de espera agotado). " +
+                       "Prueba con una ventana mas corta o agrupando por Semana o Mes." },
+            { "tipo", "TiempoAgotado" },
+        };
     }
 
     // Fin de la ventana: el corte seleccionado en el tablero. El <select> lo

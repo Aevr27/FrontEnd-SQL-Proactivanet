@@ -155,3 +155,28 @@ header.top #estado-carga-bl:empty { display: none; }
 }
 .cerrar-tickets-cat:hover { border-color: var(--accent); }
 .tickets-cat[hidden] { display: none; }
+
+/* ---- Carga y error por cambio de filtros (backlog.js, velo()) ---- */
+/* progress y no wait: la ruedita junto a la flecha dice "cargando" sin
+   sugerir que la pagina esta bloqueada; los filtros siguen respondiendo. */
+.cargando-bl, .cargando-bl * { cursor: progress !important; }
+.con-velo-bl { position: relative; }
+.velo-bl {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px; text-align: center; font-size: .85rem;
+  border-radius: var(--radius);
+}
+/* Atenuado: se adivina lo anterior, pero no se confunde con lo nuevo. */
+.velo-bl.cargando { background: rgba(255, 255, 255, .72); color: var(--muted); }
+.velo-bl.cargando::before {
+  content: ""; width: 14px; height: 14px; flex: none;
+  border: 2px solid var(--line); border-top-color: var(--accent);
+  border-radius: 50%; animation: velo-bl-gira .8s linear infinite;
+}
+/* Opaco: con un error nada de la carga anterior debe pasar por actual. */
+.velo-bl.error { background: var(--card); color: #b91c1c; font-weight: 600; }
+@keyframes velo-bl-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .velo-bl.cargando::before { animation: none; }
+}

@@ -568,12 +568,16 @@ const TableroBacklog = (function () {
     return esc ? txt + ' \u00b7 estimado con la proporcion del corte actual' : txt;
   }
 
-  // Serie total del periodo. Con lideres elegidos en el multiselect se
-  // reconstruye sumando sus series -el total que manda el SP puede venir sin
-  // filtrar, y de todos modos asi cuadra con la grafica por lider-.
+  // Serie total del periodo. Por Dia, con lideres elegidos en el multiselect,
+  // se reconstruye sumando sus series para que cuadre punto a punto con
+  // "Tendencia por lider". Por Semana o Mes NO: la serie por lider es siempre
+  // diaria (usp_..._HistoricoPorLider no agrupa), asi que sumarla ignoraba la
+  // agrupacion; ahi se usa el total del SP, que ya viene agrupado y con
+  // @Lideres aplicado. La agrupacion es la que se PIDIO en esta carga, no la
+  // que tenga el <select> ahora.
   function serieTotalVisible() {
     const elegidos = seleccionados('f-lideres-bl');
-    if (!elegidos.length) return datos.historico.total || [];
+    if (!elegidos.length || datos.granularidad !== 'Dia') return datos.historico.total || [];
 
     // usp_..._HistoricoPorLider topea la serie en TopLideres: si alguno de los
     // lideres elegidos no viene en ella, sumarla daria de menos. En ese caso se
@@ -1814,7 +1818,49 @@ const TableroBacklog = (function () {
 
   function programarCarga() {
     clearTimeout(cargaProgramada);
+    velo('cargando');
     cargaProgramada = setTimeout(() => { cargaProgramada = null; cargarTodo(); }, ESPERA_AUTO);
+  }
+
+  /* Velo sobre las graficas, los KPIs y las tablas mientras una carga por
+     cambio de filtros esta en vuelo, y si falla. Sin el, lo dibujado con los
+     filtros anteriores se ve igual que un resultado nuevo durante segundos
+     (la tendencia de 90 dias con lider tarda ~3 s en QA; un año por Dia,
+     mucho mas) o para siempre si la peticion falla: el unico aviso era la
+     pastilla de la cabecera. El de carga deja ver lo anterior atenuado; el de
+     error es opaco para que nada viejo pase por actual. Lo quita la siguiente
+     carga buena. Los refrescos de fondo no lo usan: no cambian los filtros,
+     asi que lo que se ve sigue correspondiendo a ellos. */
+  function zonasVelo() {
+    const kpis = document.getElementById('kpis-bl');
+    const raiz = kpis.parentElement;
+    const tablas = document.getElementById('p-lideres-bl');
+    return [kpis, ...raiz.querySelectorAll('.lienzo'), tablas && tablas.closest('.card')].filter(Boolean);
+  }
+
+  function velo(estado, mensaje) {
+    // El puntero con su ruedita sobre todo el tablero: quien no mira el velo
+    // -o lo tiene fuera de pantalla- igual ve que algo esta cargando.
+    document.getElementById('kpis-bl').parentElement
+      .classList.toggle('cargando-bl', estado === 'cargando');
+    for (const zona of zonasVelo()) {
+      let v = zona.querySelector(':scope > .velo-bl');
+      if (!estado) {
+        if (v) v.remove();
+        zona.classList.remove('con-velo-bl');
+        continue;
+      }
+      if (!v) {
+        v = document.createElement('div');
+        zona.appendChild(v);
+      }
+      zona.classList.add('con-velo-bl');
+      v.className = 'velo-bl ' + estado;
+      v.setAttribute('role', estado === 'error' ? 'alert' : 'status');
+      v.textContent = estado === 'error'
+        ? 'No se pudieron cargar los datos con los filtros elegidos: ' + mensaje
+        : 'Actualizando con los filtros elegidos...';
+    }
   }
 
   /* fondo = refresco (el automatico de dashboard.js o "Actualizar"): mismos
@@ -1829,14 +1875,18 @@ const TableroBacklog = (function () {
     clearTimeout(cargaProgramada);
     cargaProgramada = null;
     const miCarga = ++cargaVigente;
-    if (!fondo) estadoCargando('estado-carga-bl');
+    if (!fondo) {
+      estadoCargando('estado-carga-bl');
+      velo('cargando');
+    }
     cargasEnVuelo++;
     try {
       const p = paramsFiltros();
       const qs = p.toString();
       const qsHist = new URLSearchParams(p);
+      const granularidad = document.getElementById('f-granularidad-bl').value;
       qsHist.set('dias', document.getElementById('f-dias-bl').value);
-      qsHist.set('granularidad', document.getElementById('f-granularidad-bl').value);
+      qsHist.set('granularidad', granularidad);
 
       // "Lider (Categoria)" va aparte y su fallo NO tumba el tablero: la
       // pestaña dice que no se pudo leer y lo demas se pinta igual.
@@ -1849,7 +1899,7 @@ const TableroBacklog = (function () {
       ]);
       // Llego tarde: otro cambio de filtro ya lanzo una carga posterior.
       if (miCarga !== cargaVigente) return;
-      datos = { resumen, historico, antiguos, categorias };
+      datos = { resumen, historico, antiguos, categorias, granularidad };
 
       // El roster de lideres del corte se da de alta UNA vez en la tabla
       // compartida, que lo devuelve en el orden canonico -A->Z con `Sin
@@ -1865,6 +1915,7 @@ const TableroBacklog = (function () {
         Object.keys(filtro).forEach(k => { filtro[k] = null; });
         visiblesAntiguos.clear();
       }
+      velo(null);
       renderTodo();
       cargadoUnaVez = true;
       // El Backlog es una foto, no una ventana: su metadato viaja sin periodo
@@ -1883,6 +1934,7 @@ const TableroBacklog = (function () {
         console.error(err);
       } else {
         estadoError('estado-carga-bl', err);
+        velo('error', String(err && err.message || err));
       }
       return acceso ? Number(acceso[1]) : null;
     } finally {
