@@ -72,7 +72,10 @@ $Requeridos = @(
     'App_Code/AvisoTeams.cs', 'App_Code/AvisoNuevaSolicitud.cs', 'App_Code/AvisoRevisionSolicitud.cs',
     'App_Code/VersionSitio.cs', 'handlers/admin_version.ashx', 'admin/version-sitio.js',
     'handlers/admin_iniciativas_validar.ashx', 'handlers/admin_iniciativas_solicitudes.ashx',
-    'handlers/admin_iniciativas_solicitudes_nuevas_revision.ashx')
+    'handlers/admin_iniciativas_solicitudes_nuevas_revision.ashx',
+    # Prueba manual de avisos en la VM (solo ADM); no confundir con el panel local excluido.
+    'admin/prueba-aviso-teams.html', 'admin/prueba-aviso-teams.js', 'admin/aviso-teams-entrada.js',
+    'handlers/admin_prueba_aviso_teams.ashx', 'App_Code/PruebaAvisoTeams.cs')
 
 # Los tres eventos siguen conectados donde se guarda / aprueba / rechaza.
 $Llamadas = @(

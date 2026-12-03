@@ -213,8 +213,11 @@
 
   <!-- ============================================ Aviso de Teams (prueba)
        Pagina aparte, solo ADM en el servidor (AdminAccesoModulo y el
-       handler). Aqui solo va el enlace: nada se envia desde admin.html. -->
-  <section class="admin-seccion" aria-labelledby="paSeccionTitulo">
+       handler). Aqui solo va el enlace: nada se envia desde admin.html.
+       Oculta por omision: admin.html no tiene puerta y la abren MOD y
+       otros; aviso-teams-entrada.js la muestra solo si el handler (la
+       misma puerta ADM) responde 200. Ocultarla es UX, no la proteccion. -->
+  <section class="admin-seccion" id="paSeccion" aria-labelledby="paSeccionTitulo" hidden>
     <div class="admin-seccion-cab">
       <h2 id="paSeccionTitulo">Aviso de Teams</h2>
       <span class="admin-seccion-hint">Prueba de envío · solo ADM</span>
@@ -231,5 +234,6 @@
 <script src="admin.js"></script>
 <script src="rca-correo.js"></script>
 <script src="version-sitio.js"></script>
+<script src="aviso-teams-entrada.js"></script>
 </body>
 </html>
