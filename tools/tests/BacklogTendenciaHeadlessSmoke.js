@@ -12,8 +12,8 @@
 // Comprueba:
 //   A) 3 x 3 x 3: sin lider / un lider / dos lideres x 30 / 90 / 365 dias x
 //      Dia / Semana / Mes: lo pedido, las fechas de "Tendencia del backlog"
-//      (por Semana y Mes, los periodos del SP; por Dia, un punto por dia) y
-//      sus cifras, y "Tendencia por lider" siempre diaria;
+//      y sus cifras -por Semana y Mes, el ULTIMO corte de cada periodo, no la
+//      suma que devuelve el SP-, y "Tendencia por lider" siempre diaria;
 //   B) durante una carga por cambio de filtro: velo "cargando" sobre graficas,
 //      KPIs y tablas, y el puntero en progress; al terminar no queda nada;
 //   C) si falla: velo de error opaco con la causa, en todas las zonas, y la
@@ -58,11 +58,13 @@ function historicoFalso(fin, dias, gran, elegidos, todos) {
     if (gran === 'Semana') return iso(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86400000));
     return iso(d);
   }
-  // Agrupado = ultimo dia del periodo, distinto de cualquier suma diaria.
-  var m = {};
-  diarios.forEach(function (x) { m[clave(x.d)] = x.v + (gran === 'Dia' ? 0 : 1000); });
+  // Como el SP real: por Semana / Mes SUMA los cortes del periodo. cierre =
+  // lo que el tablero debe mostrar (el ultimo corte de cada periodo).
+  var m = {}, cierre = {};
+  diarios.forEach(function (x) { var k = clave(x.d); m[k] = (m[k] || 0) + x.v; cierre[k] = x.v; });
   var total = Object.keys(m).sort().map(function (k) { return { Periodo: k + 'T00:00:00', TicketsBacklog: m[k] }; });
-  return { total: total, porLider: filas };
+  var cierres = Object.keys(cierre).sort().map(function (k) { return { Periodo: k, TicketsBacklog: cierre[k] }; });
+  return { total: total, porLider: filas, cierres: cierres };
 }
 
 var ANTES = '<script>window.MockData.MOCK_DATA = true; Element.prototype.scrollIntoView = function () {};\n' +
@@ -146,6 +148,7 @@ function sonda() {
             await termina();
             R.matriz.push({ lideres: grupos[a], dias: Number(dias), gran: gran, ruta: hist(),
                             total: grafica('chart-tendencia-bl'), lider: grafica('chart-tendencia-lider-bl'),
+                            linea: document.getElementById('tendencia-linea-bl').textContent,
                             velos: velos().length });
           }
         }
@@ -225,16 +228,15 @@ Banco.correr({ '/backlog/__banco.html': BANCO }, ['/backlog/__banco.html'], 2400
       [ruta.get('dias'), ruta.get('granularidad'), ruta.get('lideres')]);
     var diario = [];
     for (var i = c.dias - 1; i >= 0; i--) diario.push(menos(corte, i));
-    var esperadoTotal;
-    if (c.lideres.length && c.gran === 'Dia') {
-      // Reconstruida desde porLider: misma cifra que el total diario del SP.
-      esperadoTotal = { labels: diario, datos: srv.total.map(function (p) { return p.TicketsBacklog; }) };
-    } else {
-      esperadoTotal = { labels: srv.total.map(function (p) { return p.Periodo.slice(0, 10); }),
-                        datos: srv.total.map(function (p) { return p.TicketsBacklog; }) };
-    }
+    // Siempre el backlog al cierre de cada periodo, NUNCA la suma del SP.
+    var esperadoTotal = { labels: srv.cierres.map(function (p) { return p.Periodo; }),
+                          datos: srv.cierres.map(function (p) { return p.TicketsBacklog; }) };
+    if (c.gran === 'Dia') Check(n + 'por Dia el cierre es el dia', diario, esperadoTotal.labels);
     Check(n + 'tendencia total: periodos', esperadoTotal.labels, c.total.labels);
     Check(n + 'tendencia total: cifras', esperadoTotal.datos, c.total.datos);
+    var ult = esperadoTotal.datos[esperadoTotal.datos.length - 1], pen = esperadoTotal.datos[esperadoTotal.datos.length - 2];
+    Check(n + 'linea de resumen: cierre actual vs anterior', true,
+      c.linea.indexOf(ult.toLocaleString('es-MX')) >= 0 && c.linea.indexOf(': ' + pen.toLocaleString('es-MX') + ')') >= 0);
     if (c.gran === 'Dia') Check(n + 'empieza en corte - (dias-1)', menos(corte, c.dias - 1), c.total.labels[0]);
     Check(n + 'por lider: diaria y completa', [diario[0], diario[diario.length - 1], diario.length],
       [c.lider.labels[0], c.lider.labels[c.lider.labels.length - 1], c.lider.labels.length]);
@@ -267,7 +269,7 @@ Banco.correr({ '/backlog/__banco.html': BANCO }, ['/backlog/__banco.html'], 2400
   Check('C error: pastilla en error', true, /Error al cargar/.test(R.cError.pastilla));
   Check('C recupera: sin velo', 0, R.cRecupera.velos.length);
   Check('C recupera: pide 365 por Mes', ['365', 'Mes'], (function (p) { return [p.get('dias'), p.get('granularidad')]; })(new URLSearchParams(R.cRecuperaRuta.split('?')[1])));
-  Check('C recupera: pinta los 13 meses del SP', historicoFalso(corte, 365, 'Mes', ['Lider Norte'], LIDERES).total.map(function (p) { return p.Periodo.slice(0, 10); }), R.cRecuperaGrafica.labels);
+  Check('C recupera: pinta los 13 meses', historicoFalso(corte, 365, 'Mes', ['Lider Norte'], LIDERES).cierres.map(function (p) { return p.Periodo; }), R.cRecuperaGrafica.labels);
   Check('C recupera: pastilla sin error', false, /Error/.test(R.cRecupera.pastilla));
 
   // D) fallo superado
