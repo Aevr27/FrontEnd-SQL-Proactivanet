@@ -3343,10 +3343,13 @@ function pintarTIaTI(agg){
   grpTi.hidden = tiATi.estado==='respaldo';
   const listo=tiATi.estado==='listo', r=reglaTIaTI();
   const n=listo ? cuantosTIaTI(agg) : 0;
+  // Mientras llegan los datos el boton ya dice el estado al que va a quedar
+  // (la vista por omision), no "Incluidos".
+  const sinVisible=tiATi.sin || (TI_SIN_POR_OMISION && tiATi.estado==='pendiente');
   btnTi.disabled=!listo;
-  btnTi.dataset.estado=tiATi.sin ? 'excluir' : 'todos';
-  btnTi.setAttribute('aria-pressed', String(tiATi.sin));
-  btnTi.textContent=tiATi.sin ? 'Sin TI a TI' : 'Incluidos';
+  btnTi.dataset.estado=sinVisible ? 'excluir' : 'todos';
+  btnTi.setAttribute('aria-pressed', String(sinVisible));
+  btnTi.textContent=sinVisible ? 'Sin TI a TI' : 'Incluidos';
   lblTi.textContent='TI a TI'+(listo ? ' ('+FMT(n)+')' : tiATi.estado==='error' ? ' (sin dato)' : ' (…)');
   btnTi.title=!listo
     ? (tiATi.estado==='error' ? 'No se pudo consultar cuántos son de TI a TI' : 'Consultando cuántos son de TI a TI…')
@@ -3470,6 +3473,7 @@ const ESPERA_TI_MS=15000;
 if(TI_SIN_POR_OMISION && !errApi){
   let pintado=false;
   const pintar=()=>{ if(!pintado){ pintado=true; renderAll(); } };
+  pintarTIaTI(aggCats());
   notaTi.hidden=false;
   notaTi.innerHTML='<b>Cargando el tablero sin TI a TI…</b>';
   document.getElementById('kpis-exp').innerHTML='<div class="empty" style="grid-column:1/-1">Cargando…</div>';

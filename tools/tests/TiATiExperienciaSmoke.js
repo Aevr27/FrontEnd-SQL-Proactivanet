@@ -4,7 +4,7 @@
 // handlers/experiencia_ti.ashx por categoria y periodo; con el boton,
 // camposVolumenTipo los resta del volumen de cada categoria. Lo que fija:
 //
-//   I)  abre con ellos: boton "Incluidos" deshabilitado hasta tener datos;
+//   I)  abre en "Sin TI a TI" (deshabilitado) hasta tener datos;
 //       no hay casilla de permisos;
 //   A)  apagado, con o sin datos, pinta lo mismo que antes;
 //   Q)  con el boton: tarjeta, evolucion, detalle, Con / Sin Iniciativa y
@@ -176,8 +176,8 @@ function pie(kpis) { var m = /<div class="foot">([^<]*)<\/div>/.exec(kpis); retu
 
 // ---- I) como abre ----
 var bTi = /<button[^>]*id="btnTiATi"[^>]*>([^<]*)<\/button>/.exec(html);
-Check('I1 el boton abre "Incluidos", data-estado todos, deshabilitado hasta tener datos',
-  ['Incluidos', true, true], [bTi && bTi[1], /data-estado="todos"/.test(bTi[0]), /\sdisabled[\s>]/.test(bTi[0])]);
+Check('I1 el boton abre ya en "Sin TI a TI" (la vista por omision), deshabilitado hasta tener datos',
+  ['Sin TI a TI', true, true], [bTi && bTi[1], /data-estado="excluir"/.test(bTi[0]), /\sdisabled[\s>]/.test(bTi[0])]);
 Check('I2 no hay casilla de permisos ni nada que la lea', [false, false, false],
   [/chkTiPermisos|grpTiPermisos|lblTiPermisos|de permisos/.test(html), /tiATi\.permisos|ti_permisos|chkTiPerm/.test(fuente),
    /permisos_slot|permisos_mes/.test(fuente)]);
