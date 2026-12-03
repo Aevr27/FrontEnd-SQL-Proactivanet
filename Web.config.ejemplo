@@ -155,6 +155,21 @@
              add key="Diagnostico.Experiencia" value="1"
          (como elemento XML) y pedir con ?diag=1. Sin las dos cosas no se
          mide nada. Quitarla al terminar. -->
+
+    <!-- Minutos que vive en memoria el volumen de Experiencia (SLOT, mes y
+         TI a TI; App_Code/ExperienciaCache.cs). Sin la clave: 10. 0 la apaga.
+         Una carga del ETL cambia la llave sola; esto acota lo que no detecta. -->
+    <add key="Experiencia.CacheMinutos" value="10" />
+
+    <!-- Volumen de Experiencia (App_Code/ExperienciaQueries.cs, ExperienciaTIaTI.cs).
+         LecturaCombinada: SLOT y mes en una pasada; TiUnaPasada: TI a TI en una
+         pasada. Por omision 1 (validadas en QA); 0 vuelve a las lecturas de antes
+         sin desplegar. Si la nueva no puede correr, el sitio usa la de antes solo.
+         Resumen: 1 usa el resumen precalculado si sql/50 esta aplicado y vigente;
+         por omision 0 (sql/50 NO esta aplicado). -->
+    <add key="Experiencia.LecturaCombinada" value="1" />
+    <add key="Experiencia.TiUnaPasada" value="1" />
+    <add key="Experiencia.Resumen" value="0" />
   </appSettings>
 
   <system.web>
