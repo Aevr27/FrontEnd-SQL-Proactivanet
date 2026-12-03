@@ -568,28 +568,48 @@ const TableroBacklog = (function () {
     return esc ? txt + ' \u00b7 estimado con la proporcion del corte actual' : txt;
   }
 
-  // Serie total del periodo. Con lideres elegidos en el multiselect se
-  // reconstruye sumando sus series -el total que manda el SP puede venir sin
-  // filtrar, y de todos modos asi cuadra con la grafica por lider-.
+  /* Serie total del periodo, siempre como el backlog AL CIERRE de cada
+     periodo: por Semana o Mes, el ultimo corte guardado de esa semana o mes
+     -el Backlog es una foto, no un flujo: sumar los cortes de un mes contaria
+     los mismos tickets veinte veces, que es lo que hace el total agrupado de
+     usp_CorreoBacklog_Historico (QA 2026-12-03, un lider: diciembre =
+     4,229 + 4,292 + 4,324 = 12,845)-. Por eso la agrupacion se hace aqui,
+     sobre una serie diaria.
+
+     La serie diaria sale de la serie por lider (diaria, con los mismos
+     filtros, y en QA exacta contra el total del SP) cuando el handler dice
+     que viene completa; si llego al tope de lideres, el handler manda el
+     total DIARIO del SP y se usa ese (backlog_historico.ashx, Series). */
   function serieTotalVisible() {
     const elegidos = seleccionados('f-lideres-bl');
-    if (!elegidos.length) return datos.historico.total || [];
-
-    // usp_..._HistoricoPorLider topea la serie en TopLideres: si alguno de los
-    // lideres elegidos no viene en ella, sumarla daria de menos. En ese caso se
-    // deja el total que mando el SP, que si trae el filtro aplicado.
-    const filas = datos.historico.porLider || [];
-    const presentes = new Set(filas.map(x => x.Lider));
-    if (!elegidos.every(l => presentes.has(l))) return datos.historico.total || [];
-
-    const m = new Map();
-    for (const x of filas) {
-      if (!elegidos.includes(x.Lider)) continue;
-      const d = String(x.FechaCorte).slice(0, 10);
-      m.set(d, (m.get(d) ?? 0) + (x.Tickets ?? 0));
+    const h = datos.historico;
+    const diario = new Map();
+    if (h.porLiderCompleto !== false) {
+      for (const x of h.porLider || []) {
+        if (elegidos.length && !elegidos.includes(x.Lider)) continue;
+        const d = String(x.FechaCorte).slice(0, 10);
+        diario.set(d, (diario.get(d) ?? 0) + (x.Tickets ?? 0));
+      }
+    } else {
+      for (const x of h.total || []) diario.set(String(x.Periodo).slice(0, 10), x.TicketsBacklog ?? 0);
     }
-    if (!m.size) return datos.historico.total || [];
-    return [...m.entries()].sort().map(([Periodo, TicketsBacklog]) => ({ Periodo, TicketsBacklog }));
+    return cierrePorPeriodo(diario, datos.granularidad);
+  }
+
+  // { 'yyyy-mm-dd' -> tickets } diario -> [{Periodo, TicketsBacklog}] con el
+  // ultimo corte de cada periodo. Periodo = inicio de la semana (lunes) o del
+  // mes, las mismas etiquetas que mandaba el SP.
+  function cierrePorPeriodo(diario, granularidad) {
+    const inicio = d => {
+      if (granularidad === 'Mes') return d.slice(0, 8) + '01';
+      if (granularidad !== 'Semana') return d;
+      const f = new Date(d + 'T00:00:00Z');
+      f.setUTCDate(f.getUTCDate() - (f.getUTCDay() + 6) % 7);
+      return f.toISOString().slice(0, 10);
+    };
+    const cierre = new Map();
+    for (const d of [...diario.keys()].sort()) cierre.set(inicio(d), diario.get(d));
+    return [...cierre.entries()].map(([Periodo, TicketsBacklog]) => ({ Periodo, TicketsBacklog }));
   }
 
   function renderTendenciaTotal() {
@@ -601,7 +621,7 @@ const TableroBacklog = (function () {
       const f = (datos.historico.porLider || []).filter(x => x.Lider === filtro.lider);
       const m = new Map();
       for (const x of f) m.set(String(x.FechaCorte).slice(0, 10), x.Tickets);
-      serie = [...m.entries()].sort().map(([Periodo, TicketsBacklog]) => ({ Periodo, TicketsBacklog }));
+      serie = cierrePorPeriodo(m, datos.granularidad);
       serie = escalarSerie(serie, esc ? (esc.porLider.get(filtro.lider) ?? 0) : null);
     } else {
       serie = escalarSerie(serieTotalVisible(), esc ? esc.global : null);
@@ -1812,9 +1832,59 @@ const TableroBacklog = (function () {
   let cargaProgramada = null;
   let cargaVigente = 0;
 
+  // Dia / Semana / Mes solo reagrupa lo que ya llego: sin peticion nueva.
+  // Con una carga pendiente o en vuelo, esa ya lee la agrupacion al terminar.
+  function cambiarAgrupacion() {
+    if (!datos || cargaProgramada || cargasEnVuelo) return;
+    datos.granularidad = document.getElementById('f-granularidad-bl').value;
+    renderTodo();
+  }
+
   function programarCarga() {
     clearTimeout(cargaProgramada);
+    velo('cargando');
     cargaProgramada = setTimeout(() => { cargaProgramada = null; cargarTodo(); }, ESPERA_AUTO);
+  }
+
+  /* Velo sobre las graficas, los KPIs y las tablas mientras una carga por
+     cambio de filtros esta en vuelo, y si falla. Sin el, lo dibujado con los
+     filtros anteriores se ve igual que un resultado nuevo durante segundos
+     (la tendencia de 90 dias con lider tarda ~3 s en QA; un año por Dia,
+     mucho mas) o para siempre si la peticion falla: el unico aviso era la
+     pastilla de la cabecera. El de carga deja ver lo anterior atenuado; el de
+     error es opaco para que nada viejo pase por actual. Lo quita la siguiente
+     carga buena. Los refrescos de fondo no lo usan: no cambian los filtros,
+     asi que lo que se ve sigue correspondiendo a ellos. */
+  function zonasVelo() {
+    const kpis = document.getElementById('kpis-bl');
+    const raiz = kpis.parentElement;
+    const tablas = document.getElementById('p-lideres-bl');
+    return [kpis, ...raiz.querySelectorAll('.lienzo'), tablas && tablas.closest('.card')].filter(Boolean);
+  }
+
+  function velo(estado, mensaje) {
+    // El puntero con su ruedita sobre todo el tablero: quien no mira el velo
+    // -o lo tiene fuera de pantalla- igual ve que algo esta cargando.
+    document.getElementById('kpis-bl').parentElement
+      .classList.toggle('cargando-bl', estado === 'cargando');
+    for (const zona of zonasVelo()) {
+      let v = zona.querySelector(':scope > .velo-bl');
+      if (!estado) {
+        if (v) v.remove();
+        zona.classList.remove('con-velo-bl');
+        continue;
+      }
+      if (!v) {
+        v = document.createElement('div');
+        zona.appendChild(v);
+      }
+      zona.classList.add('con-velo-bl');
+      v.className = 'velo-bl ' + estado;
+      v.setAttribute('role', estado === 'error' ? 'alert' : 'status');
+      v.textContent = estado === 'error'
+        ? 'No se pudieron cargar los datos con los filtros elegidos: ' + mensaje
+        : 'Actualizando con los filtros elegidos...';
+    }
   }
 
   /* fondo = refresco (el automatico de dashboard.js o "Actualizar"): mismos
@@ -1829,14 +1899,18 @@ const TableroBacklog = (function () {
     clearTimeout(cargaProgramada);
     cargaProgramada = null;
     const miCarga = ++cargaVigente;
-    if (!fondo) estadoCargando('estado-carga-bl');
+    if (!fondo) {
+      estadoCargando('estado-carga-bl');
+      velo('cargando');
+    }
     cargasEnVuelo++;
     try {
       const p = paramsFiltros();
       const qs = p.toString();
       const qsHist = new URLSearchParams(p);
+      // La agrupacion no viaja: el handler devuelve series diarias y aqui se
+      // agrupa (serieTotalVisible, cambiarAgrupacion).
       qsHist.set('dias', document.getElementById('f-dias-bl').value);
-      qsHist.set('granularidad', document.getElementById('f-granularidad-bl').value);
 
       // "Lider (Categoria)" va aparte y su fallo NO tumba el tablero: la
       // pestaña dice que no se pudo leer y lo demas se pinta igual.
@@ -1849,7 +1923,8 @@ const TableroBacklog = (function () {
       ]);
       // Llego tarde: otro cambio de filtro ya lanzo una carga posterior.
       if (miCarga !== cargaVigente) return;
-      datos = { resumen, historico, antiguos, categorias };
+      datos = { resumen, historico, antiguos, categorias,
+                granularidad: document.getElementById('f-granularidad-bl').value };
 
       // El roster de lideres del corte se da de alta UNA vez en la tabla
       // compartida, que lo devuelve en el orden canonico -A->Z con `Sin
@@ -1865,6 +1940,7 @@ const TableroBacklog = (function () {
         Object.keys(filtro).forEach(k => { filtro[k] = null; });
         visiblesAntiguos.clear();
       }
+      velo(null);
       renderTodo();
       cargadoUnaVez = true;
       // El Backlog es una foto, no una ventana: su metadato viaja sin periodo
@@ -1883,6 +1959,7 @@ const TableroBacklog = (function () {
         console.error(err);
       } else {
         estadoError('estado-carga-bl', err);
+        velo('error', String(err && err.message || err));
       }
       return acceso ? Number(acceso[1]) : null;
     } finally {
@@ -1941,14 +2018,15 @@ const TableroBacklog = (function () {
       document.getElementById('f-granularidad-bl').value = 'Dia';
       cargarTodo();
     });
-    // Todos los filtros del backlog recargan solos. Los multi-select emiten
+    // Los filtros del backlog recargan solos. Los multi-select emiten
     // `change` sobre el <select> original desde su capa visual, asi que los
-    // seis pasan por el mismo camino, con el debounce agrupando los cambios
+    // cinco pasan por el mismo camino, con el debounce agrupando los cambios
     // seguidos en una sola peticion.
-    for (const id of ['f-corte-bl', 'f-dias-bl', 'f-granularidad-bl',
+    for (const id of ['f-corte-bl', 'f-dias-bl',
                       'f-c1-bl', 'f-grupos-bl', 'f-lideres-bl']) {
       document.getElementById(id).addEventListener('change', programarCarga);
     }
+    document.getElementById('f-granularidad-bl').addEventListener('change', cambiarAgrupacion);
     activarSubtabs(document.querySelector('#tab-backlog .tabs').parentElement, () => redimensionar(graficos));
     const botonSubestado = document.getElementById('plegar-subestado-bl');
     if (botonSubestado) {
