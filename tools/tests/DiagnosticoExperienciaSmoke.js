@@ -110,7 +110,7 @@ async function correr() {
     /const TI_URL = conDiag\(new URL\('\.\.\/handlers\/experiencia_ti\.ashx', BASE\)\.href\);/.test(fuente),
     /const MOCK_URL = new URL\('data\/experiencia\.mock\.json', BASE\)\.href;/.test(fuente)]);
   var envoltura = fuente.indexOf('if (DIAG) {\n  const renderOriginal = renderAll;');
-  var primero = fuente.indexOf('fillPO(); fillSO(); renderAll();');
+  var primero = fuente.indexOf('const ESPERA_TI_MS=');
   Check('S2 renderAll se mide solo con DIAG y antes del primer render', true, envoltura > 0 && envoltura < primero);
   Check('S3 la envoltura llama al original y anota en finally', true,
     /try \{ return renderOriginal\.apply\(this, arguments\); \}\s*finally \{ diagAnotar\(/.test(fuente));

@@ -313,6 +313,12 @@ Check('L7 experiencia_ti.ashx se pide antes de esperar experiencia.ashx', true,
 Check('L8 mientras llegan los datos se avisa que se esta calculando', true,
   /tiATi\.estado==='pendiente'/.test(recortar(fuente, 'pintarTIaTI')) && /Calculando Sin TI a TI/.test(fuente));
 
+// El primer pintado espera a TI a TI (con tope) para no mostrar cifras que luego bajan.
+var inicio = fuente.slice(fuente.indexOf('const ESPERA_TI_MS='), fuente.indexOf('/* Capa visual de los desplegables'));
+Check('L9 el primer pintado espera a TI a TI, con tope y sin await', [true, true, true, false],
+  [/if\(TI_SIN_POR_OMISION && !errApi\)/.test(inicio), /setTimeout\(pintar, ESPERA_TI_MS\)/.test(inicio),
+   /pedirTIaTI\(\)\.then\(/.test(inicio), /await /.test(inicio)]);
+
 // ---- O) por omision: Sin TI a TI en cuanto hay datos ----
 // pedirTIaTI y limpiarTIaTI tal cual, con un servidor de mentira. ponerTIaTI
 // es la real; aplicarTipoRegistro y el repintado solo se cuentan.
