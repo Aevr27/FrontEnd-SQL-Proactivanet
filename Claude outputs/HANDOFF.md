@@ -1,6 +1,7 @@
 # Handoff — Experiencia A + B' (2026-12-04)
 
-A is being promoted to `main`; B' (`sql/50`) is NOT applied anywhere.
+A is on `main` (PR #56, d5136b7; version.json PR #57). VM not deployed yet.
+B' (`sql/50`) is NOT applied anywhere and is SHELVED (see below).
 
 - A: `LECTURA_COMBINADA` (SLOT + month in one scan, with the SorIA exclusion of
   `vw_TicketsMesBase`) and TI one pass, each with automatic fallback to the old
@@ -14,6 +15,14 @@ A is being promoted to `main`; B' (`sql/50`) is NOT applied anywhere.
   QA R2 2026-12-04 16:56: all cases PASS byte-exact; calc ~5.0 s, light stamp
   ~0.42 s, SHA2 ~1.8 s. Applying `sql/50` in QA needs approval, and who runs the
   calc after each ETL load is still open (no job, no ETL change authorized).
+- B' shelved (2026-12-04, user decision): reading the summary costs ~1.7 s per
+  request in QA (light stamp 0.42 + SLOT 0.6 + month 0.4 + TI 0.27), while A live
+  measured ~0.7 s (`experiencia.ashx?diag=1`) and ~0.5 s (TI) on localhost against
+  QA. The summary would also need a ~5 s calc after every hourly ETL load, with no
+  authorized trigger (job or ETL change). Keep `sql/50` + rollback as they are.
+  Revisit only if, after the VM deploy, the first load after an ETL run is slow
+  (e.g. > 3 s) with real users. Check first that `Server-Timing` says
+  `exp_cache;desc=bypass` on the measured request.
 - Estado NULL: the month view's `NOT (... AND Estado not in ('Rechazada'))`
   EXCLUDES NULL (UNKNOWN); the site reproduces that. Today `vw_Tickets` already
   drops every Rechazada and Desk, Smart ticket, so the exclusion removes 0.
