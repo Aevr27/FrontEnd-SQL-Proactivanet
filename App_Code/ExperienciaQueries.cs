@@ -415,19 +415,23 @@ public static partial class ExperienciaQueries
     // LA LECTURA SLOT + MES DEL AÑO, EN UNA PASADA
     // --------------------------------------------
     // Da lo mismo que LECTURA_SLOT_CAT mas "vw_TBMesCAT WHERE Anio = @anio" (en
-    // QA, 2026-12-03, 15,848 filas identicas: sql/diag/qa_equivalencia_ti_a_ti.sql
-    // P2; 4.0 s contra 3.0 + 8.9 s), barriendo dbo.vw_Tickets UNA vez:
-    //   - el WHERE es el de vw_TicketsMesBase (FechaRegistro IS NOT NULL); el de
-    //     vw_TicketsSlotsBase se vuelve la columna EnSlot, y la fila de SLOT solo
-    //     cuenta las EnSlot = 1. Mes es NULL fuera de @anio;
+    // QA, 2026-12-03, sin el filtro SorIA de abajo: 15,848 filas identicas,
+    // sql/diag/qa_equivalencia_ti_a_ti.sql P2; 4.0 s contra 3.0 + 8.9 s; con el
+    // filtro, P2 falta correrlo en QA), barriendo dbo.vw_Tickets UNA vez:
+    //   - el WHERE es el de vw_TicketsMesBase (QA, 2026-11-27): FechaRegistro IS
+    //     NOT NULL y sin las SorIA de 'Desk, Smart' no rechazadas. Va tal cual,
+    //     sin ISNULL en Estado: con Estado NULL el NOT (...) da UNKNOWN y la vista
+    //     tambien deja fuera esa fila. El de vw_TicketsSlotsBase se vuelve la
+    //     columna EnSlot, y la fila de SLOT solo cuenta las EnSlot = 1. Mes es
+    //     NULL fuera de @anio;
     //   - mismo truco que LECTURA_SLOT_CAT: se agrupa por la categoria cruda
     //     exacta (BIN2) y se normaliza una vez por grupo;
     //   - GROUPING SETS separa SLOT y mes sobre el agregado chico.
     // ACOPLAMIENTO: las mismas copias que LECTURA_SLOT_CAT, mas el WHERE de
     // vw_TicketsMesBase y las condiciones de tipo de vw_TBMesCAT. Si cambian,
-    // cambiar esto y volver a correr qa_equivalencia_ti_a_ti.sql (P2). El texto
-    // es el que se valido en QA: Claude outputs/prototipo_resumen comprueba que
-    // sigue siendo el mismo que lleva ese script.
+    // cambiar esto y volver a correr qa_equivalencia_ti_a_ti.sql (P2).
+    // Claude outputs/prototipo_resumen comprueba que el texto sigue siendo el
+    // mismo que lleva ese script.
     private const string LECTURA_COMBINADA =
         "SELECT EsMes = GROUPING(g.Slot), Periodo = CASE WHEN GROUPING(g.Slot) = 0 THEN g.Slot ELSE g.Mes END, Llave = g.Llave, " +
         "       Inc = SUM(g.Inc), SorInc = SUM(g.SorInc), Pet = SUM(g.Pet), SorPet = SUM(g.SorPet), Total = SUM(g.Total) " +
@@ -445,6 +449,8 @@ public static partial class ExperienciaQueries
         "            FROM dbo.vw_Tickets AS t " +
         "            CROSS APPLY (SELECT TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''), N'Sin tipo')) AS x " +
         "            WHERE t.FechaRegistro IS NOT NULL " +
+        "              AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') " +
+        "                       AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' AND t.Estado <> 'Rechazada') " +
         "            GROUP BY t.Slot, CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END, " +
         "                     CASE WHEN t.Slot IS NOT NULL AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') " +
         "                          AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' AND t.Estado <> 'Rechazada') THEN 1 ELSE 0 END, " +

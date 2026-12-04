@@ -131,7 +131,7 @@ public static partial class ExperienciaQueries
     // grupo y no por ticket. Por que da lo mismo:
     //   - solo una Peticion de Servicio puede ser de TI a TI, asi que filtrar
     //     el tipo en el WHERE no quita a nadie. Con ese tipo, la exclusion
-    //     SorIA de vw_TicketsSlotsBase nunca aplica, y Slot no es NULL cuando
+    //     SorIA de las dos vistas base nunca aplica, y Slot no es NULL cuando
     //     FechaRegistro no lo es (vw_Tickets lo deriva de ella);
     //   - Cliente y Tienda vienen en vw_Tickets (t.*): son las de dbo.Tickets
     //     del mismo ticket, sin JOIN;

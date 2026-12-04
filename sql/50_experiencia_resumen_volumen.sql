@@ -141,7 +141,7 @@ BEGIN
         SELECT @c0 = Corte, @n0 = Tickets, @v0 = Versiones FROM dbo.fn_Exp_SelloLigero();
         SELECT @m0 = Tickets, @a0 = FirmaA, @b0 = FirmaB FROM dbo.fn_Exp_FirmaTickets();
         INSERT dbo.ExpResumenGeneracion (Estado, Inicio, Corte, Tickets, Versiones, FirmaA, FirmaB, HashDefiniciones, ReglaTi, VersionCalculo)
-        VALUES ('CALCULANDO', SYSDATETIME(), @c0, @n0, @v0, @a0, @b0, @firmaDef, @regla, 2);
+        VALUES ('CALCULANDO', SYSDATETIME(), @c0, @n0, @v0, @a0, @b0, @firmaDef, @regla, 3);
         SET @g = SCOPE_IDENTITY();
 
         IF @objs = 0 OR @dist > 0
@@ -180,6 +180,9 @@ BEGIN
                                                     AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart'
                                                     AND t.Estado <> 'Rechazada') THEN 1 ELSE 0 END) AS s
         WHERE t.FechaRegistro IS NOT NULL
+          AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes')
+                   AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart'
+                   AND t.Estado <> 'Rechazada')
         GROUP BY f.Fecha, f.Categoria;
         IF @PruebaFallaEn = 1 THROW 50001, N'falla de prueba en el calculo', 1;
 

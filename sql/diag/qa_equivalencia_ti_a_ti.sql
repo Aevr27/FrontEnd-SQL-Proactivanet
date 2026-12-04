@@ -3,27 +3,33 @@
    GENERADO por Claude outputs/prototipo_ti/TiBenchLocalDb.cs (--qa) a partir de los
    textos EXACTOS que manda C#; no editar a mano los literales.
 
-   P0  hash, largo y fecha de las vistas y funciones de las que dependen las lecturas
-       (si alguna cambio desde el 2026-11-30, avisar antes de seguir).
+   P0  hash, largo y fecha de las vistas y funciones de las que dependen las lecturas.
+       P0b texto COMPLETO de dbo.vw_Tickets en trozos de 200 caracteres (no se corta en
+       ningun modo de SSMS) y P0c, sobre los datos: filas donde Calendar_Year /
+       Calendar_Month / Calendar_YearMonth NO son YEAR / MONTH / 'aaaa-mm' de
+       FechaRegistro (vw_TicketsMesBase toma Anio y Mes de ahi; las lecturas nuevas, de
+       FechaRegistro).
    P1  TI a TI: la lectura de UNA pasada (ExperienciaQueries.ConsultaTIaTI) contra las
        DOS de antes (vw_TicketsSlotsBase / vw_TicketsMesBase + JOIN dbo.Tickets).
        Exige las mismas filas (EsMes, Periodo, Llave EXACTA en bytes, Ti, TiPermisos).
-   P2  Pestana principal, PROPUESTA (no cableada): SLOT + mes en una pasada (COMBINADA)
-       contra lo de hoy (LECTURA_SLOT_CAT + vw_TBMesCAT). Mismas exigencias, 7 campos.
-       Esta es tambien la comprobacion de vw_TicketsMesBase / vw_TBMesCAT de QA, cuyo
-       texto completo no se tiene.
-   P3  Benchmark: @reps rondas alternadas de las cinco lecturas; elapsed, CPU y
-       lecturas logicas (sys.dm_exec_requests de esta misma sesion), con medianas.
+   P2  Pestana principal: SLOT + mes en una pasada (LECTURA_COMBINADA, ya con la
+       exclusion SorIA 'Desk, Smart' del WHERE de vw_TicketsMesBase) contra las vistas
+       (LECTURA_SLOT_CAT + vw_TBMesCAT). Mismas exigencias, 7 campos.
+       P2b cuantos tickets quita hoy esa exclusion en cada vista base (si es 0, P2 no
+       la ejercita con los datos de hoy; la prueba de los tres Estados esta en LocalDB).
+   P3  Benchmark OPCIONAL (@reps = 0: no corre): rondas alternadas de las cinco
+       lecturas; elapsed, CPU y lecturas logicas, con medianas.
 
    Solo SELECT, sp_executesql y #tablas de sesion. Ninguna escritura en la base,
    ningun DDL, ningun cambio de configuracion.
    Permisos: db_datareader + EXECUTE en dbo.fn_NormalizaCategoria y dbo.fn_CategoriaC1.
-   Costo aproximado: P1+P2 ~25 s; P3 ~(14 + 3 + 3 + 3.5 + 4) s por ronda. Fuera de pico.
+   Costo aproximado: P0c+P2b ~10 s; P1+P2 ~25 s; P3 ~(14 + 3 + 3 + 3.5 + 4) s por ronda.
+   Fuera de pico (:10-:45). En SSMS: Resultados en cuadricula (Ctrl+D).
    Correr con:  sqlcmd -S <servidor> -d Tickets_Proactivanet -E -I -s "|" -y 0 -f 65001 -i <archivo> -o salida.txt
    ===================================================================================== */
 SET NOCOUNT ON;
 
-DECLARE @reps INT = 5;
+DECLARE @reps INT = 0;
 DECLARE @anio INT = YEAR(DATEADD(HOUR, -6, SYSUTCDATETIME()));
 DECLARE @p NVARCHAR(400) = N'@anio INT, @TiServicio NVARCHAR(200), @TiCliente NVARCHAR(100), @TiPermisos NVARCHAR(200)';
 DECLARE @svc NVARCHAR(200) = N'S-Servicios TI', @cli NVARCHAR(100) = N'%OAT%', @perm NVARCHAR(200) = N'S-Acceso Aplicaciones - Permisos';
@@ -33,7 +39,7 @@ DECLARE @sqlTiMes NVARCHAR(MAX) = N'SELECT Periodo = b.Mes, Llave = b.CategoriaV
 DECLARE @sqlTiNueva NVARCHAR(MAX) = N'SELECT EsMes = GROUPING(g.Slot),        Periodo = CASE WHEN GROUPING(g.Slot) = 0 THEN g.Slot ELSE g.Mes END,        Llave = g.Llave, Ti = SUM(g.Ti), TiPermisos = SUM(g.TiPermisos) FROM (SELECT c.Slot, c.Mes, Llave = dbo.fn_NormalizaCategoria(c.Categoria COLLATE DATABASE_DEFAULT),              Ti = CASE WHEN k.C1 = @TiServicio THEN c.Pet ELSE c.PetOat END,              TiPermisos = CASE WHEN k.C1 = @TiPermisos THEN c.PetOat ELSE 0 END       FROM (SELECT t.Slot,                    Mes = CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END,                    Categoria = CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2,                    Pet = COUNT_BIG(*),                    PetOat = SUM(CASE WHEN (t.Cliente COLLATE Latin1_General_CI_AI LIKE @TiCliente AND NOT (ISNULL(t.Tienda, N'''') LIKE N''[0-9]%'' OR ISNULL(t.Tienda, N'''') LIKE N''City Club%'' OR ISNULL(t.Tienda, N'''') LIKE N''Cedis%'' OR ISNULL(t.Tienda, N'''') LIKE N''Cad[ 0-9]%'' OR (ISNULL(t.Tienda, N'''') LIKE N''%[0-9]%'' AND ISNULL(t.Tienda, N'''') NOT LIKE N''%[\]%''))) THEN 1 ELSE 0 END)             FROM dbo.vw_Tickets AS t             WHERE t.FechaRegistro IS NOT NULL AND t.Slot IS NOT NULL               AND LTRIM(RTRIM(t.Tipo)) COLLATE Latin1_General_CI_AI = N''Peticion de Servicio''             GROUP BY t.Slot, CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END,                      CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2) AS c       CROSS APPLY (SELECT C1 = LTRIM(RTRIM(dbo.fn_CategoriaC1(c.Categoria COLLATE DATABASE_DEFAULT)))                                COLLATE Latin1_General_CI_AI) AS k) AS g GROUP BY GROUPING SETS ((g.Slot, g.Llave), (g.Mes, g.Llave)) HAVING SUM(g.Ti) > 0 AND (GROUPING(g.Slot) = 0 OR g.Mes IS NOT NULL) ORDER BY EsMes, Llave, Periodo';
 DECLARE @sqlCompleta NVARCHAR(MAX) = N'SELECT Periodo = g.Slot, Llave = g.Llave,        Inc = SUM(g.Inc), SorInc = SUM(g.SorInc), Pet = SUM(g.Pet), SorPet = SUM(g.SorPet), Total = SUM(g.Total) FROM (SELECT c.Slot, Llave = dbo.fn_NormalizaCategoria(c.Categoria COLLATE DATABASE_DEFAULT),              c.Inc, c.SorInc, c.Pet, c.SorPet, c.Total       FROM (SELECT t.Slot,                    Categoria = CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2,                    Inc = SUM(CASE WHEN x.TipoTicket = N''Incidencia'' THEN 1 ELSE 0 END),                    SorInc = SUM(CASE WHEN x.TipoTicket = N''SorIA Incidentes'' THEN 1 ELSE 0 END),                    Pet = SUM(CASE WHEN x.TipoTicket IN (N''Petici' + NCHAR(243) + N'n de Servicio'', N''Peticion de Servicio'') THEN 1 ELSE 0 END),                    SorPet = SUM(CASE WHEN x.TipoTicket = N''SorIA Peticiones'' THEN 1 ELSE 0 END),                    Total = COUNT_BIG(*)             FROM dbo.vw_Tickets AS t             CROSS APPLY (SELECT TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''''), N''Sin tipo'')) AS x             WHERE t.FechaRegistro IS NOT NULL AND t.Slot IS NOT NULL               AND NOT (t.Tipo IN (''SorIA Peticiones'', ''SorIA Incidentes'')                        AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart''                        AND t.Estado <> ''Rechazada'')             GROUP BY t.Slot, CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2) AS c) AS g GROUP BY g.Slot, g.Llave ORDER BY g.Llave DESC, g.Slot DESC';
 DECLARE @sqlMesVista NVARCHAR(MAX) = N'SELECT Periodo = Mes, Llave = [Categoria V2], Inc = SUM(ISNULL([Incidencia], 0)), SorInc = SUM(ISNULL([SorIA Incidentes], 0)), Pet = SUM(ISNULL([Petici' + NCHAR(243) + N'n de Servicio], 0)), SorPet = SUM(ISNULL([SorIA Peticiones], 0)), Total = SUM([Total general]) FROM dbo.vw_TBMesCAT WHERE Anio = @anio GROUP BY Mes, [Categoria V2]';
-DECLARE @sqlCombinada NVARCHAR(MAX) = N'SELECT EsMes = GROUPING(g.Slot), Periodo = CASE WHEN GROUPING(g.Slot) = 0 THEN g.Slot ELSE g.Mes END, Llave = g.Llave,        Inc = SUM(g.Inc), SorInc = SUM(g.SorInc), Pet = SUM(g.Pet), SorPet = SUM(g.SorPet), Total = SUM(g.Total) FROM (SELECT c.Slot, c.Mes, c.EnSlot, Llave = dbo.fn_NormalizaCategoria(c.Categoria COLLATE DATABASE_DEFAULT),              c.Inc, c.SorInc, c.Pet, c.SorPet, c.Total       FROM (SELECT t.Slot, Mes = CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END,                    EnSlot = CASE WHEN t.Slot IS NOT NULL AND NOT (t.Tipo IN (''SorIA Peticiones'', ''SorIA Incidentes'')                                  AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart'' AND t.Estado <> ''Rechazada'') THEN 1 ELSE 0 END,                    Categoria = CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2,                    Inc = SUM(CASE WHEN x.TipoTicket = N''Incidencia'' THEN 1 ELSE 0 END),                    SorInc = SUM(CASE WHEN x.TipoTicket = N''SorIA Incidentes'' THEN 1 ELSE 0 END),                    Pet = SUM(CASE WHEN x.TipoTicket IN (N''Petici' + NCHAR(243) + N'n de Servicio'', N''Peticion de Servicio'') THEN 1 ELSE 0 END),                    SorPet = SUM(CASE WHEN x.TipoTicket = N''SorIA Peticiones'' THEN 1 ELSE 0 END),                    Total = COUNT_BIG(*)             FROM dbo.vw_Tickets AS t             CROSS APPLY (SELECT TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''''), N''Sin tipo'')) AS x             WHERE t.FechaRegistro IS NOT NULL             GROUP BY t.Slot, CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END,                      CASE WHEN t.Slot IS NOT NULL AND NOT (t.Tipo IN (''SorIA Peticiones'', ''SorIA Incidentes'')                           AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart'' AND t.Estado <> ''Rechazada'') THEN 1 ELSE 0 END,                      CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2) AS c) AS g GROUP BY GROUPING SETS ((g.EnSlot, g.Slot, g.Llave), (g.Mes, g.Llave)) HAVING (GROUPING(g.Slot) = 0 AND g.EnSlot = 1) OR (GROUPING(g.Slot) = 1 AND g.Mes IS NOT NULL) ORDER BY EsMes, Llave DESC, Periodo DESC';
+DECLARE @sqlCombinada NVARCHAR(MAX) = N'SELECT EsMes = GROUPING(g.Slot), Periodo = CASE WHEN GROUPING(g.Slot) = 0 THEN g.Slot ELSE g.Mes END, Llave = g.Llave,        Inc = SUM(g.Inc), SorInc = SUM(g.SorInc), Pet = SUM(g.Pet), SorPet = SUM(g.SorPet), Total = SUM(g.Total) FROM (SELECT c.Slot, c.Mes, c.EnSlot, Llave = dbo.fn_NormalizaCategoria(c.Categoria COLLATE DATABASE_DEFAULT),              c.Inc, c.SorInc, c.Pet, c.SorPet, c.Total       FROM (SELECT t.Slot, Mes = CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END,                    EnSlot = CASE WHEN t.Slot IS NOT NULL AND NOT (t.Tipo IN (''SorIA Peticiones'', ''SorIA Incidentes'')                                  AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart'' AND t.Estado <> ''Rechazada'') THEN 1 ELSE 0 END,                    Categoria = CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2,                    Inc = SUM(CASE WHEN x.TipoTicket = N''Incidencia'' THEN 1 ELSE 0 END),                    SorInc = SUM(CASE WHEN x.TipoTicket = N''SorIA Incidentes'' THEN 1 ELSE 0 END),                    Pet = SUM(CASE WHEN x.TipoTicket IN (N''Petici' + NCHAR(243) + N'n de Servicio'', N''Peticion de Servicio'') THEN 1 ELSE 0 END),                    SorPet = SUM(CASE WHEN x.TipoTicket = N''SorIA Peticiones'' THEN 1 ELSE 0 END),                    Total = COUNT_BIG(*)             FROM dbo.vw_Tickets AS t             CROSS APPLY (SELECT TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''''), N''Sin tipo'')) AS x             WHERE t.FechaRegistro IS NOT NULL               AND NOT (t.Tipo IN (''SorIA Peticiones'', ''SorIA Incidentes'')                        AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart'' AND t.Estado <> ''Rechazada'')             GROUP BY t.Slot, CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END,                      CASE WHEN t.Slot IS NOT NULL AND NOT (t.Tipo IN (''SorIA Peticiones'', ''SorIA Incidentes'')                           AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart'' AND t.Estado <> ''Rechazada'') THEN 1 ELSE 0 END,                      CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2) AS c) AS g GROUP BY GROUPING SETS ((g.EnSlot, g.Slot, g.Llave), (g.Mes, g.Llave)) HAVING (GROUPING(g.Slot) = 0 AND g.EnSlot = 1) OR (GROUPING(g.Slot) = 1 AND g.Mes IS NOT NULL) ORDER BY EsMes, Llave DESC, Periodo DESC';
 
 IF OBJECT_ID(N'tempdb..#ti_o') IS NOT NULL DROP TABLE #ti_o;
 IF OBJECT_ID(N'tempdb..#ti_n') IS NOT NULL DROP TABLE #ti_n;
@@ -52,6 +58,20 @@ FROM (VALUES (N'dbo.vw_Tickets'), (N'dbo.vw_TicketsSlotsBase'), (N'dbo.vw_Ticket
              (N'dbo.vw_TBMesCAT'), (N'dbo.fn_NormalizaCategoria'), (N'dbo.fn_CategoriaC1'), (N'dbo.fn_ClaveTicket')) AS v(Nombre)
 LEFT JOIN sys.objects AS o ON o.object_id = OBJECT_ID(v.Nombre)
 LEFT JOIN sys.sql_modules AS m ON m.object_id = OBJECT_ID(v.Nombre);
+
+;WITH n AS (SELECT TOP (500) i = ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 FROM sys.all_objects)
+SELECT Paso = 'P0b vw_Tickets', Trozo = n.i + 1,
+       Texto = REPLACE(REPLACE(SUBSTRING(OBJECT_DEFINITION(OBJECT_ID(N'dbo.vw_Tickets')), n.i * 200 + 1, 200), CHAR(13), N''), CHAR(10), N' | ')
+FROM n
+WHERE n.i * 200 < LEN(OBJECT_DEFINITION(OBJECT_ID(N'dbo.vw_Tickets')))
+ORDER BY n.i;
+
+SELECT Paso = 'P0c Calendar_* vs FechaRegistro', FilasConFecha = COUNT_BIG(*),
+       AnioDistinto = SUM(CASE WHEN CONVERT(INT, Calendar_Year) = YEAR(FechaRegistro) THEN 0 ELSE 1 END),
+       MesDistinto = SUM(CASE WHEN CONVERT(INT, Calendar_Month) = MONTH(FechaRegistro) THEN 0 ELSE 1 END),
+       AnioMesDistinto = SUM(CASE WHEN CONVERT(VARCHAR(7), Calendar_YearMonth) = CONVERT(CHAR(7), FechaRegistro, 126) THEN 0 ELSE 1 END)
+FROM dbo.vw_Tickets
+WHERE FechaRegistro IS NOT NULL;
 
 DECLARE @corte0 DATETIME2(0) = (SELECT MAX(FechaUltimaCargaDW) FROM dbo.Tickets);
 
@@ -85,7 +105,7 @@ SELECT TOP (50) Paso = 'P1 dif', Lado = 'falta en nueva', * FROM (SELECT EsMes, 
 UNION ALL
 SELECT TOP (50) 'P1 dif', 'sobra en nueva', * FROM (SELECT EsMes, Periodo, Llave, Ti, TiPermisos FROM #ti_n EXCEPT SELECT EsMes, Periodo, Llave, Ti, TiPermisos FROM #ti_o) x;
 
-/* ---------------- P2: pestana principal, COMBINADA (propuesta) ---------------- */
+/* ---------------- P2: pestana principal, COMBINADA ---------------- */
 CREATE TABLE #vo (EsMes INT NULL, Periodo INT NULL, Llave NVARCHAR(500) NULL, Inc BIGINT, SorInc BIGINT, Pet BIGINT, SorPet BIGINT, Total BIGINT);
 CREATE TABLE #vn (EsMes INT NULL, Periodo INT NULL, Llave NVARCHAR(500) NULL, Inc BIGINT, SorInc BIGINT, Pet BIGINT, SorPet BIGINT, Total BIGINT);
 INSERT #vo (Periodo, Llave, Inc, SorInc, Pet, SorPet, Total) EXEC sp_executesql @sqlCompleta;
@@ -111,6 +131,14 @@ SELECT Paso = 'P2', Prueba = 'COMBINADA = COMPLETA + vw_TBMesCAT',
 SELECT TOP (50) Paso = 'P2 dif', Lado = 'falta en combinada', * FROM (SELECT EsMes, Periodo, Llave, Inc, SorInc, Pet, SorPet, Total FROM #vo EXCEPT SELECT EsMes, Periodo, Llave, Inc, SorInc, Pet, SorPet, Total FROM #vn) x
 UNION ALL
 SELECT TOP (50) 'P2 dif', 'sobra en combinada', * FROM (SELECT EsMes, Periodo, Llave, Inc, SorInc, Pet, SorPet, Total FROM #vn EXCEPT SELECT EsMes, Periodo, Llave, Inc, SorInc, Pet, SorPet, Total FROM #vo) x;
+
+SELECT Paso = 'P2b exclusion SorIA Desk, Smart (tickets que quita hoy)',
+       MesBase = (SELECT COUNT_BIG(*) FROM dbo.vw_Tickets AS t WHERE t.FechaRegistro IS NOT NULL
+                  AND NOT (NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' AND t.Estado <> 'Rechazada'))),
+       MesBaseEstadoNull = (SELECT COUNT_BIG(*) FROM dbo.vw_Tickets AS t WHERE t.FechaRegistro IS NOT NULL AND t.Estado IS NULL
+                  AND t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart'),
+       DeskSmartEnVwTickets = (SELECT COUNT_BIG(*) FROM dbo.vw_Tickets AS t WHERE ISNULL(t.FirmaSolucion, '') = 'Desk, Smart'),
+       VwTicketsMenosMesBase = (SELECT COUNT_BIG(*) FROM dbo.vw_Tickets WHERE FechaRegistro IS NOT NULL) - (SELECT COUNT_BIG(*) FROM dbo.vw_TicketsMesBase);
 
 SELECT Paso = 'P1/P2 estabilidad', Resultado = CASE WHEN @corte0 = (SELECT MAX(FechaUltimaCargaDW) FROM dbo.Tickets) THEN 'OK' ELSE 'REPETIR (corrio un ETL en medio)' END;
 
