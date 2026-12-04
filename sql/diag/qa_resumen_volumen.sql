@@ -60,6 +60,9 @@ CROSS APPLY (SELECT EnSlot = CASE WHEN t.Slot IS NOT NULL
                                             AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart''
                                             AND t.Estado <> ''Rechazada'') THEN 1 ELSE 0 END) AS s
 WHERE t.FechaRegistro IS NOT NULL
+  AND NOT (t.Tipo IN (''SorIA Peticiones'', ''SorIA Incidentes'')
+           AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart''
+           AND t.Estado <> ''Rechazada'')
 GROUP BY f.Fecha, f.Categoria';
 DECLARE @sqlCalculoCat NVARCHAR(MAX) = N'SELECT CategoriaId = CONVERT(INT, ROW_NUMBER() OVER (ORDER BY d.Categoria)), d.Categoria,
        Llave = dbo.fn_NormalizaCategoria(d.Categoria COLLATE DATABASE_DEFAULT),
