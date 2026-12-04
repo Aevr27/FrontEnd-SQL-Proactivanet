@@ -10,7 +10,10 @@
 //
 // UNA agregacion alimenta las cuatro salidas:
 //   Slot*  = filas que pasan el WHERE de vw_TicketsSlotsBase (EnSlot), tipos de vw_TBSlotCAT
-//   Mes*   = todas las filas con fecha (vw_TicketsMesBase), tipos de vw_TBMesCAT
+//   Mes*   = las filas del WHERE de vw_TicketsMesBase: con fecha y sin las SorIA de
+//            'Desk, Smart' no rechazadas (Estado NULL tambien queda fuera, como
+//            en la vista). Ese WHERE filtra TODO el calculo; el de SLOT ya lo
+//            incluye, asi que EnSlot no cambia. Tipos de vw_TBMesCAT
 //   TiPet / TiPetOat = las peticiones / las que cumplen cliente y tienda
 //            (TicketTIaTI); el C1 se resuelve por categoria (ExpResumenCategoria).
 // ACOPLAMIENTO: copia condiciones de LECTURA_SLOT_CAT, de las vistas de mes y de
@@ -60,6 +63,9 @@ public static class ResumenSql
             "                                            AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart'\n" +
             "                                            AND t.Estado <> 'Rechazada') THEN 1 ELSE 0 END) AS s\n" +
             "WHERE t.FechaRegistro IS NOT NULL\n" +
+            "  AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes')\n" +
+            "           AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart'\n" +
+            "           AND t.Estado <> 'Rechazada')\n" +
             "GROUP BY f.Fecha, f.Categoria";
     }
 

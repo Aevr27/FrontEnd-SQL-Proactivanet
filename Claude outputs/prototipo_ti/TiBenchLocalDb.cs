@@ -1,10 +1,10 @@
 // TiBenchLocalDb.cs - banco DESECHABLE (LocalDB) para la lectura TI a TI de una
 // pasada (ExperienciaQueries.ConsultaTIaTI) y la lectura combinada SLOT+MES de
-// la pestana principal (propuesta, no cableada). Nunca toca QA.
+// la pestana principal (LECTURA_COMBINADA del sitio). Nunca toca QA.
 //
 // Base: prototipo_slot/fixture_esquema.sql + fixture_datos.sql (replica de QA,
-// 1,072,297 tickets) + replicas de vw_TicketsMesBase / vw_TBMesCAT (texto de QA
-// NO verificado) + datos de TI a TI inyectados (S-Servicios TI, permisos, OAT,
+// 1,072,297 tickets) + replicas de vw_TicketsMesBase / vw_TBMesCAT (WHERE y GROUP BY
+// del texto de QA del 2026-12-04) + datos de TI a TI inyectados (S-Servicios TI, permisos, OAT,
 // tiendas con y sin "\").
 //
 // 1. equivalencia exacta: TI ORIGINAL (las dos consultas de antes, texto
@@ -72,24 +72,31 @@ public static class TiBenchLocalDb
     // ---- las replicas que faltan en fixture_esquema.sql ----
     const string MES = @"
 CREATE VIEW dbo.vw_TicketsMesBase AS
-SELECT t.CodigoTicket, t.FechaRegistro, Anio = YEAR(t.FechaRegistro), Mes = MONTH(t.FechaRegistro),
+SELECT t.CodigoTicket, t.FechaRegistro, t.FirmaSolucion,
+    Anio = CONVERT(INT, t.Calendar_Year), Mes = CONVERT(INT, t.Calendar_Month), t.Calendar_YearMonth,
     CategoriaV2 = dbo.fn_NormalizaCategoria(t.Categoria), C1 = dbo.fn_CategoriaC1(t.Categoria), C1C2 = dbo.fn_CategoriaC1C2(t.Categoria),
     Aplica = CONVERT(NVARCHAR(2), N'Si'),
     TipoRelacion = ISNULL(NULLIF(LTRIM(RTRIM(t.TipoRelacion)), N''), N'Sin tipo relacion'),
     TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''), N'Sin tipo'),
     t.Estado, t.Grupo
 FROM dbo.vw_Tickets AS t
-WHERE t.FechaRegistro IS NOT NULL;
+WHERE t.FechaRegistro IS NOT NULL
+
+AND NOT (
+    t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes')
+    AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart'
+AND Estado not in ('Rechazada')
+);
 GO
 CREATE VIEW dbo.vw_TBMesCAT AS
-SELECT b.Anio, b.Mes, [Categoria V2] = b.CategoriaV2, b.Aplica, [Tipo relación] = b.TipoRelacion,
+SELECT b.Anio, b.Mes, b.Calendar_YearMonth, [Categoria V2] = b.CategoriaV2, b.Aplica, [Tipo relación] = b.TipoRelacion,
     [Incidencia] = NULLIF(SUM(CASE WHEN b.TipoTicket = N'Incidencia' THEN 1 ELSE 0 END), 0),
     [Petición de Servicio] = NULLIF(SUM(CASE WHEN b.TipoTicket IN (N'Petición de Servicio', N'Peticion de Servicio') THEN 1 ELSE 0 END), 0),
     [SorIA Peticiones] = NULLIF(SUM(CASE WHEN b.TipoTicket = N'SorIA Peticiones' THEN 1 ELSE 0 END), 0),
     [SorIA Incidentes] = NULLIF(SUM(CASE WHEN b.TipoTicket = N'SorIA Incidentes' THEN 1 ELSE 0 END), 0),
     [Total general] = COUNT_BIG(*)
 FROM dbo.vw_TicketsMesBase AS b
-GROUP BY b.Anio, b.Mes, b.CategoriaV2, b.Aplica, b.TipoRelacion;";
+GROUP BY b.Anio, b.Mes, b.Calendar_YearMonth, b.CategoriaV2, b.Aplica, b.TipoRelacion;";
 
     // TI a TI en ~1/3 de los tickets: categorias de S-Servicios TI y de permisos
     // (con grafias que solo la CI_AI junta), clientes OAT con y sin mayusculas o
@@ -135,34 +142,10 @@ WHERE t.CodigoTicket LIKE N'T%' AND x.k % 3 = 0;";
         "Pet = SUM(ISNULL([Petición de Servicio], 0)), SorPet = SUM(ISNULL([SorIA Peticiones], 0)), Total = SUM([Total general]) " +
         "FROM dbo.vw_TBMesCAT WHERE Anio = @anio GROUP BY Mes, [Categoria V2]";
 
-    // PROPUESTA (no cableada): SLOT y mes del año en una sola pasada por
-    // vw_Tickets. El SLOT cuenta solo filas que pasan el WHERE de
-    // vw_TicketsSlotsBase (EnSlot = 1); el mes, todas las del año (replica de
-    // vw_TicketsMesBase: solo FechaRegistro IS NOT NULL -sin verificar en QA-).
-    public const string COMBINADA =
-        "SELECT EsMes = GROUPING(g.Slot), Periodo = CASE WHEN GROUPING(g.Slot) = 0 THEN g.Slot ELSE g.Mes END, Llave = g.Llave, " +
-        "       Inc = SUM(g.Inc), SorInc = SUM(g.SorInc), Pet = SUM(g.Pet), SorPet = SUM(g.SorPet), Total = SUM(g.Total) " +
-        "FROM (SELECT c.Slot, c.Mes, c.EnSlot, Llave = dbo.fn_NormalizaCategoria(c.Categoria COLLATE DATABASE_DEFAULT), " +
-        "             c.Inc, c.SorInc, c.Pet, c.SorPet, c.Total " +
-        "      FROM (SELECT t.Slot, Mes = CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END, " +
-        "                   EnSlot = CASE WHEN t.Slot IS NOT NULL AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') " +
-        "                                 AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' AND t.Estado <> 'Rechazada') THEN 1 ELSE 0 END, " +
-        "                   Categoria = CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2, " +
-        "                   Inc = SUM(CASE WHEN x.TipoTicket = N'Incidencia' THEN 1 ELSE 0 END), " +
-        "                   SorInc = SUM(CASE WHEN x.TipoTicket = N'SorIA Incidentes' THEN 1 ELSE 0 END), " +
-        "                   Pet = SUM(CASE WHEN x.TipoTicket IN (N'Petición de Servicio', N'Peticion de Servicio') THEN 1 ELSE 0 END), " +
-        "                   SorPet = SUM(CASE WHEN x.TipoTicket = N'SorIA Peticiones' THEN 1 ELSE 0 END), " +
-        "                   Total = COUNT_BIG(*) " +
-        "            FROM dbo.vw_Tickets AS t " +
-        "            CROSS APPLY (SELECT TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''), N'Sin tipo')) AS x " +
-        "            WHERE t.FechaRegistro IS NOT NULL " +
-        "            GROUP BY t.Slot, CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END, " +
-        "                     CASE WHEN t.Slot IS NOT NULL AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') " +
-        "                          AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' AND t.Estado <> 'Rechazada') THEN 1 ELSE 0 END, " +
-        "                     CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2) AS c) AS g " +
-        "GROUP BY GROUPING SETS ((g.EnSlot, g.Slot, g.Llave), (g.Mes, g.Llave)) " +
-        "HAVING (GROUPING(g.Slot) = 0 AND g.EnSlot = 1) OR (GROUPING(g.Slot) = 1 AND g.Mes IS NOT NULL) " +
-        "ORDER BY EsMes, Llave DESC, Periodo DESC";
+    // El texto del sitio (ExperienciaQueries.LECTURA_COMBINADA), no una copia: lo que
+    // se compara aqui y lo que lleva el script de QA es lo que manda el sitio.
+    public static readonly string COMBINADA = (string)typeof(ExperienciaQueries)
+        .GetField("LECTURA_COMBINADA", BindingFlags.NonPublic | BindingFlags.Static).GetRawConstantValue();
 
     // ---- lectura generica a filas "firma" ----
     static List<string> Filas(SqlConnection cn, string sql, Action<SqlCommand> prep, Func<SqlDataReader, string> firma)

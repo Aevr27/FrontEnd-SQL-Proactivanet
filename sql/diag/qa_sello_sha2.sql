@@ -80,6 +80,9 @@ CROSS APPLY (SELECT EnSlot = CASE WHEN t.Slot IS NOT NULL
                                             AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart''
                                             AND t.Estado <> ''Rechazada'') THEN 1 ELSE 0 END) AS s
 WHERE t.FechaRegistro IS NOT NULL
+  AND NOT (t.Tipo IN (''SorIA Peticiones'', ''SorIA Incidentes'')
+           AND ISNULL(t.FirmaSolucion, '''') = ''Desk, Smart''
+           AND t.Estado <> ''Rechazada'')
 GROUP BY f.Fecha, f.Categoria';
 -- El registro de definiciones que compara usp_Exp_ResumenVigente en cada peticion.
 DECLARE @sqlDefiniciones NVARCHAR(MAX) = N'SELECT COUNT(*), HASHBYTES(''SHA2_256'', STRING_AGG(CONVERT(VARCHAR(66), HASHBYTES(''SHA2_256'', OBJECT_DEFINITION(OBJECT_ID(o))), 1), ''|''))

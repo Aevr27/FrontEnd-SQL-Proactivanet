@@ -11,6 +11,7 @@
 //       /r:System.Web.dll /r:System.Web.Extensions.dll /r:System.Configuration.dll
 //       App_Code\*.cs "Claude outputs\prototipo_resumen\*.cs"
 //   Resumen.exe --pruebas "Claude outputs\prototipo_slot" <tickets>     equivalencia, frescura, atomicidad, fallas, rollback, sitio
+//   Resumen.exe --soria   "Claude outputs\prototipo_slot"                solo la seccion 12 (base aparte de 20,000 tickets)
 //   Resumen.exe --bench   "Claude outputs\prototipo_slot" <tickets> <reps>
 //   Resumen.exe --generar "Claude outputs\prototipo_resumen"            sql\50_experiencia_resumen_volumen(_rollback).sql, sql\diag\qa_sello_sha2.sql
 // sql\diag\qa_resumen_volumen.sql ya corrio en QA (2026-12-03) y no se vuelve a generar:
@@ -230,10 +231,10 @@ public static class ResumenLocalDbHarness
     }
 
     // ================================================================ base de prueba
-    // Como en QA (S0 de qa_sello_sha2.sql, 2026-12-03): Aplica de vw_TicketsMesBase sale
-    // de dbo.fn_TicketAplica(Categoria, TipoRelacion, Caducada). El cuerpo de QA no esta
-    // en ningun repositorio: esta replica solo hace que Caducada mueva filas de un Aplica
-    // a otro, que es lo que las pruebas necesitan ejercitar.
+    // vw_TicketsMesBase y vw_TBMesCAT: columnas que leen el sitio y el calculo, y el
+    // WHERE / GROUP BY tal cual el texto de QA (2026-12-04, hashes 0x6CBDB93A... y
+    // 0x36B6A8F6...). fn_TicketAplica de QA devuelve 'Si' siempre; esta replica es mas
+    // dura a proposito: Caducada mueve filas de un Aplica a otro.
     const string MES_VISTAS = @"
 CREATE FUNCTION dbo.fn_TicketAplica (@Categoria NVARCHAR(500), @TipoRelacion NVARCHAR(255), @Caducada NVARCHAR(100))
 RETURNS NVARCHAR(2)
@@ -243,24 +244,31 @@ BEGIN
 END;
 GO
 CREATE VIEW dbo.vw_TicketsMesBase AS
-SELECT t.CodigoTicket, t.FechaRegistro, Anio = YEAR(t.FechaRegistro), Mes = MONTH(t.FechaRegistro),
+SELECT t.CodigoTicket, t.FechaRegistro, t.FirmaSolucion,
+    Anio = CONVERT(INT, t.Calendar_Year), Mes = CONVERT(INT, t.Calendar_Month), t.Calendar_YearMonth,
     CategoriaV2 = dbo.fn_NormalizaCategoria(t.Categoria), C1 = dbo.fn_CategoriaC1(t.Categoria), C1C2 = dbo.fn_CategoriaC1C2(t.Categoria),
     Aplica = dbo.fn_TicketAplica(t.Categoria, t.TipoRelacion, t.Caducada),
     TipoRelacion = ISNULL(NULLIF(LTRIM(RTRIM(t.TipoRelacion)), N''), N'Sin tipo relacion'),
     TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''), N'Sin tipo'),
     t.Estado, t.Grupo
 FROM dbo.vw_Tickets AS t
-WHERE t.FechaRegistro IS NOT NULL;
+WHERE t.FechaRegistro IS NOT NULL
+
+AND NOT (
+    t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes')
+    AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart'
+AND Estado not in ('Rechazada')
+);
 GO
 CREATE VIEW dbo.vw_TBMesCAT AS
-SELECT b.Anio, b.Mes, [Categoria V2] = b.CategoriaV2, b.Aplica, [Tipo relación] = b.TipoRelacion,
+SELECT b.Anio, b.Mes, b.Calendar_YearMonth, [Categoria V2] = b.CategoriaV2, b.Aplica, [Tipo relación] = b.TipoRelacion,
     [Incidencia] = NULLIF(SUM(CASE WHEN b.TipoTicket = N'Incidencia' THEN 1 ELSE 0 END), 0),
     [Petición de Servicio] = NULLIF(SUM(CASE WHEN b.TipoTicket IN (N'Petición de Servicio', N'Peticion de Servicio') THEN 1 ELSE 0 END), 0),
     [SorIA Peticiones] = NULLIF(SUM(CASE WHEN b.TipoTicket = N'SorIA Peticiones' THEN 1 ELSE 0 END), 0),
     [SorIA Incidentes] = NULLIF(SUM(CASE WHEN b.TipoTicket = N'SorIA Incidentes' THEN 1 ELSE 0 END), 0),
     [Total general] = COUNT_BIG(*)
 FROM dbo.vw_TicketsMesBase AS b
-GROUP BY b.Anio, b.Mes, b.CategoriaV2, b.Aplica, b.TipoRelacion;";
+GROUP BY b.Anio, b.Mes, b.Calendar_YearMonth, b.CategoriaV2, b.Aplica, b.TipoRelacion;";
 
     // TI a TI en ~1/3 de los tickets (igual que prototipo_ti).
     const string TI = @"
@@ -366,6 +374,12 @@ FROM @fechas AS f CROSS JOIN @cats AS c CROSS JOIN @tipos AS t;";
         if (modo == "--pruebas") TextosValidadosEnQa(carpeta);
         // Las pruebas preguntan lo que decidiria el sitio con Experiencia.Resumen = 1.
         ExperienciaResumen.ActivoForzado = true;
+        if (modo == "--soria")
+        {
+            ExclusionSoria(carpeta);
+            Console.WriteLine(fallos == 0 ? "\nTODO OK" : "\n" + fallos + " FALLO(S)");
+            Environment.Exit(fallos == 0 ? 0 : 1);
+        }
         string db = null;
         try
         {
@@ -377,6 +391,7 @@ FROM @fechas AS f CROSS JOIN @cats AS c CROSS JOIN @tipos AS t;";
         }
         catch (Exception ex) { fallos++; Console.WriteLine("FALLA excepcion " + ex); }
         finally { if (db != null) BorrarBase(db); }
+        if (modo == "--pruebas") ExclusionSoria(carpeta);
         if (modo == "--pruebas") Compuerta();
         Info("comparaciones iguales solo sin mayusculas en la llave: " + grafia);
         Console.WriteLine(fallos == 0 ? "\nTODO OK" : "\n" + fallos + " FALLO(S)");
@@ -552,6 +567,105 @@ FROM @fechas AS f CROSS JOIN @cats AS c CROSS JOIN @tipos AS t;";
         var g = Publicada(cn);
         Igual("3y. MES " + anio + " del resumen recalculado = vw_TBMesCAT", VivoMes(cn, anio), ResMes(cn, g, anio));
         Igual("3z. SLOT del resumen recalculado = COMPLETA", VivoSlot(cn), ResSlot(cn, g, null));
+    }
+
+    // ---- 12. exclusion SorIA 'Desk, Smart' de vw_TicketsMesBase, en una base aparte
+    // La vw_Tickets de la replica (QA, 2026-11-28) ya saca toda FirmaSolucion 'Desk, Smart'
+    // y todo Estado 'Rechazada'; con ella la exclusion de las vistas base nunca quita nada
+    // y las secciones 2 y 11 no la ejercitan. Aqui vw_Tickets deja pasar esos tickets (como
+    // lo haria una vw_Tickets que cambie) para probar la logica de tres valores del WHERE:
+    // NOT (SorIA AND 'Desk, Smart' AND Estado NOT IN ('Rechazada')) deja Rechazada y saca
+    // NULL (el NOT da UNKNOWN) y cualquier otro Estado.
+    const string CAT_SORIA = "/Prueba SorIA/Estado/Hoja";
+
+    static List<string> DeCatSoria(List<string> filas, int saltar)
+    {
+        return filas.Select(f => string.Join("|", f.Split('|').Skip(saltar)))
+                    .Where(f => f.Split('|')[1].IndexOf("Prueba SorIA", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+    }
+
+    static string Conteos(List<string> filas)
+    {
+        return string.Join(";", filas.Select(f => { var p = f.Split('|'); return p[0] + ":" + string.Join("|", p.Skip(2)); }));
+    }
+
+    static void ExclusionSoria(string carpeta)
+    {
+        Console.WriteLine("\n==== 12. exclusion SorIA 'Desk, Smart' del mes (Estado Rechazada / NULL / otro)");
+        string db = "ResumenProto_soria_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+        try
+        {
+            CrearBase(db, carpeta, 20000);
+            using (var cn = Abrir(db))
+            {
+                var def = Convert.ToString(Escalar(cn, "SELECT OBJECT_DEFINITION(OBJECT_ID(N'dbo.vw_Tickets'))"));
+                foreach (var linea in new[] { "AND ISNULL(t.Estado, N'') <> N'Rechazada'", "AND ISNULL(t.FirmaSolucion, N'') <> N'Desk, Smart'" })
+                {
+                    if (def.Split(new[] { linea }, StringSplitOptions.None).Length != 2) throw new InvalidOperationException("vw_Tickets: se esperaba una sola vez " + linea);
+                    def = def.Replace(linea, "");
+                }
+                Exec(cn, Regex.Replace(def, @"CREATE\s+VIEW", "ALTER VIEW", RegexOptions.IgnoreCase));
+                Exec(cn, "EXEC sp_refreshview N'dbo.vw_TicketsSlotsBase'; EXEC sp_refreshview N'dbo.vw_TBSlotCAT'; EXEC sp_refreshview N'dbo.vw_TicketsMesBase'; EXEC sp_refreshview N'dbo.vw_TBMesCAT';");
+                Exec(cn, REGISTRAR);
+                // 3 tipos x 3 firmas x 3 estados, hace 3 dias (Slot 0, mes del año en curso).
+                Exec(cn, @"
+DECLARE @f DATETIME2(0) = DATEADD(HOUR, 12, CONVERT(DATETIME2(0), DATEADD(DAY, -3, CONVERT(DATE, DATEADD(HOUR, -6, SYSUTCDATETIME())))));
+INSERT dbo.Tickets (CodigoTicket, FechaRegistro, Grupo, Categoria, Tipo, TipoRelacion, Estado, Subestado, FirmaSolucion,
+                    TecnicoSegundaLinea, Tienda, Cliente, Sucursal, Titulo, FechaUltimaModificacion, FechaUltimaCargaDW)
+SELECT N'Z' + CONVERT(NVARCHAR(30), ROW_NUMBER() OVER (ORDER BY t.i, f.i, e.i)), @f, N'Grupo prueba SorIA', N'" + CAT_SORIA + @"',
+       t.t, N'Directa', e.e, N'S', f.f, N'T', N'Oficina', N'Otro', N'Su', N'SorIA', SYSDATETIME(), '2026-01-01'
+FROM (VALUES (1, N'SorIA Peticiones'), (2, N'SorIA Incidentes'), (3, N'Incidencia')) AS t(i, t)
+CROSS JOIN (VALUES (1, N'Desk, Smart'), (2, N'Usuario'), (3, NULL)) AS f(i, f)
+CROSS JOIN (VALUES (1, N'Rechazada'), (2, NULL), (3, N'Cerrado')) AS e(i, e);");
+                var fecha = Convert.ToDateTime(Escalar(cn, "SELECT MIN(FechaRegistro) FROM dbo.Tickets WHERE Categoria = N'" + CAT_SORIA + "'"));
+                int anio = fecha.Year, mes = fecha.Month;
+
+                Chk("12a. los 27 tickets de prueba llegan a vw_Tickets (la exclusion no ocurre antes)", "27",
+                    Convert.ToString(Escalar(cn, "SELECT COUNT(*) FROM dbo.vw_Tickets WHERE Categoria = N'" + CAT_SORIA + "'")));
+                Chk("12b. vw_TicketsMesBase (WHERE de QA): SorIA 'Desk, Smart' por Estado; los demas, todos", "Cerrado:0|NULL:0|Rechazada:2 / 21 de 21",
+                    Convert.ToString(Escalar(cn,
+                        "SELECT STRING_AGG(x, '|') WITHIN GROUP (ORDER BY x) FROM (SELECT x = ISNULL(t.Estado, N'NULL') + N':' + CONVERT(NVARCHAR(10), COUNT(b.CodigoTicket)) " +
+                        "FROM dbo.vw_Tickets AS t LEFT JOIN dbo.vw_TicketsMesBase AS b ON b.CodigoTicket = t.CodigoTicket " +
+                        "WHERE t.Categoria = N'" + CAT_SORIA + "' AND t.FirmaSolucion = N'Desk, Smart' AND t.Tipo LIKE N'SorIA%' GROUP BY t.Estado) AS q")) + " / " +
+                    Convert.ToString(Escalar(cn,
+                        "SELECT CONVERT(NVARCHAR(10), COUNT(b.CodigoTicket)) + N' de ' + CONVERT(NVARCHAR(10), COUNT(*)) FROM dbo.vw_Tickets AS t " +
+                        "LEFT JOIN dbo.vw_TicketsMesBase AS b ON b.CodigoTicket = t.CodigoTicket " +
+                        "WHERE t.Categoria = N'" + CAT_SORIA + "' AND NOT (ISNULL(t.FirmaSolucion, N'') = N'Desk, Smart' AND t.Tipo LIKE N'SorIA%')")));
+
+                // Inc|SorInc|Pet|SorPet|Total: 9 incidencias; 7 de cada SorIA (3 'Usuario' + 3 NULL + 1 'Desk, Smart' Rechazada).
+                string esperado = mes + ":9|7|0|7|23";
+                Chk("12c. MES en vivo (vw_TBMesCAT) de la categoria", esperado, Conteos(DeCatSoria(VivoMes(cn, anio), 0)));
+                var comb = Filas(cn, Cmd(LecturaCombinada(), anio), "");
+                Chk("12d. MES de LECTURA_COMBINADA", esperado, Conteos(DeCatSoria(comb.Where(f => f.StartsWith("1|")).ToList(), 1)));
+                Chk("12e. SLOT: LECTURA_SLOT_CAT y LECTURA_COMBINADA (la vista de SLOT excluye lo mismo)", "0:9|7|0|7|23 / 0:9|7|0|7|23",
+                    Conteos(DeCatSoria(VivoSlot(cn), 0)) + " / " + Conteos(DeCatSoria(comb.Where(f => f.StartsWith("0|")).ToList(), 1)));
+
+                // Sin el filtro nuevo, COMBINADA contaria los 4 excluidos: la prueba lo distingue.
+                const string FILTRO = "              AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') " +
+                                      "                       AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' AND t.Estado <> 'Rechazada') ";
+                var sinFiltro = LecturaCombinada();
+                if (sinFiltro.Split(new[] { FILTRO }, StringSplitOptions.None).Length != 2) throw new InvalidOperationException("LECTURA_COMBINADA: filtro SorIA no encontrado una sola vez");
+                sinFiltro = sinFiltro.Replace(FILTRO, "");
+                Chk("12f. (control) COMBINADA sin el filtro daria 27 en el mes: el caso detecta la falta", mes + ":9|9|0|9|27",
+                    Conteos(DeCatSoria(Filas(cn, Cmd(sinFiltro, anio), "").Where(f => f.StartsWith("1|")).ToList(), 1)));
+
+                ExperienciaQueries.CombinadaForzada = false;
+                var vo = SitioVol(cn, anio, null);
+                ExperienciaQueries.CombinadaForzada = null;
+                var vc = SitioVol(cn, anio, null);
+                Chk("12g. fuentes del sitio", "original|combinada", vo.Key + "|" + vc.Key);
+                Igual("12h. " + anio + " volumen combinada = original (lo que recibe Replegar)", vo.Value, vc.Value);
+
+                Chk("12i. calcular el resumen con estos tickets", "PUBLICADA|resumen", Calcular(cn).Split('|')[0] + "|" + Vigente(cn).Split('|')[0]);
+                var g = Publicada(cn);
+                Chk("12j. MES del resumen de la categoria", esperado, Conteos(DeCatSoria(ResMes(cn, g, anio), 0)));
+                Igual("12k. MES " + anio + " del resumen = vw_TBMesCAT", VivoMes(cn, anio), ResMes(cn, g, anio));
+                Igual("12l. SLOT del resumen = COMPLETA", VivoSlot(cn), ResSlot(cn, g, null));
+                Igual("12m. " + anio + " volumen del sitio con resumen = original", vo.Value, SitioVol(cn, anio, g).Value);
+            }
+        }
+        catch (Exception ex) { fallos++; Console.WriteLine("FALLA excepcion " + ex); }
+        finally { ExperienciaQueries.CombinadaForzada = null; BorrarBase(db); }
     }
 
     // ---- 4. definiciones, version y regla

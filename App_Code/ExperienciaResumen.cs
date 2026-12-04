@@ -30,7 +30,7 @@ public static class ExperienciaResumen
 
     // Sube cuando cambia que calcula o que guarda el resumen: una generacion de
     // otra version no se usa.
-    public const int VersionCalculo = 2;
+    public const int VersionCalculo = 3;
 
     // Prueba: reemplaza la lectura de Web.config (null = leer Web.config).
     internal static bool? ActivoForzado = null;
