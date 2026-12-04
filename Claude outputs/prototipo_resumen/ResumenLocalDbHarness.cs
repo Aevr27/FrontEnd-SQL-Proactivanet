@@ -14,8 +14,9 @@
 //   Resumen.exe --soria   "Claude outputs\prototipo_slot"                solo la seccion 12 (base aparte de 20,000 tickets)
 //   Resumen.exe --bench   "Claude outputs\prototipo_slot" <tickets> <reps>
 //   Resumen.exe --generar "Claude outputs\prototipo_resumen"            sql\50_experiencia_resumen_volumen(_rollback).sql, sql\diag\qa_sello_sha2.sql
-// sql\diag\qa_resumen_volumen.sql ya corrio en QA (2026-12-03) y no se vuelve a generar:
-// la seccion 0 solo comprueba que el SQL del sitio sigue siendo el que ese script valido.
+//                                                                       y @sqlCalculoDia de sql\diag\qa_resumen_volumen.sql
+// La seccion 0 comprueba que el SQL del sitio es el de los scripts de QA; un cambio
+// en CalculoDia obliga a volver a correr qa_resumen_volumen.sql (R2) en QA.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -958,7 +959,7 @@ CROSS JOIN (VALUES (1, N'Rechazada'), (2, NULL), (3, N'Cerrado')) AS e(i, e);");
     // ---- 0. el SQL del sitio es el que se valido en QA (sin base)
     static void TextosValidadosEnQa(string carpetaSlot)
     {
-        Console.WriteLine("\n==== 0. el SQL del sitio = el texto que corrio en QA (2026-12-03)");
+        Console.WriteLine("\n==== 0. el SQL del sitio = el de los scripts de QA");
         var diag = Path.GetFullPath(Path.Combine(carpetaSlot, @"..\..\sql\diag"));
         var equiv = File.ReadAllText(Path.Combine(diag, "qa_equivalencia_ti_a_ti.sql"), Encoding.UTF8);
         var resumen = File.ReadAllText(Path.Combine(diag, "qa_resumen_volumen.sql"), Encoding.UTF8);
@@ -1309,6 +1310,16 @@ CROSS JOIN (VALUES (1, N'Rechazada'), (2, NULL), (3, N'Cerrado')) AS e(i, e);");
             .Replace("__SQL_CALCULO_DIA__", Lit(ResumenSql.CalculoDia()));
         if (qa.Contains("__SQL_")) throw new InvalidOperationException("marcador sin reemplazar en la plantilla de QA");
         File.WriteAllText(Path.Combine(sql, @"diag\qa_sello_sha2.sql"), qa, utf8);
-        Console.WriteLine("escritos sql/50_experiencia_resumen_volumen.sql, sql/50_experiencia_resumen_volumen_rollback.sql y sql/diag/qa_sello_sha2.sql");
+        // R2 se reescribe solo en @sqlCalculoDia: los demas literales siguen siendo
+        // los que ya pasaron en QA (seccion 0 lo comprueba) y @sqlSello es la firma
+        // anterior, que ya no tiene fuente en C#.
+        var r2Ruta = Path.Combine(sql, @"diag\qa_resumen_volumen.sql");
+        var r2 = File.ReadAllText(r2Ruta, Encoding.UTF8);
+        const string ini = "DECLARE @sqlCalculoDia NVARCHAR(MAX) = ";
+        int i = r2.IndexOf(ini, StringComparison.Ordinal), j = r2.IndexOf("DECLARE @sqlCalculoCat ", StringComparison.Ordinal);
+        if (i < 0 || j < i || r2.IndexOf(ini, i + 1, StringComparison.Ordinal) >= 0) throw new InvalidOperationException("qa_resumen_volumen.sql: @sqlCalculoDia no encontrado una sola vez");
+        var fin = r2.Substring(i, j - i).EndsWith(";\r\n") ? ";\r\n" : ";\n";
+        File.WriteAllText(r2Ruta, r2.Substring(0, i) + ini + Lit(ResumenSql.CalculoDia()) + fin + r2.Substring(j), utf8);
+        Console.WriteLine("escritos sql/50_experiencia_resumen_volumen.sql, sql/50_experiencia_resumen_volumen_rollback.sql, sql/diag/qa_sello_sha2.sql y @sqlCalculoDia de sql/diag/qa_resumen_volumen.sql");
     }
 }
