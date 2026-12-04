@@ -71,15 +71,29 @@ public static class TicketTIaTI
     public static string Clase(SqlCommand cmd, string tipo, string c1, string cliente, string tienda)
     {
         Parametros(cmd);
-        string t = "ISNULL(" + tienda + ", N'')";
         string c = "LTRIM(RTRIM(" + c1 + ")) COLLATE Latin1_General_CI_AI";
+        return "(CASE WHEN " + EsPeticion(tipo) +
+               " AND (" + c + " = @TiServicio" +
+               " OR " + EsDeClienteSinTienda(cliente, tienda) + ")" +
+               " THEN CASE WHEN " + c + " = @TiPermisos THEN 2 ELSE 1 END ELSE 0 END)";
+    }
+
+    // Las dos partes de Clase que no dependen del C1, sueltas para la lectura
+    // de una pasada de ExperienciaTIaTI (que resuelve el C1 por grupo). Clase
+    // las arma igual que siempre: su texto no cambia.
+    public static string EsPeticion(string tipo)
+    {
+        return "LTRIM(RTRIM(" + tipo + ")) COLLATE Latin1_General_CI_AI = N'Peticion de Servicio'";
+    }
+
+    // Requiere @TiCliente (Parametros).
+    public static string EsDeClienteSinTienda(string cliente, string tienda)
+    {
+        string t = "ISNULL(" + tienda + ", N'')";
         string esTienda =
             "(" + t + " LIKE N'[0-9]%' OR " + t + " LIKE N'City Club%' OR " + t + " LIKE N'Cedis%'" +
             " OR " + t + " LIKE N'Cad[ 0-9]%' OR (" + t + " LIKE N'%[0-9]%' AND " + t + " NOT LIKE N'%[\\]%'))";
-        return "(CASE WHEN LTRIM(RTRIM(" + tipo + ")) COLLATE Latin1_General_CI_AI = N'Peticion de Servicio'" +
-               " AND (" + c + " = @TiServicio" +
-               " OR (" + cliente + " COLLATE Latin1_General_CI_AI LIKE @TiCliente AND NOT " + esTienda + "))" +
-               " THEN CASE WHEN " + c + " = @TiPermisos THEN 2 ELSE 1 END ELSE 0 END)";
+        return "(" + cliente + " COLLATE Latin1_General_CI_AI LIKE @TiCliente AND NOT " + esTienda + ")";
     }
 
     // SinTI: " AND (clase) = 0". Todos: cadena vacia.

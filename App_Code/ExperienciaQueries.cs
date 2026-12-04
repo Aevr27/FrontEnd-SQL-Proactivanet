@@ -9,10 +9,12 @@
 // DE DONDE SALE CADA COSA
 // -----------------------
 //   volumen por slot     lo que da dbo.vw_TBSlotCAT        (script "Descargar
-//                        (Slot, [Categoria V2]), leido     script v2 usando
-//                        de dbo.vw_Tickets en una pasada:  vw_Tickets.sql")
-//                        ver LECTURA_SLOT_CAT
-//   volumen por mes      dbo.vw_TBMesCAT                   (09_slots_por_mes.sql)
+//                        (Slot, [Categoria V2])            script v2 usando
+//                                                          vw_Tickets.sql")
+//   volumen por mes      lo que da dbo.vw_TBMesCAT         (09_slots_por_mes.sql)
+//                        Los dos en UNA pasada por dbo.vw_Tickets
+//                        (LECTURA_COMBINADA), o del resumen precalculado
+//                        (ExperienciaResumen); ver LeerVolumenPrincipal.
 //
 //   Los niveles C1 y C1&C2 ya NO se piden a vw_TBSlotC1 / _C2 ni a
 //   vw_TBMesC1 / _C2: se repliegan de las dos vistas de arriba (ver
@@ -53,8 +55,9 @@
 // UNA SOLA PASADA POR LAS VISTAS DE VOLUMEN
 // -----------------------------------------
 // De las seis vistas de volumen solo se leen DOS agregaciones: la de
-// vw_TBSlotCAT (reproducida sobre vw_Tickets, ver LECTURA_SLOT_CAT) y
-// vw_TBMesCAT. Las de C1 y C1&C2 se repliegan en memoria (ver Replegar).
+// vw_TBSlotCAT y la de vw_TBMesCAT, reproducidas sobre vw_Tickets en una sola
+// pasada (LECTURA_COMBINADA). Las de C1 y C1&C2 se repliegan en memoria (ver
+// Replegar).
 //
 // No es un atajo: las seis salen de la misma vista base y C1 / C1&C2 son
 // funcion pura de [Categoria V2] (fn_CategoriaC1 y fn_CategoriaC1C2 empiezan
@@ -164,6 +167,13 @@ public static partial class ExperienciaQueries
         {
             using (diag.Medir("cn_open")) cn.Open();
 
+            // El sello va primero: es la llave de la cache del volumen, dice si
+            // hay resumen utilizable (ExperienciaResumen) y, su
+            // MAX(FechaUltimaCargaDW), es el 'corte' de la pestana.
+            ExperienciaCache.Sello sello;
+            using (diag.Medir("corte")) sello = ExperienciaResumen.LeerSello(cn);
+            DateTime? corte = sello.Corte;
+
             // --- volumen ---------------------------------------------------
             // Solo se consultan las DOS vistas de grano fino. Las de C1 y de
             // C1&C2 se derivan de ellas en memoria (ver Replegar): son la
@@ -171,9 +181,18 @@ public static partial class ExperienciaQueries
             // web cuesta microsegundos contra los segundos que cuesta volver
             // a barrer dbo.Tickets. Ver la nota "UNA SOLA PASADA POR LAS
             // VISTAS DE VOLUMEN" en la cabecera.
-            // Las dos vistas con la misma lectura (ver VolumenDeColumnas).
-            var slotCat = LeerVolumenMedido(cn, "dbo.vw_TBSlotCAT", "Slot", "[Categoria V2]",  0, diag, "vol_slot");
-            var mesCat  = LeerVolumenMedido(cn, "dbo.vw_TBMesCAT",  "Mes",  "[Categoria V2]",  anio, diag, "vol_mes");
+            // Solo esto sale de la cache (ExperienciaCache): depende nada mas
+            // de dbo.Tickets. Iniciativas, dueños y efectividad se leen
+            // siempre. Nadie modifica estas listas ni sus filas (Replegar
+            // arma filas nuevas). De donde salen: LeerVolumenPrincipal.
+            var volumen = ExperienciaCache.Obtener(
+                "vol|" + anio.ToString(CultureInfo.InvariantCulture) + "|" + sello.Llave(),
+                diag.Activo,
+                () => LeerVolumenPrincipal(cn, anio, sello.Generacion, diag));
+            ExperienciaCache.Anunciar("exp_fuente", volumen.Fuente);
+            ExperienciaCache.Anunciar("exp_resumen", sello.Razon);
+            var slotCat = volumen.Slot;
+            var mesCat  = volumen.Mes;
 
             List<Volumen> slotC1, slotC2, mesC1, mesC2;
             using (var t = diag.Medir("replegar"))
@@ -192,8 +211,6 @@ public static partial class ExperienciaQueries
                 detalle = LeerIniciativasMedido(cn, hoy, null, diag);
                 t.Filas(detalle.Count);
             }
-            DateTime? corte;
-            using (diag.Medir("corte")) corte = LeerFechaCorte(cn);
 
             // --- ensamblado -------------------------------------------------
             // Un solo directorio de dueños para todo el payload: resolver la
@@ -395,6 +412,159 @@ public static partial class ExperienciaQueries
         "GROUP BY g.Slot, g.Llave " +
         "ORDER BY g.Llave DESC, g.Slot DESC";
 
+    // LA LECTURA SLOT + MES DEL AÑO, EN UNA PASADA
+    // --------------------------------------------
+    // Da lo mismo que LECTURA_SLOT_CAT mas "vw_TBMesCAT WHERE Anio = @anio" (en
+    // QA, 2026-12-03, sin el filtro SorIA de abajo: 15,848 filas identicas,
+    // sql/diag/qa_equivalencia_ti_a_ti.sql P2; 4.0 s contra 3.0 + 8.9 s; con el
+    // filtro, P2 falta correrlo en QA), barriendo dbo.vw_Tickets UNA vez:
+    //   - el WHERE es el de vw_TicketsMesBase (QA, 2026-11-27): FechaRegistro IS
+    //     NOT NULL y sin las SorIA de 'Desk, Smart' no rechazadas. Va tal cual,
+    //     sin ISNULL en Estado: con Estado NULL el NOT (...) da UNKNOWN y la vista
+    //     tambien deja fuera esa fila. El de vw_TicketsSlotsBase se vuelve la
+    //     columna EnSlot, y la fila de SLOT solo cuenta las EnSlot = 1. Mes es
+    //     NULL fuera de @anio;
+    //   - mismo truco que LECTURA_SLOT_CAT: se agrupa por la categoria cruda
+    //     exacta (BIN2) y se normaliza una vez por grupo;
+    //   - GROUPING SETS separa SLOT y mes sobre el agregado chico.
+    // ACOPLAMIENTO: las mismas copias que LECTURA_SLOT_CAT, mas el WHERE de
+    // vw_TicketsMesBase y las condiciones de tipo de vw_TBMesCAT. Si cambian,
+    // cambiar esto y volver a correr qa_equivalencia_ti_a_ti.sql (P2).
+    // Claude outputs/prototipo_resumen comprueba que el texto sigue siendo el
+    // mismo que lleva ese script.
+    private const string LECTURA_COMBINADA =
+        "SELECT EsMes = GROUPING(g.Slot), Periodo = CASE WHEN GROUPING(g.Slot) = 0 THEN g.Slot ELSE g.Mes END, Llave = g.Llave, " +
+        "       Inc = SUM(g.Inc), SorInc = SUM(g.SorInc), Pet = SUM(g.Pet), SorPet = SUM(g.SorPet), Total = SUM(g.Total) " +
+        "FROM (SELECT c.Slot, c.Mes, c.EnSlot, Llave = dbo.fn_NormalizaCategoria(c.Categoria COLLATE DATABASE_DEFAULT), " +
+        "             c.Inc, c.SorInc, c.Pet, c.SorPet, c.Total " +
+        "      FROM (SELECT t.Slot, Mes = CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END, " +
+        "                   EnSlot = CASE WHEN t.Slot IS NOT NULL AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') " +
+        "                                 AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' AND t.Estado <> 'Rechazada') THEN 1 ELSE 0 END, " +
+        "                   Categoria = CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2, " +
+        "                   Inc = SUM(CASE WHEN x.TipoTicket = N'Incidencia' THEN 1 ELSE 0 END), " +
+        "                   SorInc = SUM(CASE WHEN x.TipoTicket = N'SorIA Incidentes' THEN 1 ELSE 0 END), " +
+        "                   Pet = SUM(CASE WHEN x.TipoTicket IN (N'Petición de Servicio', N'Peticion de Servicio') THEN 1 ELSE 0 END), " +
+        "                   SorPet = SUM(CASE WHEN x.TipoTicket = N'SorIA Peticiones' THEN 1 ELSE 0 END), " +
+        "                   Total = COUNT_BIG(*) " +
+        "            FROM dbo.vw_Tickets AS t " +
+        "            CROSS APPLY (SELECT TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''), N'Sin tipo')) AS x " +
+        "            WHERE t.FechaRegistro IS NOT NULL " +
+        "              AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') " +
+        "                       AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' AND t.Estado <> 'Rechazada') " +
+        "            GROUP BY t.Slot, CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END, " +
+        "                     CASE WHEN t.Slot IS NOT NULL AND NOT (t.Tipo IN ('SorIA Peticiones', 'SorIA Incidentes') " +
+        "                          AND ISNULL(t.FirmaSolucion, '') = 'Desk, Smart' AND t.Estado <> 'Rechazada') THEN 1 ELSE 0 END, " +
+        "                     CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2) AS c) AS g " +
+        "GROUP BY GROUPING SETS ((g.EnSlot, g.Slot, g.Llave), (g.Mes, g.Llave)) " +
+        "HAVING (GROUPING(g.Slot) = 0 AND g.EnSlot = 1) OR (GROUPING(g.Slot) = 1 AND g.Mes IS NOT NULL) " +
+        "ORDER BY EsMes, Llave DESC, Periodo DESC";
+
+    // Interruptores de Web.config para volver a las lecturas de antes sin
+    // desplegar (por omision, las nuevas: su equivalencia ya paso en QA).
+    public const string LLAVE_LECTURA_COMBINADA = "Experiencia.LecturaCombinada";
+    public const string LLAVE_TI_UNA_PASADA = "Experiencia.TiUnaPasada";
+
+    // Pruebas: fijan el interruptor o reemplazan el SQL nuevo (para forzar su falla).
+    internal static bool? CombinadaForzada = null, TiUnaPasadaForzada = null;
+    internal static string SqlCombinadaForzado = null, SqlTiUnaPasadaForzado = null;
+
+    private static bool Interruptor(string llave, bool? forzado)
+    {
+        if (forzado.HasValue) return forzado.Value;
+        try { return (System.Configuration.ConfigurationManager.AppSettings[llave] ?? "1").Trim() != "0"; }
+        catch (System.Configuration.ConfigurationErrorsException) { return true; }
+    }
+
+    // Lo que guarda la cache del volumen: las filas finas y de donde salieron
+    // (Server-Timing exp_fuente: resumen, combinada u original, con "-tras-errorN"
+    // si la anterior no pudo correr).
+    private sealed class VolumenLeido
+    {
+        public List<Volumen> Slot, Mes;
+        public string Fuente;
+    }
+
+    // Del resumen si hay generacion utilizable; si no, la pasada combinada; y si
+    // esa esta apagada o no puede correr, las dos lecturas de siempre. Cualquiera
+    // da las mismas filas. Un tiempo agotado NO cae a la siguiente (ver
+    // ExperienciaResumen.EsTiempoAgotado).
+    private static VolumenLeido LeerVolumenPrincipal(SqlConnection cn, int anio, int? generacion, DiagnosticoTiempos diag)
+    {
+        string tras = "";
+        if (generacion.HasValue)
+        {
+            try
+            {
+                var r = new VolumenLeido { Slot = new List<Volumen>(), Mes = new List<Volumen>(), Fuente = "resumen" };
+                LeerFilasVolumen(ExperienciaResumen.Comando(cn, ExperienciaResumen.Slot(), generacion.Value, anio), diag, "vol_res_slot", r.Slot, null);
+                LeerFilasVolumen(ExperienciaResumen.Comando(cn, ExperienciaResumen.Mes(), generacion.Value, anio), diag, "vol_res_mes", r.Mes, null);
+                return r;
+            }
+            catch (SqlException ex)
+            {
+                if (ExperienciaResumen.EsTiempoAgotado(ex)) throw;
+                tras = "-tras-error" + ex.Number.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+        if (Interruptor(LLAVE_LECTURA_COMBINADA, CombinadaForzada))
+        {
+            try
+            {
+                var r = new VolumenLeido { Slot = new List<Volumen>(), Mes = new List<Volumen>(), Fuente = "combinada" + tras };
+                using (var cmd = new SqlCommand(SqlCombinadaForzado ?? LECTURA_COMBINADA, cn))
+                {
+                    cmd.CommandType = CommandType.Text;
+                    cmd.Parameters.Add("@anio", SqlDbType.Int).Value = anio;
+                    LeerFilasVolumen(cmd, diag, "vol_comb", r.Slot, r.Mes);
+                }
+                return r;
+            }
+            catch (SqlException ex)
+            {
+                if (ExperienciaResumen.EsTiempoAgotado(ex)) throw;
+                tras = "-tras-error" + ex.Number.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+        return new VolumenLeido
+        {
+            Slot = LeerVolumenMedido(cn, "dbo.vw_TBSlotCAT", "Slot", "[Categoria V2]",  0, diag, "vol_slot"),
+            Mes  = LeerVolumenMedido(cn, "dbo.vw_TBMesCAT",  "Mes",  "[Categoria V2]",  anio, diag, "vol_mes"),
+            Fuente = "original" + tras,
+        };
+    }
+
+    // Recorre filas (Periodo, Llave, Inc, SorInc, Pet, SorPet, Total). Con mes
+    // distinto de null la primera columna es EsMes (LECTURA_COMBINADA) y reparte.
+    // Sin periodo o sin llave la fila no se usa, como siempre.
+    private static void LeerFilasVolumen(SqlCommand cmd, DiagnosticoTiempos diag, string prefijo,
+                                         List<Volumen> slot, List<Volumen> mes)
+    {
+        int k = mes != null ? 1 : 0;
+        var tExec = diag.Medir(prefijo + "_exec");
+        using (var rd = cmd.ExecuteReader())
+        {
+            tExec.Dispose();
+            using (var tRead = diag.Medir(prefijo + "_read"))
+            {
+                int n = 0;
+                while (rd.Read())
+                {
+                    if (rd.IsDBNull(k) || rd.IsDBNull(k + 1))
+                        continue;
+                    var destino = mes != null && Convert.ToInt32(rd.GetValue(0), CultureInfo.InvariantCulture) == 1 ? mes : slot;
+                    destino.Add(VolumenDeColumnas(
+                        Convert.ToInt32(rd.GetValue(k), CultureInfo.InvariantCulture),
+                        Convert.ToString(rd.GetValue(k + 1)),
+                        Entero(rd.GetValue(k + 2)), Entero(rd.GetValue(k + 3)),
+                        Entero(rd.GetValue(k + 4)), Entero(rd.GetValue(k + 5)),
+                        Entero(rd.GetValue(k + 6))));
+                    n++;
+                }
+                tRead.Filas(n);
+            }
+        }
+    }
+
     // Lee una de las seis vistas de agregado. Todas tienen la misma forma;
     // lo unico que cambia es como se llama la primera columna (Slot o Mes) y
     // la de categoria (C1, [C1&C2] o [Categoria V2]).
@@ -453,28 +623,7 @@ public static partial class ExperienciaQueries
             cmd.CommandType = CommandType.Text;
             if (anio > 0)
                 cmd.Parameters.AddWithValue("@anio", anio);
-
-            var tExec = diag.Medir(prefijo + "_exec");
-            using (var rd = cmd.ExecuteReader())
-            {
-                tExec.Dispose();
-                using (var tRead = diag.Medir(prefijo + "_read"))
-                {
-                    while (rd.Read())
-                    {
-                        if (rd.IsDBNull(0) || rd.IsDBNull(1))
-                            continue;
-
-                        filas.Add(VolumenDeColumnas(
-                            Convert.ToInt32(rd.GetValue(0), CultureInfo.InvariantCulture),
-                            Convert.ToString(rd.GetValue(1)),
-                            Entero(rd.GetValue(2)), Entero(rd.GetValue(3)),
-                            Entero(rd.GetValue(4)), Entero(rd.GetValue(5)),
-                            Entero(rd.GetValue(6))));
-                    }
-                    tRead.Filas(filas.Count);
-                }
-            }
+            LeerFilasVolumen(cmd, diag, prefijo, filas, null);
         }
 
         return filas;
@@ -1072,16 +1221,6 @@ public static partial class ExperienciaQueries
     // Los dueños (dbo.CatCategoriaDueno) y el Manager de cada Service Owner
     // (dbo.CatPersona) ya no se leen aqui: los lee y los resuelve
     // DirectorioOrganizacional, que es compartido por todo el tablero.
-
-    private static DateTime? LeerFechaCorte(SqlConnection cn)
-    {
-        using (var cmd = new SqlCommand("SELECT MAX(FechaUltimaCargaDW) FROM dbo.Tickets", cn))
-        {
-            var v = cmd.ExecuteScalar();
-            if (v == null || v is DBNull) return null;
-            return Convert.ToDateTime(v, CultureInfo.InvariantCulture);
-        }
-    }
 
     // ------------------------------------------------------------------
     // 4) Export de tickets (handlers/experiencia_exportar.ashx)
