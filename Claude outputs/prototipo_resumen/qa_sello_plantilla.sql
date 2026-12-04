@@ -47,7 +47,7 @@ DECLARE @sqlCalculoDia NVARCHAR(MAX) = __SQL_CALCULO_DIA__;
 -- El registro de definiciones que compara usp_Exp_ResumenVigente en cada peticion.
 DECLARE @sqlDefiniciones NVARCHAR(MAX) = N'SELECT COUNT(*), HASHBYTES(''SHA2_256'', STRING_AGG(CONVERT(VARCHAR(66), HASHBYTES(''SHA2_256'', OBJECT_DEFINITION(OBJECT_ID(o))), 1), ''|''))
 FROM (VALUES (N''dbo.vw_Tickets''), (N''dbo.vw_TicketsSlotsBase''), (N''dbo.vw_TicketsMesBase''), (N''dbo.vw_TBSlotCAT''), (N''dbo.vw_TBMesCAT''),
-             (N''dbo.fn_NormalizaCategoria''), (N''dbo.fn_CategoriaC1'')) AS v(o)';
+             (N''dbo.fn_NormalizaCategoria''), (N''dbo.fn_CategoriaC1''), (N''dbo.fn_TicketAplica'')) AS v(o)';
 
 IF OBJECT_ID(N'tempdb..#bench') IS NOT NULL DROP TABLE #bench;
 IF OBJECT_ID(N'tempdb..#sello') IS NOT NULL DROP TABLE #sello;
@@ -65,24 +65,26 @@ SELECT Paso = 'S0 entorno', Servidor = @@SERVERNAME, Base = DB_NAME(), Cuenta = 
 FROM sys.databases AS d WHERE d.database_id = DB_ID();
 
 SELECT Paso = 'S0 columnas de la firma', Columna = c.name, Tipo = TYPE_NAME(c.user_type_id), c.max_length, c.is_nullable, c.is_computed,
-       Esperado = CASE c.name WHEN N'FechaRegistro' THEN N'datetime2' WHEN N'FechaUltimaCargaDW' THEN N'datetime2' WHEN N'VersionFila' THEN N'int' ELSE N'nvarchar' END,
-       Coincide = CASE WHEN TYPE_NAME(c.user_type_id) = CASE c.name WHEN N'FechaRegistro' THEN N'datetime2' WHEN N'FechaUltimaCargaDW' THEN N'datetime2' WHEN N'VersionFila' THEN N'int' ELSE N'nvarchar' END THEN 'SI' ELSE 'NO' END
+       Esperado = CASE c.name WHEN N'FechaRegistro' THEN N'datetime2' WHEN N'FechaUltimaCargaDW' THEN N'datetime2' WHEN N'VersionFila' THEN N'int' WHEN N'Caducada' THEN N'bit' ELSE N'nvarchar' END,
+       Coincide = CASE WHEN TYPE_NAME(c.user_type_id) = CASE c.name WHEN N'FechaRegistro' THEN N'datetime2' WHEN N'FechaUltimaCargaDW' THEN N'datetime2' WHEN N'VersionFila' THEN N'int' WHEN N'Caducada' THEN N'bit' ELSE N'nvarchar' END THEN 'SI' ELSE 'NO' END
 FROM sys.columns AS c
 WHERE c.object_id = OBJECT_ID(N'dbo.Tickets')
-  AND c.name IN (N'CodigoTicket', N'FechaRegistro', N'Grupo', N'Categoria', N'TipoRelacion', N'Estado', N'FirmaSolucion', N'Tipo', N'Cliente', N'Tienda',
+  AND c.name IN (N'CodigoTicket', N'FechaRegistro', N'Grupo', N'Categoria', N'TipoRelacion', N'Estado', N'FirmaSolucion', N'Tipo', N'Cliente', N'Tienda', N'Caducada',
                  N'FechaUltimaCargaDW', N'VersionFila')
 ORDER BY c.name;
 
 -- Columnas de vw_Tickets que leen las vistas base del volumen. Las que entran en un
 -- WHERE, un CASE o un GROUP BY que llega a los conteos deben estar en la firma (o ser
 -- Slot, que sale de FechaRegistro). Las que solo se SELECCIONAN y nadie usa en el
--- volumen salen "NO - REVISAR" sin ser un problema: en la definicion del 2026-11-30
--- eran Subestado, TecnicoSegundaLinea y FechaUltimaCargaDW. vw_Tickets es t.*: lo que
+-- volumen salen "NO - REVISAR" sin ser un problema: en QA (2026-12-03) eran Subestado,
+-- TecnicoSegundaLinea y FechaUltimaCargaDW. vw_Tickets es t.*: lo que
 -- ELLA filtra se revisa a mano en su texto (siguiente resultado).
 BEGIN TRY
     SELECT DISTINCT Paso = 'S0 columnas leidas por las vistas', Vista = v.o, Columna = r.referenced_minor_name,
            EnFirma = CASE WHEN r.referenced_minor_name IN (N'CodigoTicket', N'FechaRegistro', N'Grupo', N'Categoria', N'TipoRelacion', N'Estado',
-                                                           N'FirmaSolucion', N'Tipo', N'Cliente', N'Tienda', N'Slot') THEN 'SI' ELSE 'NO - REVISAR' END
+                                                           N'FirmaSolucion', N'Tipo', N'Cliente', N'Tienda', N'Caducada', N'Slot') THEN 'SI'
+                          -- Calendar_*: vw_Tickets las saca de FechaRegistro.
+                          WHEN r.referenced_minor_name LIKE N'Calendar[_]%' THEN 'SI (de FechaRegistro)' ELSE 'NO - REVISAR' END
     FROM (VALUES (N'dbo.vw_TicketsSlotsBase'), (N'dbo.vw_TicketsMesBase')) AS v(o)
     CROSS APPLY sys.dm_sql_referenced_entities(v.o, N'OBJECT') AS r
     WHERE r.referenced_minor_name IS NOT NULL AND r.referenced_entity_name IN (N'vw_Tickets', N'Tickets')

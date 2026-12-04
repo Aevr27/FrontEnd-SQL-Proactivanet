@@ -95,7 +95,8 @@ CROSS APPLY (SELECT H = HASHBYTES('SHA2_256',
         + ISNULL(CONVERT(BINARY(2), DATALENGTH(t.FirmaSolucion)) + CONVERT(VARBINARY(8000), t.FirmaSolucion), 0xFFFF)
         + ISNULL(CONVERT(BINARY(2), DATALENGTH(t.Tipo)) + CONVERT(VARBINARY(8000), t.Tipo), 0xFFFF)
         + ISNULL(CONVERT(BINARY(2), DATALENGTH(t.Cliente)) + CONVERT(VARBINARY(8000), t.Cliente), 0xFFFF)
-        + ISNULL(CONVERT(BINARY(2), DATALENGTH(t.Tienda)) + CONVERT(VARBINARY(8000), t.Tienda), 0xFFFF))) AS h;
+        + ISNULL(CONVERT(BINARY(2), DATALENGTH(t.Tienda)) + CONVERT(VARBINARY(8000), t.Tienda), 0xFFFF)
+        + ISNULL(0x01 + CONVERT(BINARY(1), t.Caducada), 0x00))) AS h;
 GO
 /* Definiciones actuales contra las registradas. Solo dentro de los procedimientos
    (EXECUTE AS OWNER): la cuenta del sitio no necesita VIEW DEFINITION. */
@@ -374,7 +375,7 @@ GO
 DELETE dbo.ExpResumenDefinicion;
 INSERT dbo.ExpResumenDefinicion (Objeto, HashEsperado)
 SELECT v.Objeto, HASHBYTES('SHA2_256', OBJECT_DEFINITION(OBJECT_ID(v.Objeto)))
-FROM (VALUES (N'dbo.vw_Tickets'), (N'dbo.vw_TicketsSlotsBase'), (N'dbo.vw_TicketsMesBase'), (N'dbo.vw_TBSlotCAT'), (N'dbo.vw_TBMesCAT'), (N'dbo.fn_NormalizaCategoria'), (N'dbo.fn_CategoriaC1'), (N'dbo.fn_Exp_SelloLigero'), (N'dbo.fn_Exp_FirmaTickets'), (N'dbo.usp_Exp_CalcularResumenVolumen')) AS v(Objeto);
+FROM (VALUES (N'dbo.vw_Tickets'), (N'dbo.vw_TicketsSlotsBase'), (N'dbo.vw_TicketsMesBase'), (N'dbo.vw_TBSlotCAT'), (N'dbo.vw_TBMesCAT'), (N'dbo.fn_NormalizaCategoria'), (N'dbo.fn_CategoriaC1'), (N'dbo.fn_TicketAplica'), (N'dbo.fn_Exp_SelloLigero'), (N'dbo.fn_Exp_FirmaTickets'), (N'dbo.usp_Exp_CalcularResumenVolumen')) AS v(Objeto);
 GO
 /* Permisos (cuentas reales; NO se ejecutan aqui):
    GRANT SELECT  ON dbo.ExpResumenDia                   TO [cuenta_del_sitio];

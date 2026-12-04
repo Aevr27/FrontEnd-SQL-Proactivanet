@@ -230,11 +230,22 @@ public static class ResumenLocalDbHarness
     }
 
     // ================================================================ base de prueba
+    // Como en QA (S0 de qa_sello_sha2.sql, 2026-12-03): Aplica de vw_TicketsMesBase sale
+    // de dbo.fn_TicketAplica(Categoria, TipoRelacion, Caducada). El cuerpo de QA no esta
+    // en ningun repositorio: esta replica solo hace que Caducada mueva filas de un Aplica
+    // a otro, que es lo que las pruebas necesitan ejercitar.
     const string MES_VISTAS = @"
+CREATE FUNCTION dbo.fn_TicketAplica (@Categoria NVARCHAR(500), @TipoRelacion NVARCHAR(255), @Caducada NVARCHAR(100))
+RETURNS NVARCHAR(2)
+AS
+BEGIN
+    RETURN CASE WHEN @Caducada IN (N'1', N'True') THEN N'No' ELSE N'Si' END;
+END;
+GO
 CREATE VIEW dbo.vw_TicketsMesBase AS
 SELECT t.CodigoTicket, t.FechaRegistro, Anio = YEAR(t.FechaRegistro), Mes = MONTH(t.FechaRegistro),
     CategoriaV2 = dbo.fn_NormalizaCategoria(t.Categoria), C1 = dbo.fn_CategoriaC1(t.Categoria), C1C2 = dbo.fn_CategoriaC1C2(t.Categoria),
-    Aplica = CONVERT(NVARCHAR(2), N'Si'),
+    Aplica = dbo.fn_TicketAplica(t.Categoria, t.TipoRelacion, t.Caducada),
     TipoRelacion = ISNULL(NULLIF(LTRIM(RTRIM(t.TipoRelacion)), N''), N'Sin tipo relacion'),
     TipoTicket = ISNULL(NULLIF(LTRIM(RTRIM(t.Tipo)), N''), N'Sin tipo'),
     t.Estado, t.Grupo
@@ -304,12 +315,17 @@ FROM @fechas AS f CROSS JOIN @cats AS c CROSS JOIN @tipos AS t;";
         using (var cn = Abrir(db))
         {
             Exec(cn, File.ReadAllText(Path.Combine(carpeta, "fixture_esquema.sql"), Encoding.UTF8));
+            // Caducada: bit de dbo.Tickets en QA (la replica no la trae); vw_Tickets es t.*.
+            Exec(cn, "ALTER TABLE dbo.Tickets ADD Caducada BIT NULL");
+            Exec(cn, "EXEC sp_refreshview N'dbo.vw_Tickets'");
             Exec(cn, MES_VISTAS);
             // __MIXTAS__ = 1: grafias que solo difieren en mayusculas (grupos mixtos en _CI).
             Exec(cn, File.ReadAllText(Path.Combine(carpeta, "fixture_datos.sql"), Encoding.UTF8)
                         .Replace("__N__", n.ToString(CultureInfo.InvariantCulture)).Replace("__MIXTAS__", "1"));
             Exec(cn, TI);
             Exec(cn, BORDES);
+            Exec(cn, "UPDATE dbo.Tickets SET Caducada = CASE WHEN ABS(CHECKSUM(CodigoTicket)) % 17 = 0 THEN NULL " +
+                     "WHEN ABS(CHECKSUM(CodigoTicket)) % 5 = 0 THEN 1 ELSE 0 END");
             // Como en QA: VersionFila la sube el upsert del ETL (la replica no la trae).
             Exec(cn, "ALTER TABLE dbo.Tickets ADD VersionFila INT NOT NULL CONSTRAINT DF_Tickets_VersionFila DEFAULT (1)");
             // Reloj de prueba para el Slot (NULL = el real).
@@ -455,6 +471,9 @@ FROM @fechas AS f CROSS JOIN @cats AS c CROSS JOIN @tipos AS t;";
             new[] { "3c7. UPDATE de TipoRelacion", "UPDATE dbo.Tickets SET TipoRelacion = N'Otra' WHERE CodigoTicket = N'T00000011'", "resumen", "INVALIDADA" },
             new[] { "3c8. Cliente NULL -> '' (NULL distinto de vacio)", "UPDATE dbo.Tickets SET Cliente = N'' WHERE CodigoTicket = (SELECT MIN(CodigoTicket) FROM dbo.Tickets WHERE Cliente IS NULL)", "resumen", "INVALIDADA" },
             new[] { "3c9. espacio al final de Tienda", "UPDATE dbo.Tickets SET Tienda = Tienda + N' ' WHERE CodigoTicket = (SELECT MIN(CodigoTicket) FROM dbo.Tickets WHERE Tienda IS NOT NULL)", "resumen", "INVALIDADA" },
+            new[] { "3c10. UPDATE de Caducada (solo Aplica de vw_TicketsMesBase)",
+                    "UPDATE dbo.Tickets SET Caducada = CASE WHEN Caducada = 1 THEN 0 ELSE 1 END WHERE CodigoTicket = N'T00000012'", "resumen", "INVALIDADA" },
+            new[] { "3c11. Caducada NULL -> 0", "UPDATE dbo.Tickets SET Caducada = 0 WHERE CodigoTicket = (SELECT MIN(CodigoTicket) FROM dbo.Tickets WHERE Caducada IS NULL)", "resumen", "INVALIDADA" },
             new[] { "3d. intercambio de Categoria entre dos tickets",
                     "UPDATE t SET Categoria = CASE t.CodigoTicket WHEN N'T00000200' THEN o.b ELSE o.a END FROM dbo.Tickets AS t " +
                     "CROSS JOIN (SELECT a = MAX(CASE WHEN CodigoTicket = N'T00000200' THEN Categoria END), b = MAX(CASE WHEN CodigoTicket = N'T00000201' THEN Categoria END) " +
@@ -488,6 +507,8 @@ FROM @fechas AS f CROSS JOIN @cats AS c CROSS JOIN @tipos AS t;";
                 antes.Split('|')[0] + "|" + despues.Split('|')[0] + "|" + verif + "|" + trasVerif);
         }
 
+        CaducadaMes(cn);
+
         // Escritor distinto: otra cuenta con solo db_datawriter (como PROACTIVANETAD en QA).
         Calcular(cn);
         Exec(cn, "CREATE USER escritor_prueba WITHOUT LOGIN; ALTER ROLE db_datawriter ADD MEMBER escritor_prueba; ALTER ROLE db_datareader ADD MEMBER escritor_prueba;");
@@ -508,6 +529,29 @@ FROM @fechas AS f CROSS JOIN @cats AS c CROSS JOIN @tipos AS t;";
             (new[] { "RETIRADA", "INVALIDADA" }.Contains(Convert.ToString(Escalar(cn, "SELECT g.Estado FROM dbo.ExpResumenGeneracion g JOIN dbo.ExpResumenPublicado p ON p.Anterior = g.GeneracionId")))));
         Chk("3s. la firma SHA2 es determinista (dos lecturas seguidas iguales)", "True",
             (Fila(cn, "SELECT * FROM dbo.fn_Exp_FirmaTickets()") == Fila(cn, "SELECT * FROM dbo.fn_Exp_FirmaTickets()")).ToString());
+    }
+
+    // Caducada solo cambia el Aplica de vw_TicketsMesBase. El sitio suma vw_TBMesCAT
+    // sobre todos los Aplica, asi que MES y SLOT no cambian de valor; lo que importa
+    // es que el resumen no se siga sirviendo sin haberlo comprobado.
+    static void CaducadaMes(SqlConnection cn)
+    {
+        const int anio = 2026;
+        Calcular(cn);
+        var cod = Convert.ToString(Escalar(cn, "SELECT MIN(CodigoTicket) FROM dbo.vw_Tickets WHERE YEAR(FechaRegistro) = " + anio + " AND Caducada = 0"));
+        const string APLICA = "SELECT COUNT_BIG(*) FROM dbo.vw_TicketsMesBase WHERE Anio = 2026 AND Aplica = N'No'";
+        var slot0 = VivoSlot(cn); var mes0 = VivoMes(cn, anio); var no0 = Convert.ToInt64(Escalar(cn, APLICA));
+        Exec(cn, "UPDATE dbo.Tickets SET Caducada = 1 WHERE CodigoTicket = N'" + cod + "'");
+        Chk("3t. Caducada 0 -> 1 en un ticket de " + anio + ": el ticket cambia de Aplica en vw_TicketsMesBase", "1",
+            (Convert.ToInt64(Escalar(cn, APLICA)) - no0).ToString(CultureInfo.InvariantCulture));
+        Chk("3u. ...el sello ligero no lo ve; la verificacion SHA2 si, y el sitio va en vivo", "resumen|INVALIDADA|vivo-invalidada",
+            Vigente(cn).Split('|')[0] + "|" + Verificar(cn).Split('|')[0] + "|" + Vigente(cn));
+        Igual("3v. MES " + anio + " en vivo no cambia de valor (el sitio suma todos los Aplica)", mes0, VivoMes(cn, anio));
+        Igual("3w. SLOT en vivo no cambia (vw_TicketsSlotsBase no lee Caducada)", slot0, VivoSlot(cn));
+        Chk("3x. recalcular publica y vuelve a resumen", "PUBLICADA|resumen", Calcular(cn).Split('|')[0] + "|" + Vigente(cn).Split('|')[0]);
+        var g = Publicada(cn);
+        Igual("3y. MES " + anio + " del resumen recalculado = vw_TBMesCAT", VivoMes(cn, anio), ResMes(cn, g, anio));
+        Igual("3z. SLOT del resumen recalculado = COMPLETA", VivoSlot(cn), ResSlot(cn, g, null));
     }
 
     // ---- 4. definiciones, version y regla
@@ -1108,7 +1152,7 @@ FROM @fechas AS f CROSS JOIN @cats AS c CROSS JOIN @tipos AS t;";
                      "FirmaCierreRevocacion NVARCHAR(200) NULL, ResponsableUltimaModificacion NVARCHAR(200) NULL, NotificadoPor NVARCHAR(200) NULL, " +
                      "FechaEstimadaOlaUc DATETIME2(0) NULL, TiempoResolucion NVARCHAR(50) NULL, TiempoAtencionHorasMin NVARCHAR(50) NULL, " +
                      "TiempoPrimeraRespuestaHorasMin NVARCHAR(50) NULL, IntentosSolucion INT NULL, TiempoPrimeraRespuesta NVARCHAR(50) NULL, " +
-                     "TiempoAtencion NVARCHAR(50) NULL, Caducada BIT NULL, RegistradoPor NVARCHAR(200) NULL, ReasignacionesGrupo INT NULL, " +
+                     "TiempoAtencion NVARCHAR(50) NULL, RegistradoPor NVARCHAR(200) NULL, ReasignacionesGrupo INT NULL, " +
                      "CausaRaizGrupos NVARCHAR(200) NULL, CausaRaizFenix NVARCHAR(200) NULL, QA_MensajeError NVARCHAR(MAX) NULL, QA_Frecuencia NVARCHAR(200) NULL, " +
                      "QA_Aplicacion NVARCHAR(200) NULL, QA_PasoAPaso NVARCHAR(MAX) NULL, QARe_Causa NVARCHAR(MAX) NULL, QARe_UsuarioConfirmo NVARCHAR(50) NULL, " +
                      "QARe_AplicaOtrosCasos NVARCHAR(50) NULL, QARe_GenerarArticulo NVARCHAR(50) NULL, QARe_VerificoClasificacion NVARCHAR(50) NULL, " +
