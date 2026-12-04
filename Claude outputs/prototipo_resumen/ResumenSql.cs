@@ -29,7 +29,7 @@ public static class ResumenSql
     // o su frescura.
     public static readonly string[] Definiciones = {
         "dbo.vw_Tickets", "dbo.vw_TicketsSlotsBase", "dbo.vw_TicketsMesBase", "dbo.vw_TBSlotCAT", "dbo.vw_TBMesCAT",
-        "dbo.fn_NormalizaCategoria", "dbo.fn_CategoriaC1",
+        "dbo.fn_NormalizaCategoria", "dbo.fn_CategoriaC1", "dbo.fn_TicketAplica",
         "dbo.fn_Exp_SelloLigero", "dbo.fn_Exp_FirmaTickets", "dbo.usp_Exp_CalcularResumenVolumen" };
 
     // ---- calculo: (dia, categoria cruda) -> 12 conteos. Usa @TiServicio, @TiCliente, @TiPermisos ----
@@ -99,9 +99,15 @@ public static class ResumenSql
     // bytes 1-8 y 9-16 del hash como BIGINT: no depende del orden (sin ordenar 1M
     // filas) y un cambio se pierde solo si la suma de las diferencias da 0 en las
     // DOS mitades (~2^-128 para cambios que nadie busca a proposito).
-    // Columnas: las que leen las salidas. Tienda es calculada (de NotificadoPor);
-    // Grupo y TipoRelacion no cambian ningun conteo hoy, pero las vistas base las
-    // exponen: entran para que un cambio de vista que las use no quede ciego.
+    // Columnas: las que leen las vistas del volumen. Tienda es calculada (de
+    // NotificadoPor). Grupo y TipoRelacion no cambian ningun conteo hoy, pero las
+    // vistas base las exponen: entran para que un cambio de vista que las use no
+    // quede ciego. Caducada (bit) entra por lo mismo: vw_TicketsMesBase la pasa a
+    // dbo.fn_TicketAplica para su columna Aplica (S0 de qa_sello_sha2.sql en QA,
+    // 2026-12-03). Hoy el sitio suma vw_TBMesCAT sobre todos los Aplica y el
+    // calculo no la usa, pero el ETL la cambia sola (entra en HashFila) y otro
+    // proceso tambien podria: sin ella en la firma, ese cambio no se veria.
+    // Va como 0x01 + su byte, o 0x00 si es NULL.
     // Los VARBINARY(8000) concatenados se truncarian pasando 8,000 bytes: con los
     // tipos de QA (nvarchar de 100 a 500) una fila llega a ~4,700.
     static readonly string[] FIRMA_COLUMNAS_TEXTO = { "CodigoTicket", "Grupo", "Categoria", "TipoRelacion", "Estado", "FirmaSolucion", "Tipo", "Cliente", "Tienda" };
@@ -115,6 +121,7 @@ public static class ResumenSql
             ser.Append("ISNULL(CONVERT(BINARY(2), DATALENGTH(t.").Append(c).Append(")) + CONVERT(VARBINARY(8000), t.").Append(c).Append("), 0xFFFF)");
             if (c == "CodigoTicket") ser.Append("\n        + ISNULL(0x01 + CONVERT(BINARY(8), t.FechaRegistro), 0x00)");
         }
+        ser.Append("\n        + ISNULL(0x01 + CONVERT(BINARY(1), t.Caducada), 0x00)");
         return "SELECT Tickets = COUNT_BIG(*),\n" +
                "       FirmaA = SUM(CONVERT(DECIMAL(38, 0), CONVERT(BIGINT, SUBSTRING(h.H, 1, 8)))),\n" +
                "       FirmaB = SUM(CONVERT(DECIMAL(38, 0), CONVERT(BIGINT, SUBSTRING(h.H, 9, 8))))\n" +
@@ -127,7 +134,7 @@ public static class ResumenSql
     public static string FirmaChecksumSelect()
     {
         return "SELECT Tickets = COUNT_BIG(*), " +
-               "Firma = SUM(CONVERT(DECIMAL(38, 0), BINARY_CHECKSUM(t.CodigoTicket, t.FechaRegistro, t.Grupo, t.Categoria, t.TipoRelacion, t.Estado, t.FirmaSolucion, t.Tipo, t.Cliente, t.Tienda)) " +
+               "Firma = SUM(CONVERT(DECIMAL(38, 0), BINARY_CHECKSUM(t.CodigoTicket, t.FechaRegistro, t.Grupo, t.Categoria, t.TipoRelacion, t.Estado, t.FirmaSolucion, t.Tipo, t.Cliente, t.Tienda, t.Caducada)) " +
                "* (CONVERT(DECIMAL(38, 0), BINARY_CHECKSUM(t.CodigoTicket)) * 2 + 4294967297)) " +
                "FROM dbo.Tickets AS t";
     }
