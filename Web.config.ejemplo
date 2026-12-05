@@ -124,6 +124,13 @@
          este ejemplo, en el repositorio, en el HTML ni en el JavaScript. -->
     <add key="GlpiApiUrl"               value="" />
 
+    <!-- Gestion de incidentes (incidentes/ y handlers/incidentes_*;
+         App_Code/AccesoIncidentes.cs). Solo "true" lo enciende; cualquier
+         otro valor o ausente = 404 en todas sus rutas. Encenderlo SOLO
+         despues de aplicar sql/51 + 51 permisos e inicializar el primer
+         administrador del modulo (ver sql/51_incidentes.sql). -->
+    <add key="IncidentesHabilitado"     value="false" />
+
     <!-- Admin -> Iniciativas (admin/iniciativas.html y los handlers
          admin_iniciativas_*). Cuentas Windows autorizadas, DOMINIO\cuenta,
          separadas por ";". Sin distinguir mayusculas. Una entrada sin

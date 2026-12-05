@@ -1,0 +1,37 @@
+<%@ WebHandler Language="C#" Class="IncidentesLista" %>
+
+// incidentes_lista.ashx - lista de incidentes VISIBLES para quien pregunta.
+//
+//   GET ?severidad=SEV1,SEV2&estado=ABIERTO&categoria=RED&desde=aaaa-mm-dd&hasta=aaaa-mm-dd
+//   -> { catalogos: { severidades, categorias },
+//        incidentes: [ ... hasta 500, activos primero, por severidad ... ],
+//        resumen: { Total, Activos, Criticos, Altos, Resueltos7 } }
+//   Filtro vacio = todos. Fechas = dias de Mexico sobre la fecha de registro.
+//   El resumen es de todo lo visible, sin filtros.
+//
+// Rol: cualquiera del modulo (LECTOR en adelante). Los restringidos los
+// filtra inc.usp_Incidente_Listar con la identidad de IIS.
+// Errores {error, tipo}: 400 filtro invalido, 403, 404 (modulo apagado), 500.
+
+using System.Collections.Generic;
+using System.Web;
+
+public class IncidentesLista : IHttpHandler
+{
+    public void ProcessRequest(HttpContext context)
+    {
+        if (!AccesoIncidentes.Exigir(context, AccionIncidentes.Ver)) return;
+        IncidentesHttp.Responder(context, "incidentes_lista.ashx", delegate
+        {
+            var q = context.Request.QueryString;
+            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET.");
+            var filtros = IncidentesContrato.Filtros(q["severidad"], q["estado"], q["categoria"], q["desde"], q["hasta"]);
+            var actor = AccesoIncidentes.Identidad(context).Original;
+            var salida = IncidentesQueries.Listar(actor, filtros);
+            salida["catalogos"] = IncidentesQueries.Catalogos();
+            return salida;
+        });
+    }
+
+    public bool IsReusable { get { return false; } }
+}
