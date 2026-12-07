@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!--
+  glpi/index.html - Cargador de catalogos GLPI de PRUEBA, etapa 1.
+  Solo ADM y apagado (404) sin GlpiApiUrl en Web.config: App_Code/AccesoGlpi.cs.
+  En esta etapa la pagina no llama a GLPI; ver el encabezado de glpi.js.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cargador de catálogos GLPI</title>
+<link rel="stylesheet" href="glpi.css">
+</head>
+<body>
+<header class="top">
+  <h1><small>Soriana · GLPI · prueba · etapa 1</small>Cargador de catálogos</h1>
+  <span class="conn">Sin conexión a GLPI en esta etapa</span>
+  <nav class="tabs" role="tablist" aria-label="Secciones">
+    <button role="tab" id="tab-cat" aria-selected="true" aria-controls="view-cat">Catálogos</button>
+    <button role="tab" id="tab-help" aria-selected="false" aria-controls="view-help">Ayuda</button>
+  </nav>
+</header>
+<main>
+  <section id="view-cat" role="tabpanel" aria-labelledby="tab-cat">
+    <div class="layout">
+      <aside class="menu" id="menu" aria-label="Catálogos"></aside>
+      <div class="panel" id="panel"></div>
+    </div>
+  </section>
+
+  <section id="view-help" role="tabpanel" aria-labelledby="tab-help" hidden>
+    <div class="panel">
+      <h2>Ayuda</h2>
+      <p>Para cada catálogo: <b>1.</b> elígelo en el menú, <b>2.</b> descarga la plantilla de Excel (precargada donde aplica), <b>3.</b> ajústala y <b>4.</b> súbela para validarla.</p>
+      <h3>Qué hace esta etapa</h3>
+      <ul>
+        <li>Genera plantillas y valida archivos sólo en el navegador: columnas obligatorias, valores Sí/No, duplicados y padres de las rutas.</li>
+        <li>No se conecta a GLPI. La conexión, las credenciales y la entidad destino se configurarán en el servidor; nunca se capturan en esta página.</li>
+        <li>«Categorías SorIA (Phiqus)» trae las 14 categorías de la hoja «Phiqus» de la Matriz de categorías de SorIA, más sus niveles padre.</li>
+      </ul>
+      <h3>Orden de carga recomendado</h3>
+      <ol>
+        <li>Ubicaciones → Grupos</li>
+        <li>Orígenes de la solicitud, tipos de solución, motivos de espera, categorías de tareas, calendarios</li>
+        <li>Categorías ITIL (usan los grupos)</li>
+        <li>Tipos de aplicación → Aplicaciones; Proveedores</li>
+      </ol>
+      <h3>Cómo decidirá crear o actualizar</h3>
+      <p>Al simular, el cargador leerá los registros existentes del tipo de objeto. En catálogos jerárquicos compara la ruta completa (por ejemplo «Soria &gt; SAP &gt; Alta de usuarios»); en los demás, el nombre.</p>
+      <h3>Referencias a otros catálogos</h3>
+      <p>Columnas como «Grupo técnico» o «Tipo» se escriben con el nombre o la ruta del registro referido; el cargador buscará su ID en GLPI. El catálogo referido debe cargarse antes.</p>
+    </div>
+  </section>
+</main>
+<script src="../assets/js/escape.js"></script>
+<script src="vendor/xlsx.mini.min.js"></script>
+<script src="datos-torus.js"></script>
+<script src="datos-soria.js"></script>
+<script src="glpi.js"></script>
+</body>
+</html>
