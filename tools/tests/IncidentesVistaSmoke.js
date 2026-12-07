@@ -29,5 +29,22 @@ check('sin criticos no hay aviso', null, V.textoCriticos(0));
 check('aviso singular', 'Hay 1 incidente crítico (SEV1) activo.', V.textoCriticos(1));
 check('aviso plural', 'Hay 4 incidentes críticos (SEV1) activos.', V.textoCriticos(4));
 
+// Token: los bits de version (4) y variante (10xx) los pone la funcion, sea
+// cual sea el azar; sin ellos SQL Server lo acepta igual, pero ya no es un v4.
+check('uuid ceros -> v4 valido', '00000000-0000-4000-8000-000000000000', V.uuidDesdeBytes(new Uint8Array(16)));
+check('uuid unos -> v4 valido', 'ffffffff-ffff-4fff-bfff-ffffffffffff', V.uuidDesdeBytes(new Uint8Array(16).fill(255)));
+const entrada = new Uint8Array(16);
+V.uuidDesdeBytes(entrada);
+check('uuid no altera los bytes de entrada', 0, entrada[6]);
+
+check('afectados sin filas', '', V.afectadosJson([]));
+check('afectados solo fila vacia', '', V.afectadosJson([{ tipo: 'TIENDA', clave: ' ', descripcion: '' }]));
+check('afectados recorta y clave vacia = null', '[{"tipo":"CEDIS","clave":null,"descripcion":"CEDIS Monterrey"}]',
+  V.afectadosJson([{ tipo: 'CEDIS', clave: '', descripcion: '  CEDIS Monterrey ' }]));
+check('afectados con clave y sin descripcion se manda (lo rechaza el servidor)', '[{"tipo":"TIENDA","clave":"0123","descripcion":""}]',
+  V.afectadosJson([{ tipo: 'TIENDA', clave: '0123', descripcion: '' }]));
+
+check('ahora Mexico (cruza dia hacia atras)', '2025-12-31T20:30', V.ahoraMexicoLocal(Date.parse('2026-01-01T02:30:45Z')));
+
 console.log(fallos === 0 ? 'OK ' + pasados : fallos + ' FALLOS');
 process.exit(fallos === 0 ? 0 : 1);

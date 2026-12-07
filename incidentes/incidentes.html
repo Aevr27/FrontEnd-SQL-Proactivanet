@@ -1,20 +1,20 @@
 <!DOCTYPE html>
 <!--
-  incidentes/incidentes.html - Gestion de incidentes (fase 1: base).
+  incidentes/incidentes.html - Gestion de incidentes.
 
   Mismo contrato de montaje que tecnicos/: este archivo es la pagina suelta y
   la fuente de la pestaña "Incidentes" de dashboard.html. TableroIncidentes
   (dashboard.js) le quita <script> y <link>, desarma #tab-incidentes y lo
   monta en su contenedor. Ids con prefijo "inc-" (incidentes.js: $()).
 
-  Lee handlers/incidentes_sesion, _lista, _detalle y _roles. Todo lo que se
-  ve aqui sale del servidor: no hay datos de ejemplo. Lo que la sesion dice
-  que no se puede (administrar roles) solo se esconde; cada handler vuelve a
-  decidir (App_Code/AccesoIncidentes.cs).
+  Lee handlers/incidentes_sesion, _lista, _detalle y _roles, y registra con
+  incidentes_guardar. Todo lo que se ve aqui sale del servidor: no hay datos
+  de ejemplo. Lo que la sesion dice que no se puede (registrar, administrar
+  roles) solo se esconde; cada handler vuelve a decidir
+  (App_Code/AccesoIncidentes.cs).
 
-  Fase 1: lista, filtros, detalle de solo lectura y roles. Registrar,
-  actualizar y asignar existen en el servidor (incidentes_guardar) pero su
-  interfaz es de la siguiente fase.
+  Actualizar y asignar existen en el servidor (incidentes_guardar) pero aun
+  no tienen interfaz.
 -->
 <html lang="es">
 <head>
@@ -45,6 +45,7 @@
         <p class="inc-sub">Incidentes mayores que afectan la operación: tiendas, CEDIS, corporativo, red, POS, sistemas y seguridad.</p>
       </div>
       <div class="acciones-top">
+        <button type="button" class="btn chico" id="inc-btn-nuevo" hidden disabled>Registrar incidente</button>
         <button type="button" class="btn linea chico" id="inc-btn-actualizar" title="Volver a consultar con los mismos filtros">Actualizar</button>
         <div class="estado" id="inc-estado"></div>
       </div>
@@ -61,6 +62,57 @@
       <span class="inc-banner-ico" aria-hidden="true">▲</span>
       <span id="inc-banner-texto"></span>
     </div>
+
+    <!-- Solo COORDINADOR y ADMIN (permisos.crear; usp_Incidente_Crear lo exige).
+         Los catalogos salen de la primera respuesta de la lista. -->
+    <section class="card inc-alta" id="inc-alta" aria-labelledby="inc-tit-alta" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-tit-alta">Registrar incidente</h3>
+        <button type="button" class="btn linea chico" id="inc-alta-cerrar" title="Ocultar; lo capturado se conserva">Cerrar</button>
+      </div>
+      <form id="inc-alta-form" class="inc-form" autocomplete="off">
+        <div class="campo inc-completo">
+          <label for="inc-al-titulo">Título <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <input id="inc-al-titulo" maxlength="200" required>
+        </div>
+        <div class="campo">
+          <label for="inc-al-severidad">Severidad <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <select id="inc-al-severidad" data-nativo required><option value="">Elige…</option></select>
+        </div>
+        <div class="campo">
+          <label for="inc-al-categoria">Categoría <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <select id="inc-al-categoria" data-nativo required><option value="">Elige…</option></select>
+        </div>
+        <div class="campo">
+          <label for="inc-al-inicio">Inicio del impacto (hora de México)</label>
+          <input type="datetime-local" id="inc-al-inicio">
+        </div>
+        <div class="campo inc-check">
+          <label><input type="checkbox" id="inc-al-restr"> Restringido</label>
+          <span class="inc-nota" id="inc-al-restr-nota">Solo lo ven quienes tienen «Ve restringidos», quien lo registra y sus participantes.</span>
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-desc">Descripción</label>
+          <textarea id="inc-al-desc" maxlength="4000" rows="4"></textarea>
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-impacto">Impacto en el negocio</label>
+          <textarea id="inc-al-impacto" maxlength="1000" rows="3"></textarea>
+        </div>
+        <fieldset class="inc-completo inc-afectados">
+          <legend>Afectados</legend>
+          <p class="inc-nota">Tiendas, CEDIS, sistemas o servicios. La clave es opcional (p. ej. número de tienda); la descripción es obligatoria en cada fila. Filas vacías no se envían.</p>
+          <div id="inc-al-afectados"></div>
+          <button type="button" class="btn linea chico" id="inc-al-agregar">Agregar afectado</button>
+        </fieldset>
+        <div class="inc-completo inc-form-acciones">
+          <button class="btn" type="submit" id="inc-al-enviar">Registrar</button>
+          <button class="btn gris" type="reset">Limpiar</button>
+          <p class="inc-msg" id="inc-alta-msg" role="status"></p>
+        </div>
+      </form>
+    </section>
+    <p class="inc-msg" id="inc-alta-ok" role="status" hidden></p>
 
     <!-- Activos / Criticos / Altos / Resueltos: conteos del servidor sobre lo
          visible. Tiempos medios: reservados para cuando exista el ciclo de

@@ -75,6 +75,26 @@ header.top #inc-estado:empty { display: none; }
 .inc-ev-fecha { color: var(--muted); font-variant-numeric: tabular-nums; }
 .inc-proxima { margin-top: 14px; font-style: italic; }
 
+/* ---- Alta ---- */
+/* .btn y .card fijan display: sin esto el atributo hidden no esconde nada. */
+#inc-btn-nuevo[hidden], .inc-alta[hidden], #inc-alta-ok[hidden] { display: none; }
+.inc-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; align-items: start; }
+.inc-form .campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.inc-form .inc-completo { grid-column: 1 / -1; }
+.inc-form .inc-check label { display: flex; flex-direction: row; gap: 6px; align-items: center; margin-top: 20px; }
+.inc-form input:not([type="checkbox"]), .inc-form select, .inc-form textarea {
+  padding: 6px 8px; border: 1px solid var(--ctrl-line, var(--line)); border-radius: 6px; font: inherit; width: 100%; box-sizing: border-box;
+}
+.inc-form textarea { resize: vertical; }
+.inc-oblig { color: var(--rojo); }
+.inc-afectados { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px 12px; margin: 0; }
+.inc-afectados legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
+.inc-af-fila { display: grid; grid-template-columns: 150px 160px 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+@media (max-width: 640px) { .inc-af-fila { grid-template-columns: 1fr 1fr; } }
+.inc-form-acciones { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.inc-form-acciones .inc-msg { margin: 0; }
+#inc-alta-ok { margin: 0 0 var(--gap-bloque, 16px); }
+
 /* ---- Roles ---- */
 #inc-roles[hidden] { display: none; }
 .inc-rol-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-bottom: 8px; }

@@ -1,9 +1,10 @@
 /* =========================================================================
-   incidentes/incidentes.js - Gestion de incidentes (fase 1).
+   incidentes/incidentes.js - Gestion de incidentes.
 
    1. Puro (IncidentesVista): formato y armado de consultas, sin DOM; lo
       prueba tools/tests/IncidentesVistaSmoke.js.
-   2. Tablero: sesion -> lista -> detalle, y roles para ADMIN del modulo.
+   2. Tablero: sesion -> lista -> detalle, alta para COORDINADOR / ADMIN y
+      roles para ADMIN del modulo.
 
    Lo que la sesion dice solo esconde controles: cada handler decide de nuevo
    en el servidor. Todo texto del servidor entra por Escape.escapar o
@@ -78,10 +79,42 @@
     return n === 1 ? 'Hay 1 incidente crítico (SEV1) activo.' : 'Hay ' + n + ' incidentes críticos (SEV1) activos.';
   }
 
+  // 16 bytes aleatorios -> GUID v4 en texto (el token de la captura).
+  function uuidDesdeBytes(bytes) {
+    var b = Array.prototype.slice.call(bytes, 0, 16);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    var h = b.map(function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+
+  // Filas del formulario -> el JSON de `afectados` de incidentes_guardar, o ''
+  // si no hay ninguna. Una fila sin clave ni descripcion es la que se agrego y
+  // no se lleno: no se manda. Con clave y sin descripcion SI se manda, para que
+  // el servidor la rechace con su mensaje en vez de perderla en silencio.
+  function afectadosJson(filas) {
+    var salida = [];
+    (filas || []).forEach(function (f) {
+      var clave = String(f.clave || '').trim(), desc = String(f.descripcion || '').trim();
+      if (!clave && !desc) return;
+      salida.push({ tipo: f.tipo, clave: clave || null, descripcion: desc });
+    });
+    return salida.length ? JSON.stringify(salida) : '';
+  }
+
+  // "Ahora" en hora de Mexico como valor de <input type="datetime-local">:
+  // el tope del inicio del impacto (la base rechaza el futuro, 51627).
+  function ahoraMexicoLocal(ms) {
+    var d = new Date(ms + DESFASE_MS);
+    return d.getUTCFullYear() + '-' + dos(d.getUTCMonth() + 1) + '-' + dos(d.getUTCDate()) +
+      'T' + dos(d.getUTCHours()) + ':' + dos(d.getUTCMinutes());
+  }
+
   raiz.IncidentesVista = {
     fechaHora: fechaHora, estadoTexto: estadoTexto, tipoAfectado: tipoAfectado,
     claseSeveridad: claseSeveridad, activo: activo, consulta: consulta, entero: entero,
-    textoCriticos: textoCriticos, ROLES: ROLES,
+    textoCriticos: textoCriticos, ROLES: ROLES, TIPOS_AFECTADO: TIPOS_AFECTADO,
+    uuidDesdeBytes: uuidDesdeBytes, afectadosJson: afectadosJson, ahoraMexicoLocal: ahoraMexicoLocal,
   };
 
   // ============================================================ 2. tablero
@@ -96,6 +129,7 @@
   var API_LISTA = ruta('incidentes_lista.ashx');
   var API_DETALLE = ruta('incidentes_detalle.ashx');
   var API_ROLES = ruta('incidentes_roles.ashx');
+  var API_GUARDAR = ruta('incidentes_guardar.ashx');
 
   var PREFIJO = 'inc-';
   function $(id) { return document.getElementById(PREFIJO + id); }
@@ -137,6 +171,7 @@
   var sesion = null;
   var enVuelo = 0, cargadoUnaVez = false, catalogosPuestos = false;
   var detalleAbierto = null;
+  var categoriasSeguridad = {};
 
   // -------------------------------------------------------------- lista
   function elegidos(id) {
@@ -149,21 +184,27 @@
     };
   }
 
+  function opcion(select, valor, texto, titulo) {
+    var o = document.createElement('option');
+    o.value = valor; o.textContent = texto;
+    if (titulo) o.title = titulo;
+    select.appendChild(o);
+  }
+
   function ponerCatalogos(c) {
     if (catalogosPuestos || !c) return;
     catalogosPuestos = true;
-    var sev = $('f-severidad'), cat = $('f-categoria');
     (c.severidades || []).forEach(function (s) {
-      var o = document.createElement('option');
-      o.value = s.Codigo; o.textContent = s.Codigo + ' · ' + s.Nombre;
-      sev.appendChild(o);
+      opcion($('f-severidad'), s.Codigo, s.Codigo + ' · ' + s.Nombre);
+      opcion($('al-severidad'), s.Codigo, s.Codigo + ' · ' + s.Nombre, s.Descripcion);
     });
     (c.categorias || []).forEach(function (s) {
-      var o = document.createElement('option');
-      o.value = s.Clave; o.textContent = s.Nombre;
-      cat.appendChild(o);
+      opcion($('f-categoria'), s.Clave, s.Nombre);
+      opcion($('al-categoria'), s.Clave, s.Nombre);
+      if (s.EsSeguridad) categoriasSeguridad[s.Clave] = true;
     });
     if (raiz.Desplegable) raiz.Desplegable.montar($('filtros'));
+    $('btn-nuevo').disabled = false;
   }
 
   function pintarResumen(r) {
@@ -305,6 +346,115 @@
     });
   }
 
+  // --------------------------------------------------------------- alta
+  // El token identifica UNA captura: se conserva en los reintentos (un envio
+  // que llego a la base pero cuya respuesta se perdio regresa el mismo
+  // incidente, nuevo=false, en vez de duplicarlo) y se renueva al registrar o
+  // limpiar. crypto.randomUUID solo existe en contexto seguro (https o
+  // localhost); getRandomValues existe tambien en http con nombre de host.
+  var tokenAlta = null, enviandoAlta = false, restrAutomatico = false;
+
+  function nuevoToken() {
+    var b = new Uint8Array(16);
+    raiz.crypto.getRandomValues(b);
+    return uuidDesdeBytes(b);
+  }
+
+  function msgAlta(texto, error) {
+    var m = $('alta-msg');
+    m.textContent = texto || '';
+    m.classList.toggle('inc-msg-error', !!error);
+  }
+
+  function agregarAfectado() {
+    var caja = $('al-afectados');
+    if (caja.children.length >= 200) { msgAlta('Más de 200 afectados: usa uno agrupado (p. ej. una región).', true); return; }
+    var fila = document.createElement('div');
+    fila.className = 'inc-af-fila';
+    fila.innerHTML =
+      '<select data-nativo data-campo="tipo" aria-label="Tipo de afectado">' +
+        Object.keys(TIPOS_AFECTADO).map(function (k) { return '<option value="' + k + '">' + esc(TIPOS_AFECTADO[k]) + '</option>'; }).join('') +
+      '</select>' +
+      '<input data-campo="clave" maxlength="50" placeholder="Clave (opcional)" aria-label="Clave del afectado">' +
+      '<input data-campo="descripcion" maxlength="200" placeholder="Descripción" aria-label="Descripción del afectado">' +
+      '<button type="button" class="btn linea chico" data-quitar>Quitar</button>';
+    caja.appendChild(fila);
+    fila.querySelector('[data-campo="clave"]').focus();
+  }
+
+  function leerAfectados() {
+    return Array.prototype.map.call($('al-afectados').children, function (fila) {
+      var v = function (n) { return fila.querySelector('[data-campo="' + n + '"]').value; };
+      return { tipo: v('tipo'), clave: v('clave'), descripcion: v('descripcion') };
+    });
+  }
+
+  // Seguridad siempre se guarda restringida (usp_Incidente_Crear): el control
+  // lo muestra marcado y fijo para que no parezca que se puede elegir.
+  function sincronizarRestringido() {
+    var restr = $('al-restr');
+    var seg = !!categoriasSeguridad[$('al-categoria').value];
+    if (seg) {
+      if (!restr.checked) { restr.checked = true; restrAutomatico = true; }
+    } else if (restrAutomatico) {
+      restr.checked = false; restrAutomatico = false;
+    }
+    restr.disabled = seg;
+    $('al-restr-nota').textContent = seg
+      ? 'Los incidentes de seguridad siempre son restringidos.'
+      : 'Solo lo ven quienes tienen «Ve restringidos», quien lo registra y sus participantes.';
+  }
+
+  function abrirAlta() {
+    $('alta-ok').hidden = true;
+    $('alta').hidden = false;
+    $('al-inicio').max = ahoraMexicoLocal(Date.now());
+    if (!tokenAlta) tokenAlta = nuevoToken();
+    $('alta').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('al-titulo').focus({ preventScroll: true });
+  }
+
+  // Lo que form.reset() no conoce. Corre desde el evento reset: no llamar
+  // reset() aqui.
+  function limpiarAlta() {
+    $('al-afectados').innerHTML = '';
+    restrAutomatico = false;
+    sincronizarRestringido();
+    msgAlta('');
+    tokenAlta = nuevoToken();
+  }
+
+  function registrar(ev) {
+    ev.preventDefault();
+    if (enviandoAlta) return;
+    if (!tokenAlta) tokenAlta = nuevoToken();
+    enviandoAlta = true;
+    $('al-enviar').disabled = true;
+    msgAlta('Registrando…');
+    return enviar(API_GUARDAR + '?accion=crear', {
+      token: tokenAlta,
+      titulo: $('al-titulo').value, severidad: $('al-severidad').value, categoria: $('al-categoria').value,
+      descripcion: $('al-desc').value, impacto: $('al-impacto').value, inicio_impacto: $('al-inicio').value,
+      restringido: $('al-restr').checked ? '1' : '0', afectados: afectadosJson(leerAfectados()),
+    }).then(function (r) {
+      var d = r.datos || {};
+      $('alta-form').reset();
+      limpiarAlta();
+      $('alta').hidden = true;
+      var ok = $('alta-ok');
+      ok.textContent = d.nuevo
+        ? 'Incidente registrado.'
+        : 'Esa captura ya se había registrado; se muestra el incidente que ya existía (lo que cambiaste después no se guardó).';
+      ok.hidden = false;
+      return cargar(false).then(function () { return abrirDetalle(d.idIncidente, false); });
+    }, function (err) {
+      msgAlta(err.message, true);
+    }).then(function () {
+      enviandoAlta = false;
+      $('al-enviar').disabled = false;
+    });
+  }
+
   // -------------------------------------------------------------- roles
   function msgRoles(texto, error) {
     var m = $('roles-msg');
@@ -387,6 +537,19 @@
     });
     $('det-cerrar').addEventListener('click', function () { detalleAbierto = null; $('detalle').hidden = true; });
     $('rol-alta').addEventListener('submit', altaRol);
+    $('btn-nuevo').addEventListener('click', abrirAlta);
+    $('alta-cerrar').addEventListener('click', function () { $('alta').hidden = true; });
+    $('alta-form').addEventListener('submit', registrar);
+    // El evento reset llega ANTES de que el navegador limpie los campos: lo
+    // demas se ajusta despues, con los campos ya vacios.
+    $('alta-form').addEventListener('reset', function () { setTimeout(limpiarAlta, 0); });
+    $('al-categoria').addEventListener('change', sincronizarRestringido);
+    $('al-restr').addEventListener('change', function () { restrAutomatico = false; });
+    $('al-agregar').addEventListener('click', agregarAfectado);
+    $('al-afectados').addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-quitar]');
+      if (b) b.closest('.inc-af-fila').remove();
+    });
     $('roles-tbody').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-guardar]');
       if (b && !b.disabled) guardarRol(b.closest('tr'));
@@ -408,6 +571,7 @@
         if (raiz.DatosInfo) DatosInfo.mensaje($('estado'), 'Sin acceso');
         return null;
       }
+      if (sesion.permisos && sesion.permisos.crear) $('btn-nuevo').hidden = false;
       if (sesion.permisos && sesion.permisos.administrarRoles) {
         $('roles').hidden = false;
         cargarRoles();
