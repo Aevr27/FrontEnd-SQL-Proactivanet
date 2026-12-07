@@ -127,6 +127,14 @@ public static class IncidentesQueries
 
     private static List<List<Dictionary<string, object>>> Ejecutar(string procedimiento, Action<SqlCommand> parametros)
     {
+        return Ejecutar(procedimiento, parametros, Fila);
+    }
+
+    // fila: el mapeo de cada registro. El historico usa el suyo
+    // (IncidentesHistorico.Fila): sus fechas no son UTC.
+    internal static List<List<Dictionary<string, object>>> Ejecutar(string procedimiento, Action<SqlCommand> parametros,
+                                                                  Func<IDataRecord, Dictionary<string, object>> fila)
+    {
         var resultados = new List<List<Dictionary<string, object>>>();
         using (var cn = new SqlConnection(DashboardDb.CadenaConexion()))
         using (var cmd = new SqlCommand(procedimiento, cn))
@@ -139,7 +147,7 @@ public static class IncidentesQueries
                 do
                 {
                     var filas = new List<Dictionary<string, object>>();
-                    while (reader.Read()) filas.Add(Fila(reader));
+                    while (reader.Read()) filas.Add(fila(reader));
                     resultados.Add(filas);
                 } while (reader.NextResult());
             }

@@ -9,6 +9,16 @@ puede borrar entonces.
 Convención: **[verificado]** = leído en el repositorio o en una salida de QA
 que pegó el usuario; **[no verificado]** = supuesto o pendiente de comprobar.
 
+> **Estado (2026-12-07): implementado** en la rama `incident-management`
+> (`App_Code/IncidentesHistorico.cs`, `handlers/incidentes_historico*.ashx`,
+> vista "Histórico (Excel)" en `incidentes/`). Solo probado en LocalDB y con
+> pruebas offline; **nada validado en QA**. Siguen abiertos: el defecto de
+> sql/52 (§3.5), el periodo por omisión (se usó la sugerencia: últimos 365
+> días) y las preguntas de §11. El tope de texto por campo del detalle
+> (50 000 caracteres, recortado con aviso) es una decisión nueva, porque
+> los largos reales no están verificados. Cuando se cierre §3.5 y §11, este
+> archivo se puede borrar.
+
 ---
 
 ## 1. Objetivo y alcance

@@ -1,6 +1,7 @@
 // Prueba de lo puro de incidentes/incidentes.js (IncidentesVista): fechas en
 // hora de Mexico sin importar la zona de esta maquina, consulta de filtros,
-// clases de severidad y aviso critico. Correr: node tools/tests/IncidentesVistaSmoke.js
+// clases de severidad, aviso critico y lo del historico (fechas sin zona,
+// periodo, textos). Correr: node tools/tests/IncidentesVistaSmoke.js
 'use strict';
 const path = require('path');
 require(path.join(__dirname, '..', '..', 'incidentes', 'incidentes.js'));
@@ -45,6 +46,30 @@ check('afectados con clave y sin descripcion se manda (lo rechaza el servidor)',
   V.afectadosJson([{ tipo: 'TIENDA', clave: '0123', descripcion: '' }]));
 
 check('ahora Mexico (cruza dia hacia atras)', '2025-12-31T20:30', V.ahoraMexicoLocal(Date.parse('2026-01-01T02:30:45Z')));
+
+// Historico (crit): fechas sin zona, tal cual; una con Z NO se acepta aqui
+// (seria del en vivo) y la de en vivo no acepta las del historico.
+check('historico fecha sin zona tal cual (no se mueve 6 h)', '01/01/2026 02:30', V.fechaSinZona('2026-01-01T02:30:00'));
+check('historico fecha sin segundos', '10/03/2026 23:59', V.fechaSinZona('2026-03-10T23:59'));
+check('historico fecha con Z no se acepta', '—', V.fechaSinZona('2026-01-01T02:30:00Z'));
+check('historico fecha nula / basura', ['—', '—'], [V.fechaSinZona(null), V.fechaSinZona('10/03/2026')]);
+check('historico hora time', ['07:04', '—'], [V.horaSinZona('07:04:00'), V.horaSinZona('7:04')]);
+check('historico consulta sin texto', 'desde=2026-01-01&hasta=2026-01-31', V.consultaHistorico({ desde: '2026-01-01', hasta: '2026-01-31', texto: '  ' }));
+check('historico consulta con texto recortado y codificado', 'desde=2026-01-01&hasta=2026-01-31&texto=50%25%20%26%20x',
+  V.consultaHistorico({ desde: '2026-01-01', hasta: '2026-01-31', texto: ' 50% & x ' }));
+check('historico periodo valido', null, V.errorPeriodo('2026-01-01', '2026-01-01'));
+check('historico 400 dias incluidos pasa', null, V.errorPeriodo('2025-02-25', '2026-03-31'));
+check('historico 401 dias no', 'El periodo no puede pasar de 400 días.', V.errorPeriodo('2025-02-24', '2026-03-31'));
+check('historico hasta < desde', 'La fecha final es anterior a la inicial.', V.errorPeriodo('2026-02-01', '2026-01-31'));
+check('historico fecha faltante o imposible', ['Elige las dos fechas del periodo.', 'Elige las dos fechas del periodo.'],
+  [V.errorPeriodo('', '2026-01-01'), V.errorPeriodo('2026-02-30', '2026-03-01')]);
+check('historico periodo por omision: 365 dias hasta hoy en Mexico', { desde: '2025-01-01', hasta: '2025-12-31' },
+  V.periodoPorOmision(Date.parse('2026-01-01T02:30:00Z')));
+check('historico periodo por omision es valido', null, (function (p) { return V.errorPeriodo(p.desde, p.hasta); })(V.periodoPorOmision(Date.parse('2024-03-01T12:00:00Z'))));
+check('historico total con tope', 'Se muestran 500 de 812; acota el periodo o la búsqueda.', V.textoTotalHistorico(500, 812));
+check('historico total', ['1 registro', '0 registros', '7 registros'], [V.textoTotalHistorico(1, 1), V.textoTotalHistorico(0, 0), V.textoTotalHistorico(7, '7')]);
+check('historico sin fecha', [null, '1 registro sin fecha de inicio no aparece en ningún periodo.', '3 registros sin fecha de inicio no aparecen en ningún periodo.'],
+  [V.textoSinFecha(0), V.textoSinFecha(1), V.textoSinFecha(3)]);
 
 console.log(fallos === 0 ? 'OK ' + pasados : fallos + ' FALLOS');
 process.exit(fallos === 0 ? 0 : 1);

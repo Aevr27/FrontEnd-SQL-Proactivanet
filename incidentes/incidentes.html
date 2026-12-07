@@ -8,7 +8,9 @@
   monta en su contenedor. Ids con prefijo "inc-" (incidentes.js: $()).
 
   Lee handlers/incidentes_sesion, _lista, _detalle y _roles, y registra con
-  incidentes_guardar. Todo lo que se ve aqui sale del servidor: no hay datos
+  incidentes_guardar. La vista "Histórico (Excel)" lee incidentes_historico y
+  incidentes_historico_detalle (crit, solo lectura): sus fechas no tienen zona
+  y no cuentan en los KPIs en vivo. Todo lo que se ve aqui sale del servidor: no hay datos
   de ejemplo. Lo que la sesion dice que no se puede (registrar, administrar
   roles) solo se esconde; cada handler vuelve a decidir
   (App_Code/AccesoIncidentes.cs).
@@ -51,6 +53,13 @@
       </div>
     </header>
 
+    <!-- Aparece cuando la sesion confirma un rol del modulo. -->
+    <div class="inc-vistas" id="inc-vistas" role="tablist" aria-label="Vista" hidden>
+      <button type="button" role="tab" id="inc-vista-vivo" aria-selected="true" aria-controls="inc-vivo">En vivo</button>
+      <button type="button" role="tab" id="inc-vista-hist" aria-selected="false" aria-controls="inc-hist-vista" tabindex="-1">Histórico (Excel)</button>
+    </div>
+
+    <div id="inc-vivo" role="tabpanel" aria-labelledby="inc-vista-vivo">
     <div class="inc-aviso inc-aviso-error" id="inc-error" role="alert" hidden>
       <strong>No se pudieron cargar los incidentes.</strong>
       <span id="inc-error-msg"></span>
@@ -226,6 +235,74 @@
         </table>
       </div>
     </section>
+    </div>
+
+    <!-- Historico: registros de crit.Incidente (Excel de incidentes criticos).
+         Solo lectura, sin restringidos ni KPIs. Las fechas se muestran tal
+         como estan guardadas: de que reloj salen no esta verificado. -->
+    <div id="inc-hist-vista" role="tabpanel" aria-labelledby="inc-vista-hist" hidden>
+    <section class="card inc-hist" aria-labelledby="inc-hist-tit">
+      <div class="inc-cab">
+        <h3 id="inc-hist-tit"><span class="inc-hist-rotulo">Histórico</span> Incidentes críticos (Excel)</h3>
+        <span class="inc-total" id="inc-hist-total"></span>
+      </div>
+      <p class="inc-hist-aviso">Registro histórico de incidentes críticos (Excel). Solo lectura; no cuenta en los indicadores.</p>
+      <form id="inc-hist-form" class="inc-hist-filtros" autocomplete="off">
+        <div class="campo">
+          <label for="inc-h-desde">Desde</label>
+          <input type="date" id="inc-h-desde" required>
+        </div>
+        <div class="campo">
+          <label for="inc-h-hasta">Hasta (incluido)</label>
+          <input type="date" id="inc-h-hasta" required>
+        </div>
+        <div class="campo inc-ancho">
+          <label for="inc-h-texto">Buscar</label>
+          <input id="inc-h-texto" maxlength="100" aria-describedby="inc-h-texto-nota">
+        </div>
+        <div class="campo acciones">
+          <button class="btn" type="submit">Buscar</button>
+        </div>
+        <p class="inc-nota inc-completo" id="inc-h-texto-nota">Busca en tienda, ticket padre, aplicación, categoría y tipo. Periodo de hasta 400 días; las fechas son las del Excel, sin convertir.</p>
+      </form>
+      <div class="inc-aviso inc-aviso-error" id="inc-hist-error" role="alert" hidden>
+        <span id="inc-hist-error-msg"></span>
+        <button type="button" class="btn linea chico" id="inc-hist-reintentar">Reintentar</button>
+      </div>
+      <p class="inc-nota" id="inc-hist-estado" role="status"></p>
+      <div class="inc-tabla-caja">
+        <table id="inc-hist-tabla" hidden>
+          <thead>
+            <tr>
+              <th scope="col">Fecha inicio</th>
+              <th scope="col">Fecha fin</th>
+              <th scope="col" class="num">Duración (min)</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Severidad</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Tienda</th>
+              <th scope="col">Aplicación</th>
+              <th scope="col">Categoría</th>
+              <th scope="col">Ticket padre</th>
+              <th scope="col" class="num">Tickets</th>
+            </tr>
+          </thead>
+          <tbody id="inc-hist-tbody"></tbody>
+        </table>
+      </div>
+      <div class="vacio" id="inc-hist-vacio" hidden></div>
+      <p class="inc-nota" id="inc-hist-sinfecha" hidden></p>
+    </section>
+
+    <!-- Distinto del detalle en vivo: los ids son de otra tabla (crit). -->
+    <section class="card inc-detalle inc-hist-detalle" id="inc-hist-detalle" aria-labelledby="inc-hd-titulo" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-hd-titulo">Histórico</h3>
+        <button type="button" class="btn linea chico" id="inc-hd-cerrar">Cerrar</button>
+      </div>
+      <div id="inc-hd-cuerpo"></div>
+    </section>
+    </div>
 
   </div>
 </div>

@@ -10,7 +10,7 @@
 //      el ADM de Iniciativas no da nada aqui; variantes de ruta; lo demas
 //      del sitio sigue igual.
 //   H  handlers: permiso por accion antes de leer el formulario, CSRF,
-//      sesion sin rol = 200 {rol: null}, metodo.
+//      sesion sin rol = 200 {rol: null}, metodo; historico y su detalle.
 //   P  matriz de permisos por rol.
 //   V  validacion de filtros, alta, cuentas, versiones; errores 516xx a HTTP.
 //
@@ -19,7 +19,8 @@
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
 //       /r:System.Web.dll /r:System.Web.Extensions.dll /r:System.Configuration.dll App_Code\*.cs
 //   csc /nologo /out:IncidentesAccesoSmoke.exe /r:adm.dll /r:System.dll /r:System.Data.dll /r:System.Web.dll ^
-//       /r:System.Web.Extensions.dll tools\tests\IncidentesAccesoSmoke.cs h_sesion.cs h_lista.cs h_detalle.cs h_guardar.cs h_roles.cs
+//       /r:System.Web.Extensions.dll tools\tests\IncidentesAccesoSmoke.cs h_sesion.cs h_lista.cs h_detalle.cs h_guardar.cs h_roles.cs ^
+//       h_historico.cs h_historico_detalle.cs
 //   IncidentesAccesoSmoke.exe
 using System;
 using System.Collections;
@@ -109,7 +110,8 @@ public static class IncidentesAccesoSmoke
 
         // ---- M modulo encendido
         foreach (var ruta in new[] { "~/incidentes", "~/incidentes/", "~/incidentes/incidentes.html", "~/incidentes/incidentes.js",
-                                     "~/handlers/incidentes_lista.ashx", "~/handlers/incidentes_roles.ashx" })
+                                     "~/handlers/incidentes_lista.ashx", "~/handlers/incidentes_roles.ashx",
+                                     "~/handlers/incidentes_historico.ashx", "~/handlers/incidentes_historico_detalle.ashx" })
         {
             foreach (var quien in new[] { Admin, Coord, Resp, Lector })
                 Check("M " + ruta + " " + quien + " pasa", true, Modulo(ruta, quien, out estado, out cuerpo));
@@ -170,7 +172,33 @@ public static class IncidentesAccesoSmoke
         Check("H roles ADMIN alta sin motivo = 400", 400, Correr(new IncidentesRoles(), Admin, "POST", "accion=alta", true, out cuerpo));
         Check("H roles ADMIN POST de otro sitio = 403", 403, Correr(new IncidentesRoles(), Admin, "POST", "accion=alta", false, out cuerpo));
         Check("H roles ADMIN PUT = 405", 405, Correr(new IncidentesRoles(), Admin, "PUT", "", true, out cuerpo));
+        // Historico (crit): cualquier rol del modulo; un parametro malo responde
+        // 400 antes de abrir conexion, asi que llegar al 400 prueba que la
+        // puerta y Exigir lo dejaron pasar.
+        foreach (var quien in new[] { Admin, Coord, Resp, Lector })
+        {
+            Check("H historico " + quien + " pasa (400 sin fechas, antes de la base)", true,
+                  Correr(new IncidentesHistoricoLista(), quien, "GET", "", true, out cuerpo) == 400 && cuerpo.Contains("SolicitudInvalida"));
+            Check("H historico detalle " + quien + " pasa (400 id invalido)", 400, Correr(new IncidentesHistoricoDetalle(), quien, "GET", "id=x", true, out cuerpo));
+        }
+        foreach (var quien in new[] { AdmIniciativas, Raro, "" })
+        {
+            Check("H historico " + (quien.Length == 0 ? "anonimo" : quien) + " = 403", 403,
+                  Correr(new IncidentesHistoricoLista(), quien, "GET", "desde=2026-01-01&hasta=2026-01-31", true, out cuerpo));
+            Check("H historico detalle " + (quien.Length == 0 ? "anonimo" : quien) + " = 403", 403,
+                  Correr(new IncidentesHistoricoDetalle(), quien, "GET", "id=1", true, out cuerpo));
+        }
+        Check("H historico sin rol: no responde datos", false, cuerpo.Contains("registro"));
+        Check("H historico hasta < desde = 400", 400, Correr(new IncidentesHistoricoLista(), Lector, "GET", "desde=2026-02-01&hasta=2026-01-01", true, out cuerpo));
+        Check("H historico 401 dias = 400", 400, Correr(new IncidentesHistoricoLista(), Lector, "GET", "desde=2025-01-01&hasta=2026-02-05", true, out cuerpo));
+        Check("H historico texto de 101 = 400", 400, Correr(new IncidentesHistoricoLista(), Lector, "GET", "desde=2026-01-01&hasta=2026-01-31&texto=" + new string('a', 101), true, out cuerpo));
+        Check("H historico POST = 405", 405, Correr(new IncidentesHistoricoLista(), Lector, "POST", "", true, out cuerpo));
+        Check("H historico POST de otro sitio = 403", 403, Correr(new IncidentesHistoricoLista(), Lector, "POST", "", false, out cuerpo));
+        Check("H historico detalle POST = 405", 405, Correr(new IncidentesHistoricoDetalle(), Lector, "POST", "id=1", true, out cuerpo));
+        Check("H historico detalle DELETE de otro sitio = 403", 403, Correr(new IncidentesHistoricoDetalle(), Admin, "DELETE", "id=1", false, out cuerpo));
         interruptor = "false";
+        Check("H historico con modulo apagado = 404", 404, Correr(new IncidentesHistoricoLista(), Admin, "GET", "desde=2026-01-01&hasta=2026-01-31", true, out cuerpo));
+        Check("H historico detalle con modulo apagado = 404", 404, Correr(new IncidentesHistoricoDetalle(), Admin, "GET", "id=1", true, out cuerpo));
         Check("H guardar con modulo apagado = 404", 404, Correr(new IncidentesGuardar(), Admin, "POST", "accion=crear", true, out cuerpo));
         interruptor = "true";
 
