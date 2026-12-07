@@ -52,6 +52,16 @@ END;
 GO
 IF @@TRANCOUNT = 0 BEGIN EXEC sys.sp_set_session_context N'aprobar_migracion', NULL; RAISERROR (N'Migracion 56R: transaccion cerrada.', 16, 1); SET NOEXEC ON; END;
 GO
+-- Objetos de inc antes del cambio: QA puede tener otros (p. ej. sql/52);
+-- la postcondicion exige exactamente +6 objetos y +9 DENY, no un total fijo.
+IF OBJECT_ID(N'tempdb..#inc56') IS NOT NULL DROP TABLE #inc56;
+SELECT n = (SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U', 'P', 'IF')),
+       d = (SELECT COUNT(*) FROM sys.database_permissions AS p JOIN sys.objects AS o ON o.object_id = p.major_id
+            WHERE p.grantee_principal_id = DATABASE_PRINCIPAL_ID(N'PROACTIVANETAD') AND p.state = 'D' AND o.schema_id = SCHEMA_ID(N'inc'))
+INTO #inc56;
+GO
+IF @@TRANCOUNT = 0 BEGIN EXEC sys.sp_set_session_context N'aprobar_migracion', NULL; RAISERROR (N'Migracion 56R: transaccion cerrada.', 16, 1); SET NOEXEC ON; END;
+GO
 CREATE TABLE inc.UsuarioRol
 (
     IdUsuarioRol   int IDENTITY(1, 1) NOT NULL CONSTRAINT PK_UsuarioRol PRIMARY KEY CLUSTERED,
@@ -247,7 +257,7 @@ DECLARE @pid int = DATABASE_PRINCIPAL_ID(N'PROACTIVANETAD');
 DECLARE @denyInc int = (SELECT COUNT(*) FROM sys.database_permissions AS p JOIN sys.objects AS o ON o.object_id = p.major_id
                         WHERE p.grantee_principal_id = @pid AND p.state = 'D' AND o.schema_id = SCHEMA_ID(N'inc'));
 DECLARE @objInc int = (SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U', 'P', 'IF'));
-IF @dif54 = 0 AND @objInc = 21 AND (@pid IS NULL OR @denyInc = 38)
+IF @dif54 = 0 AND @objInc = (SELECT n FROM #inc56) + 6 AND (@pid IS NULL OR @denyInc = (SELECT d FROM #inc56) + 9)
 BEGIN
     COMMIT;
     EXEC sys.sp_set_session_context N'aprobar_migracion', NULL;
@@ -261,6 +271,8 @@ BEGIN
 END;
 GO
 SET NOEXEC OFF;
+GO
+IF OBJECT_ID(N'tempdb..#inc56') IS NOT NULL DROP TABLE #inc56;
 GO
 EXEC sys.sp_set_session_context N'aprobar_migracion', NULL;
 GO

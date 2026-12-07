@@ -26,8 +26,8 @@
         DENY se van con ellos (38 -> 29 en inc).
 
    DESPUES DE 56
-     - inc tiene 15 objetos: sql/51P ya no se vuelve a correr (cuenta 21) y
-       sql/52 acepta 21 o 15.
+     - inc tiene 6 objetos menos (15 si solo estaba sql/51; 17 con sql/52):
+       sql/51P ya no se vuelve a correr (cuenta 21) y sql/52 acepta 21 o 15.
      - Orden de rollback: 56R -> 54R -> (53R) ; 52R -> 51R.
 
    COMO CORRERLO (solo con OK)
@@ -90,6 +90,16 @@ BEGIN
         RAISERROR (N'Migracion 56: %d objetos de la base referencian los roles viejos de inc. No se toca nada.', 16, 1, @ajenos);
     SET NOEXEC ON;
 END;
+GO
+IF @@TRANCOUNT = 0 BEGIN EXEC sys.sp_set_session_context N'aprobar_migracion', NULL; RAISERROR (N'Migracion 56: transaccion cerrada.', 16, 1); SET NOEXEC ON; END;
+GO
+-- Objetos de inc antes del cambio: QA puede tener otros (p. ej. sql/52);
+-- la postcondicion exige exactamente -6 objetos y -9 DENY, no un total fijo.
+IF OBJECT_ID(N'tempdb..#inc56') IS NOT NULL DROP TABLE #inc56;
+SELECT n = (SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U', 'P', 'IF')),
+       d = (SELECT COUNT(*) FROM sys.database_permissions AS p JOIN sys.objects AS o ON o.object_id = p.major_id
+            WHERE p.grantee_principal_id = DATABASE_PRINCIPAL_ID(N'PROACTIVANETAD') AND p.state = 'D' AND o.schema_id = SCHEMA_ID(N'inc'))
+INTO #inc56;
 GO
 IF @@TRANCOUNT = 0 BEGIN EXEC sys.sp_set_session_context N'aprobar_migracion', NULL; RAISERROR (N'Migracion 56: transaccion cerrada.', 16, 1); SET NOEXEC ON; END;
 GO
@@ -167,7 +177,7 @@ DECLARE @denyInc int = (SELECT COUNT(*) FROM sys.database_permissions AS p JOIN 
 DECLARE @objInc int = (SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U', 'P', 'IF'));
 IF NOT EXISTS (SELECT 1 FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND name IN (N'UsuarioRol', N'UsuarioRolEvento', N'usp_UsuarioRol_Listar', N'usp_UsuarioRol_Alta', N'usp_UsuarioRol_Cambiar', N'usp_UsuarioRol_Inicializar'))
    AND CHARINDEX(N'UsuarioRol', CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(N'inc.usp_Incidente_Detalle')))) = 0
-   AND @objInc = 15 AND (@pid IS NULL OR @denyInc = 29)
+   AND @objInc = (SELECT n FROM #inc56) - 6 AND (@pid IS NULL OR @denyInc = (SELECT d FROM #inc56) - 9)
 BEGIN
     COMMIT;
     EXEC sys.sp_set_session_context N'aprobar_migracion', NULL;
@@ -181,6 +191,8 @@ BEGIN
 END;
 GO
 SET NOEXEC OFF;
+GO
+IF OBJECT_ID(N'tempdb..#inc56') IS NOT NULL DROP TABLE #inc56;
 GO
 EXEC sys.sp_set_session_context N'aprobar_migracion', NULL;
 GO
