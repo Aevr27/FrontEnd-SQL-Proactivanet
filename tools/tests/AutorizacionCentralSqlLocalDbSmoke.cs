@@ -667,8 +667,24 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         }));
         Check("M26 desactivada no entra", "-/0", IncBase(@"SORIANA\T_PANTALLA"));
 
+        // sql/56: fuera inc.UsuarioRol, su bitacora y los procs congelados.
+        Check("M27 56 aplica", "sin error", Script(Base, "56_incidentes_quitar_roles_viejos.sql", null));
+        Check("M28 sin roles viejos en inc (15 objetos)", "0|15",
+              Uno("SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND name LIKE N'%UsuarioRol%'") + "|" +
+              Uno("SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U','P','IF')"));
+        Check("M29 el detalle sigue: ADM global ve el restringido", "ve", Visible(Adm, restringido));
+        Check("M30 y el ADMIN del modulo no", "no ve", Visible(IncAdmin, restringido));
+        Check("M31 la lista sigue", "1", RestringidosEnLista(Adm));
+        Check("M32 la pantalla de roles sigue", true, IncidentesQueries.Roles(IncAdmin).Count > 0);
+        Contiene("M33 56 dos veces se niega", "No se toca nada", Script(Base, "56_incidentes_quitar_roles_viejos.sql", null));
+
         // ---------------------------------------------------------- X
         Contiene("X1 53R se niega mientras 54 este aplicada", "54R", Script(Base, "53_autorizacion_central_rollback.sql", null));
+        Contiene("X1b 54R se niega con 56 aplicada", "No se toca nada", Script(Base, "54_incidentes_autorizacion_central_rollback.sql", null));
+        Check("X1c 56R", "sin error", Script(Base, "56_incidentes_quitar_roles_viejos_rollback.sql", null));
+        Check("X1d tablas vacias de vuelta (21 objetos)", "0|21", Uno("SELECT COUNT(*) FROM inc.UsuarioRol") + "|" +
+              Uno("SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U','P','IF')"));
+        Contiene("X1e 56R dos veces se niega", "No se toca nada", Script(Base, "56_incidentes_quitar_roles_viejos_rollback.sql", null));
         Check("X2 54R", "sin error", Script(Base, "54_incidentes_autorizacion_central_rollback.sql", null));
         Check("X3 el cambio hecho con 54 quedo en inc.UsuarioRol", "COORDINADOR/0", IncBase(Mod));
         Check("X4 la cuenta dada de alta con 54 quedo (inactiva)", "LECTOR|0", Uno("SELECT Rol + '|' + CONVERT(varchar(1), Activo) FROM inc.UsuarioRol WHERE Usuario = N'SORIANA\\T_PANTALLA'"));

@@ -44,12 +44,6 @@
 // falla: NO califica, ni por rol (falla cerrado; el error va a
 // DashboardHandler.Registrar).
 //
-// INTERRUPTOR: fila INICIATIVAS_ABIERTAS de adm.Interruptor
-// (sql/30_interruptor_iniciativas.sql). Desde 2026-10-28 NO decide el
-// acceso: el registro es de todos y Nueva solicitud de ADM, MOD y PO/SO
-// vigentes, este encendido o no. Se conserva su lectura (Leer,
-// FuenteInterruptoresSql) para la tabla de sql/30; ningun request la hace.
-//
 // Los dueños se leen como mucho una vez por request (HttpContext.Items: el
 // modulo y el handler no repiten la consulta), nunca se guardan entre
 // requests y solo para quien no es ADM ni MOD.
@@ -79,46 +73,13 @@
 // firma y los correos siguen saliendo de la identidad Windows y de
 // dbo.CatPersona (SolicitudIniciativaAlta), nunca del navegador.
 //
-// Se prueba sin IIS ni SQL en tools/tests/AccesoIniciativasHttpSmoke.cs, y
-// la tabla en tools/tests/InterruptorIniciativasSqlLocalDbSmoke.cs.
+// Se prueba sin IIS ni SQL en tools/tests/AccesoIniciativasHttpSmoke.cs.
 
 using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
 using System.Web;
-
-// El valor de un interruptor de adm.Interruptor: true/false si hay fila,
-// null si no la hay. Lanza si no puede leerlo (eso cuenta como apagado).
-public interface IFuenteInterruptores
-{
-    bool? Encendido(string clave);
-}
-
-// La real: SELECT sobre adm.Interruptor (solo lectura).
-public sealed class FuenteInterruptoresSql : IFuenteInterruptores
-{
-    private readonly Func<SqlConnection> abrir;
-    public FuenteInterruptoresSql() : this(null) { }
-    public FuenteInterruptoresSql(Func<SqlConnection> abrir)
-    {
-        this.abrir = abrir ?? delegate { return new SqlConnection(DashboardDb.CadenaConexion()); };
-    }
-
-    public bool? Encendido(string clave)
-    {
-        const string sql = "SELECT Encendido FROM adm.Interruptor WHERE Clave = @clave;";
-        using (var cn = abrir())
-        using (var cmd = new SqlCommand(sql, cn) { CommandType = CommandType.Text, CommandTimeout = 15 })
-        {
-            cmd.Parameters.Add("@clave", SqlDbType.VarChar, 64).Value = clave ?? string.Empty;
-            if (cn.State != ConnectionState.Open) cn.Open();
-            var v = cmd.ExecuteScalar();
-            if (v == null || v is DBNull) return null;
-            return Convert.ToBoolean(v);
-        }
-    }
-}
 
 // Lo que hace falta para saber si una cuenta es PO/SO vigente: las personas
 // vigentes de dbo.CatPersona (quien es la cuenta y su Rol) y el directorio
@@ -161,9 +122,6 @@ public sealed class FuenteDuenosVigentesSql : IFuenteDuenosVigentes
 
 public static class AccesoIniciativas
 {
-    // Clave de la fila en adm.Interruptor.
-    public const string ClaveInterruptor = "INICIATIVAS_ABIERTAS";
-
     // Rutas (relativas a la aplicacion) del registro, de solo lectura. El
     // catalogo solo sin ?rutas ni ?duenos (EsLecturaRegistro).
     public const string RutaRegistro = "~/handlers/admin_iniciativas_registro.ashx";
@@ -228,23 +186,6 @@ public static class AccesoIniciativas
         private readonly HttpContext context;
         public FuenteDelRequest(HttpContext context) { this.context = context; }
         public DuenosVigentes Leer() { return Lectura(context); }
-    }
-
-    // El interruptor de sql/30, sin HttpContext: solo una fila con
-    // Encendido = 1 abre. Sin fuente, sin fila o con error: cerrado.
-    // `registrar` recibe el error. Ya no decide el acceso (ver INTERRUPTOR).
-    public static bool Leer(IFuenteInterruptores fuente, Action<Exception> registrar)
-    {
-        if (fuente == null) return false;
-        try
-        {
-            return fuente.Encendido(ClaveInterruptor) == true;
-        }
-        catch (Exception ex)
-        {
-            if (registrar != null) registrar(ex);
-            return false;
-        }
     }
 
     // Los valores de CatPersona.Rol que dan PO/SO por rol, ya pasados por

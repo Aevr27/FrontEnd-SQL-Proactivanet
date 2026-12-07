@@ -104,7 +104,7 @@ dos versiones cuenta por cuenta.
 
 - Los procedimientos viejos de roles (`inc.usp_UsuarioRol_*`) quedan
   congelados y responden 51640.
-- `inc.UsuarioRol` e `inc.UsuarioRolEvento` quedan intactas.
+- `inc.UsuarioRol` e `inc.UsuarioRolEvento` quedan intactas hasta `sql/56`.
 - La pantalla de roles de Incidentes usa `adm.usp_Autorizacion_Listar` y
   `_Asignar`.
 - Nadie pierde acceso. Como 53 no crea ADM globales, nadie gana Incidentes
@@ -127,7 +127,8 @@ pierde acceso en vivo.
 | `dbo.UsuariosAdmin.Acceso` + `RolAdmin` | `AccesoAdmin` (puerta de `admin/iniciativas.html` y de los handlers `admin_*`, incluidos correos, aviso de Teams, versión y diagnóstico); `AccesoIniciativas`; `SolicitudCambioAdmin`, `GestionIniciativaAdmin`, `RevisionSolicitudesIniciativa`, `RegistroSolicitudesIniciativa`, `SolicitudIniciativaAlta`, `AvisoNuevaSolicitud` | Sin migrar. El puente y el trigger lo mantienen igual al modelo central. |
 | `Acceso` en SQL | `sql/36` (`usp_SolicitudIniciativa_Crear`: solicitante `USUARIOSADMIN`, 51417/51405); `sql/83` (reactivar categoría: solo ADM, 51032) | Sin migrar. |
 | PO/SO derivado | `AccesoIniciativas` (`dbo.CatPersona` + `dbo.CatCategoriaDueno`, por request) | Se queda como regla de negocio (ver abajo). |
-| `inc.UsuarioRol` / `inc.UsuarioRolEvento` | Ya no los lee nadie tras 54, salvo 54R | Se quitarán en una migración aparte cuando 54 esté probada en QA. |
+| `inc.UsuarioRol` / `inc.UsuarioRolEvento` | Tras 54 solo el respaldo de nombre del detalle y 54R | `sql/56` los quita, con los 4 procedimientos congelados. |
+| `adm.Interruptor` (sql/30) | Nadie: el sitio ya no tiene código que lo lea | Se quita con `sql/30_interruptor_iniciativas_rollback.sql`; no cambia el acceso de nadie. |
 | GLPI | Solo el atajo de desarrollo local (`AccesoDesarrolloLocal`) | Ya migrado. |
 | Atajo de desarrollo local | `AccesoDesarrolloLocal` (solo DEBUG + loopback + IIS Express) | No existe en la VM. |
 
@@ -157,10 +158,14 @@ tienen puerta y no se registran como módulos sin una decisión aparte.
 | promoción de ADM global | 53, aprobación cuenta por cuenta | `_Global` con `@Activo = 0` | Opcional; no la hace ninguna migración. |
 | 55 | 53 | 55R | Renombra `INICIATIVAS.INITIATIVE_HANDLER` a `GESTOR` y la función derivada, en una transacción. |
 | 54 | 51 y 53; las 6 definiciones de `inc` idénticas a sql/51 | 54R | No agrega ni quita objetos en `inc`: 51P sigue válida. |
-| 52 | 51 | 52R | Independiente de 53 y 54. |
+| 56 | 54 tal cual; bitácora de `inc` copiada | 56R | Quita `inc.UsuarioRol`, `inc.UsuarioRolEvento` y los 4 procedimientos congelados; el detalle toma el nombre solo del directorio. Devuelve su contenido como respaldo. `inc` queda con 15 objetos: 51P ya no se vuelve a correr. |
+| 52 | 51 (21 objetos en `inc`, o 15 tras 56) | 52R | Independiente de 53 y 54. |
 
 **Orden de rollback:**
 
+- Con 56 aplicada, 54R se niega: primero 56R. 56R recrea las tablas vacías
+  (54R las llena desde el modelo central) y los procedimientos tal como los
+  deja 54.
 - Para deshacer 53: primero 54R, después 53R. 53R se niega mientras algo
   dependa de 53.
 - Para deshacer 51: primero 54R, después 51R. Si 52 está aplicada, también

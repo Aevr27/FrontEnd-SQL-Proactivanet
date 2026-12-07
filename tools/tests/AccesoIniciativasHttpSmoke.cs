@@ -12,9 +12,7 @@
 //   Solicitar / Mis solicitudes   ADM, MOD, PO y SO; los demas no.
 //   Administracion                ADM y MOD (AccesoAdmin); PO/SO no.
 //
-//   C   el interruptor de sql/30 (Leer): solo Encendido = 1 abre; 0, sin
-//       fila, error o sin fuente cierran; el error se registra.
-//   I   el interruptor ya NO decide el acceso: nada del sitio lo lee.
+//   I   no hay interruptor: nada del sitio lee adm.Interruptor.
 //   W   Web.config no cuenta: el fuente no lee appSettings.
 //   G   el registro (pagina, registro, ?export=1 y Cobertura) es de todos,
 //       tambien anonimos, por el modulo y llamando al handler, sin
@@ -55,20 +53,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Principal;
 using System.Web;
-
-// El interruptor de adm.Interruptor sin SQL: valor (null = sin fila) o error.
-sealed class InterruptorFalso : IFuenteInterruptores
-{
-    public bool? Valor;
-    public bool Lanza;
-    public string UltimaClave;
-    public bool? Encendido(string clave)
-    {
-        UltimaClave = clave;
-        if (Lanza) throw new InvalidOperationException("adm.Interruptor no se pudo leer");
-        return Valor;
-    }
-}
 
 // dbo.CatPersona + dbo.CatCategoriaDueno sin SQL, o error.
 sealed class DuenosFalsos : IFuenteDuenosVigentes
@@ -287,22 +271,6 @@ public static class AccesoIniciativasHttpSmoke
         int estado;
         string cuerpo;
 
-        // ---- C: el interruptor de sql/30 (solo la lectura) ----------------
-        {
-            var f = new InterruptorFalso();
-            var errores = 0;
-            Action<Exception> reg = delegate { errores++; };
-            f.Valor = true;
-            Check("C1 Encendido = 1 abre (clave INICIATIVAS_ABIERTAS)", "True|INICIATIVAS_ABIERTAS", AccesoIniciativas.Leer(f, reg) + "|" + f.UltimaClave);
-            f.Valor = false;
-            Check("C2 Encendido = 0 cierra", false, AccesoIniciativas.Leer(f, reg));
-            f.Valor = null;
-            Check("C3 sin fila cierra", false, AccesoIniciativas.Leer(f, reg));
-            f.Valor = true; f.Lanza = true;
-            Check("C4 error de lectura cierra (aunque la fila diga 1) y se registra", "False|1", AccesoIniciativas.Leer(f, reg) + "|" + errores);
-            Check("C5 sin fuente cierra", false, AccesoIniciativas.Leer(null, reg));
-        }
-
         // ---- I: el interruptor ya no decide el acceso ----------------------
         {
             Check("I1 AccesoIniciativas ya no tiene una fuente de interruptor por request", "True|False",
@@ -312,9 +280,10 @@ public static class AccesoIniciativasHttpSmoke
                 foreach (var f in Directory.GetFiles(dir))
                 {
                     var t = File.ReadAllText(f);
-                    if (t.Contains("AccesoIniciativas.Leer(") || t.Contains("new FuenteInterruptoresSql(")) llamadores.Add(Path.GetFileName(f));
+                    if (t.Contains("adm.Interruptor")) llamadores.Add(Path.GetFileName(f));
                 }
-            Check("I2 nada del sitio lee el interruptor (ni Leer ni FuenteInterruptoresSql)", "", string.Join(",", llamadores.ToArray()));
+            // adm.Interruptor se quita con sql/30_interruptor_iniciativas_rollback.sql.
+            Check("I2 nada del sitio lee adm.Interruptor", "", string.Join(",", llamadores.ToArray()));
         }
 
         // ---- W: Web.config no cuenta ---------------------------------------

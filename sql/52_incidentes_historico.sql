@@ -65,7 +65,8 @@
      Despues de sql/51 (y 51P). Para deshacer sql/51 hay que deshacer esta
      primero: el rollback de 51 se niega si el esquema inc tiene objetos que
      no son suyos. Por lo mismo, 51P ya no se puede volver a correr despues
-     de esta (cuenta 21 objetos).
+     de esta (cuenta 21 objetos). Acepta inc con 21 objetos (sql/51) o 15
+     (sql/56 ya quito los roles viejos).
 
    COMO CORRERLO (solo con OK)
        EXEC sys.sp_set_session_context N'aprobar_migracion', N'52';
@@ -124,15 +125,15 @@ DECLARE @cadena bit = CASE WHEN (SELECT principal_id FROM sys.schemas WHERE name
                            THEN 1 ELSE 0 END;
 DECLARE @inc int = (SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U', 'P', 'IF'));
 DECLARE @ya int = (SELECT COUNT(*) FROM sys.objects WHERE object_id IN (OBJECT_ID(N'inc.usp_Historico_Listar'), OBJECT_ID(N'inc.usp_Historico_Detalle')));
-IF SCHEMA_ID(N'inc') IS NULL OR OBJECT_ID(N'inc.tvf_Acceso', N'IF') IS NULL OR @ya > 0 OR @inc <> 21
+IF SCHEMA_ID(N'inc') IS NULL OR OBJECT_ID(N'inc.tvf_Acceso', N'IF') IS NULL OR @ya > 0 OR @inc NOT IN (21, 15)
    OR OBJECT_ID(N'crit.Incidente', N'U') IS NULL OR OBJECT_ID(N'crit.TicketMA', N'U') IS NULL
    OR @faltan > 0 OR @cadena = 0
 BEGIN
     ROLLBACK;
     IF @ya > 0
         RAISERROR (N'Migracion 52: ya existen %d de los 2 procedimientos del historico (aplicada o a medias). No se toca nada.', 16, 1, @ya);
-    ELSE IF SCHEMA_ID(N'inc') IS NULL OR OBJECT_ID(N'inc.tvf_Acceso', N'IF') IS NULL OR @inc <> 21
-        RAISERROR (N'Migracion 52: sql/51 no esta aplicada tal cual (%d de 21 objetos en inc). No se toca nada.', 16, 1, @inc);
+    ELSE IF SCHEMA_ID(N'inc') IS NULL OR OBJECT_ID(N'inc.tvf_Acceso', N'IF') IS NULL OR @inc NOT IN (21, 15)
+        RAISERROR (N'Migracion 52: sql/51 no esta aplicada tal cual (%d objetos en inc; se esperan 21, o 15 tras sql/56). No se toca nada.', 16, 1, @inc);
     ELSE IF OBJECT_ID(N'crit.Incidente', N'U') IS NULL OR OBJECT_ID(N'crit.TicketMA', N'U') IS NULL
         RAISERROR (N'Migracion 52: falta crit.Incidente o crit.TicketMA en esta base. No se toca nada.', 16, 1);
     ELSE IF @faltan > 0
