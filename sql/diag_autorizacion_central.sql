@@ -42,7 +42,8 @@ WHERE PATINDEX(N'%[' + NCHAR(0) + N'-' + NCHAR(31) + NCHAR(127) + N'-' + NCHAR(1
 -- 5. CONCILIACION CUENTA POR CUENTA (lo que 53 haria). Regla de
 --    App_Code/RolAdmin.cs sobre TODAS las filas de la cuenta: ADM si todas
 --    dicen ADM; MOD si todas son ADM/MOD y alguna MOD; si no, VIEWER.
---    53: ADM -> INICIATIVAS.ADMIN, MOD -> INICIATIVAS.INITIATIVE_HANDLER;
+--    53: ADM -> INICIATIVAS.ADMIN, MOD -> INICIATIVAS.INITIATIVE_HANDLER
+--    (GESTOR desde sql/55);
 --    nadie queda ADM global. El sitio sigue leyendo Acceso y 53 no lo cambia:
 --    Iniciativas queda IGUAL para todas. Omitida = sin forma DOMINIO\cuenta
 --    (IIS nunca la entrega: hoy tampoco entra). La columna RolIncidentesHoy
@@ -57,7 +58,7 @@ SELECT Cuenta = f.Clave, f.Filas, FilasADM = f.Adm, FilasMOD = f.Modr, FilasOtra
            ELSE N''Solo el registro publico; Nueva solicitud solo si es PO/SO vigente'' END END,
        RolCentralPropuesto = CASE WHEN c.Cuenta IS NULL THEN N''(ninguno: omitida por forma)''
                                   WHEN e.Rol = N''ADM'' THEN N''INICIATIVAS.ADMIN''
-                                  WHEN e.Rol = N''MOD'' THEN N''INICIATIVAS.INITIATIVE_HANDLER'' ELSE N''(ninguno)'' END,
+                                  WHEN e.Rol = N''MOD'' THEN N''INICIATIVAS.GESTOR'' ELSE N''(ninguno)'' END,
        CambiaIniciativas = N''No: Acceso no se toca y lo derivado = lo actual'',
        QuedaAdmGlobal = CASE WHEN e.Rol = N''ADM'' AND c.Cuenta IS NOT NULL THEN N''No (CANDIDATO: requiere aprobacion aparte)'' ELSE N''No'' END,
        GanaCon53y54 = N''Nada'',

@@ -56,10 +56,12 @@ EXEC adm.usp_Autorizacion_Inicializar @Usuario = N'SORIANA\CUENTA', @Motivo = N'
 | Hoy (`Acceso`) | Qué hace en el sitio | Rol central |
 |---|---|---|
 | `ADM` | Todo Iniciativas / Administración: cola y revisión, gestión directa, correos, categorías, dueños, subestado, aviso de Teams de prueba. | `INICIATIVAS.ADMIN` |
-| `MOD` | Entra a Administración › Iniciativas y registra iniciativas a nombre de los PO/SO que lo designan (Nueva solicitud, Mis solicitudes, solicitar cambios). Nada exclusivo de ADM. | `INICIATIVAS.INITIATIVE_HANDLER` (gestor de iniciativas) |
+| `MOD` | Entra a Administración › Iniciativas y registra iniciativas a nombre de los PO/SO que lo designan (Nueva solicitud, Mis solicitudes, solicitar cambios). Nada exclusivo de ADM. | `INICIATIVAS.GESTOR` (gestor de iniciativas) |
 
 53 siembra esas dos asignaciones con la regla de `RolAdmin.Resolver` y **no
-crea ningún ADM global**. Las cuentas con `ADM` son candidatas a ADM global,
+crea ningún ADM global**. En 53 el gestor se llamaba `INITIATIVE_HANDLER`;
+`sql/55` lo renombra a `GESTOR` (los eventos anteriores de la bitácora
+conservan el código viejo). Las cuentas con `ADM` son candidatas a ADM global,
 pero cada promoción se aprueba aparte. `sql/diag_autorizacion_central.sql`
 sección 5 lista cada cuenta con lo que tiene hoy, lo que recibiría y lo que
 ganaría si se promueve.
@@ -153,6 +155,7 @@ tienen puerta y no se registran como módulos sin una decisión aparte.
 |---|---|---|---|
 | 53 | esquema `adm` de `dbo`, `dbo.UsuariosAdmin` con sql/35 | 53R | Fuera de `adm`: `Acceso` acepta NULL (mismo tipo; CHECK y DEFAULT intactos) y el trigger. |
 | promoción de ADM global | 53, aprobación cuenta por cuenta | `_Global` con `@Activo = 0` | Opcional; no la hace ninguna migración. |
+| 55 | 53 | 55R | Renombra `INICIATIVAS.INITIATIVE_HANDLER` a `GESTOR` y la función derivada, en una transacción. |
 | 54 | 51 y 53; las 6 definiciones de `inc` idénticas a sql/51 | 54R | No agrega ni quita objetos en `inc`: 51P sigue válida. |
 | 52 | 51 | 52R | Independiente de 53 y 54. |
 

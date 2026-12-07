@@ -15,7 +15,7 @@
 // Casos (prefijo del rotulo):
 //   G  guardas: sin aprobar, triggers, blancos raros, 54 sin 53, reaplicar.
 //   S  siembra: por cuenta, ADM -> INICIATIVAS.ADMIN y MOD ->
-//      INICIATIVAS.INITIATIVE_HANDLER = RolAdmin.Resolver sobre Acceso (con
+//      INICIATIVAS.GESTOR (sql/55) = RolAdmin.Resolver sobre Acceso (con
 //      FuenteRolesAdminSql, la del sitio); ningun ADM global sembrado; la
 //      promocion es aparte (Inicializar).
 //   T  trigger de Acceso: un cambio a mano que cambia el rol efectivo se
@@ -403,6 +403,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
                      "ALTER TABLE dbo.UsuariosAdmin DROP CONSTRAINT DF_X;");
         Contiene("G6 columna obligatoria sin valor se niega", "columnas obligatorias", Script(Guarda, "53_autorizacion_central.sql", "53"));
         Check("G7 nada se creo en adm", "0", ScalarEn(Guarda, "SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'adm')"));
+        Contiene("G9 55 sin 53 se niega", "sql/53 no esta aplicada", Script(Guarda, "55_rol_gestor_iniciativas.sql", "55"));
         Check("G8 Acceso sigue NOT NULL", "0", ScalarEn(Guarda, "SELECT COLUMNPROPERTY(OBJECT_ID(N'dbo.UsuariosAdmin'), N'Acceso', N'AllowsNull')"));
 
         // ---------------------------------------------------------- F / S
@@ -411,6 +412,9 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("F2 Acceso acepta NULL", "1", Uno("SELECT COLUMNPROPERTY(OBJECT_ID(N'dbo.UsuariosAdmin'), N'Acceso', N'AllowsNull')"));
         Check("F3 CHECK y DEFAULT de Acceso intactos", "2", Uno("SELECT COUNT(*) FROM sys.objects WHERE name IN (N'CK_UsuariosAdmin_Acceso', N'DF_UsuariosAdmin_Acceso')"));
         Contiene("F4 reaplicar se niega", "ya existen", Script(Base, "53_autorizacion_central.sql", null));
+        Check("F6 55 aplica (INITIATIVE_HANDLER -> GESTOR)", "sin error", Script(Base, "55_rol_gestor_iniciativas.sql", null));
+        Contiene("F7 55 dos veces se niega", "No se toca nada", Script(Base, "55_rol_gestor_iniciativas.sql", null));
+        Check("F8 no queda codigo en ingles", "0", Uno("SELECT COUNT(*) FROM adm.RolModulo WHERE Codigo = 'INITIATIVE_HANDLER'"));
         Check("F5 la fila de prueba no quedo", "0", Uno("SELECT COUNT(*) FROM dbo.UsuariosAdmin WHERE Usuario LIKE N'SQL53%'"));
 
         foreach (var c in new[] { Adm, Adm2, Mod, Mixto, @"SORIANA\T_DUP", Nadie })
@@ -419,7 +423,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
             var a = Sitio(c);
             Check("S " + c + " nunca ADM global por la siembra", false, a.EsAdmGlobal);
             Check("S " + c + " INICIATIVAS.ADMIN = (RolAdmin " + rol + " == ADM)", rol == RolAdmin.Adm, a.Tiene("INICIATIVAS", "ADMIN"));
-            Check("S " + c + " INICIATIVAS.INITIATIVE_HANDLER = (RolAdmin " + rol + " == MOD)", rol == RolAdmin.Mod, a.Tiene("INICIATIVAS", "INITIATIVE_HANDLER"));
+            Check("S " + c + " INICIATIVAS.GESTOR = (RolAdmin " + rol + " == MOD)", rol == RolAdmin.Mod, a.Tiene("INICIATIVAS", "GESTOR"));
             Check("S " + c + " lo derivado del modelo = lo que hoy da Acceso", rol, Derivado(c));
             Check("S " + c + " ni Incidentes ni GLPI", "False|False", a.Entra("INCIDENTES") + "|" + a.Entra("GLPI"));
         }
@@ -520,7 +524,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("A37 quitar ADM global", "ok", Global(Adm, Nuevo, false, VersionGlobalDe(Nuevo)));
         Check("A38 Acceso vuelve a NULL (VIEWER)", RolAdmin.Viewer, RolIniciativas(Nuevo));
         v = VersionDe(Adm, Nuevo, "INICIATIVAS");
-        Check("A39 dar INICIATIVAS.INITIATIVE_HANDLER", "ok", Asignar(Adm, Nuevo, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.INITIATIVE_HANDLER" }, v));
+        Check("A39 dar INICIATIVAS.GESTOR", "ok", Asignar(Adm, Nuevo, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.GESTOR" }, v));
         Check("A40 Acceso = MOD", RolAdmin.Mod, RolIniciativas(Nuevo));
         Check("A41 ADM global gana sobre MOD en Acceso", "ok", Global(Adm, Nuevo, true, VersionGlobalDe(Nuevo)));
         Check("A42 Acceso = ADM", RolAdmin.Adm, RolIniciativas(Nuevo));
@@ -530,8 +534,8 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("A44b dar INICIATIVAS.ADMIN", "ok", Asignar(Adm, Nuevo, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.ADMIN" }, v));
         Check("A44c Acceso = ADM sin ser ADM global", RolAdmin.Adm + "|False|False", RolIniciativas(Nuevo) + "|" + Sitio(Nuevo).EsAdmGlobal + "|" + Sitio(Nuevo).Entra("REPORTES"));
         v = VersionDe(Adm, Nuevo, "INICIATIVAS");
-        Check("A44d regresar a INITIATIVE_HANDLER: Acceso = MOD", "ok|" + RolAdmin.Mod,
-              Asignar(Adm, Nuevo, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.INITIATIVE_HANDLER" }, v) + "|" + RolIniciativas(Nuevo));
+        Check("A44d regresar a GESTOR: Acceso = MOD", "ok|" + RolAdmin.Mod,
+              Asignar(Adm, Nuevo, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.GESTOR" }, v) + "|" + RolIniciativas(Nuevo));
         v = VersionDe(Adm, Mixto, "INICIATIVAS");
         Check("A45 quitar el rol a la cuenta con dos filas", "ok", Asignar(Adm, Mixto, new[] { "INICIATIVAS" }, new string[0], v));
         Check("A46 sus dos filas quedan sin acceso (VIEWER), no se borran", RolAdmin.Viewer + "|2", RolIniciativas(Mixto) + "|" + Uno("SELECT COUNT(*) FROM dbo.UsuariosAdmin WHERE Usuario = N'SORIANA\\t_mix'"));
@@ -558,13 +562,13 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("D15 sin rol, tampoco", "51701", Listar(Nadie, "INCIDENTES"));
         // ADMIN de Iniciativas (Adm2, sembrado de Acceso = ADM): solo Iniciativas.
         Check("D16 ADMIN de Iniciativas no entra a Incidentes ni GLPI", "False|False", Sitio(Adm2).Entra("INCIDENTES") + "|" + Sitio(Adm2).Entra("GLPI"));
-        Check("D17 asigna gestores en Iniciativas", "ok", Asignar(Adm2, Otro, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.INITIATIVE_HANDLER" }, null));
+        Check("D17 asigna gestores en Iniciativas", "ok", Asignar(Adm2, Otro, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.GESTOR" }, null));
         Check("D18 y el gestor queda MOD en Acceso", RolAdmin.Mod, RolIniciativas(Otro));
         Check("D19 no asigna en Incidentes", "51701", Asignar(Adm2, Otro, new[] { "INCIDENTES" }, new[] { "INCIDENTES.LECTOR" }, VersionDe(Adm, Otro, "INCIDENTES")));
         Check("D20 no da ADM global", "51701", Global(Adm2, Otro, true, null));
         Check("D21 no se da ADM global a si mismo", "51701", Global(Adm2, Adm2, true, null));
-        Check("D22 no cambia su propia cuenta", "51710", Asignar(Adm2, Adm2, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.INITIATIVE_HANDLER" }, VersionDe(Adm, Adm2, "INICIATIVAS")));
-        Check("D23 un gestor no administra Iniciativas", "51701", Asignar(Mod, Nadie, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.INITIATIVE_HANDLER" }, null));
+        Check("D22 no cambia su propia cuenta", "51710", Asignar(Adm2, Adm2, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.GESTOR" }, VersionDe(Adm, Adm2, "INICIATIVAS")));
+        Check("D23 un gestor no administra Iniciativas", "51701", Asignar(Mod, Nadie, new[] { "INICIATIVAS" }, new[] { "INICIATIVAS.GESTOR" }, null));
 
         // ---------------------------------------------------------- I
         Check("I1 con ADM global activo = 51711", "51711", Inicializar(Nadie, Nadie));
@@ -691,6 +695,11 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("X19 Iniciativas tras el rollback: Nuevo sigue MOD", RolAdmin.Mod, RolIniciativas(Nuevo));
         Check("X20 Incidentes tras el rollback lee inc.UsuarioRol", "COORDINADOR/0", IncBase(Mod));
         Check("X21 53 se reaplica", "sin error", Script(Base, "53_autorizacion_central.sql", null));
+        Check("X22 55 sobre 53 recien aplicada", "sin error", Script(Base, "55_rol_gestor_iniciativas.sql", null));
+        Check("X23 55R", "sin error", Script(Base, "55_rol_gestor_iniciativas_rollback.sql", null));
+        Check("X24 con 55R el gestor sigue MOD", RolAdmin.Mod + "|" + RolAdmin.Mod, RolIniciativas(Nuevo) + "|" + Derivado(Nuevo));
+        Check("X25 55 otra vez", "sin error", Script(Base, "55_rol_gestor_iniciativas.sql", null));
+        Check("X26 sigue MOD", RolAdmin.Mod, Derivado(Nuevo));
     }
 
     // ------------------------------------------------------------ apoyo
