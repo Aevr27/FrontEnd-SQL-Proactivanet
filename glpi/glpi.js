@@ -42,7 +42,7 @@
 
   var C = [
     { id: "soria", grp: "Para cargar", name: "Categorías SorIA (Phiqus)", itemtype: "ITILCategory", hier: "itilcategories_id", origen: "de la hoja Phiqus",
-      desc: "Las 14 categorías SorIA de la hoja «Phiqus» de la Matriz de categorías, con sus niveles padre. Las columnas vacías toman el valor por omisión de GLPI.",
+      desc: "Las 14 categorías SorIA de la hoja «Phiqus» de la Matriz de categorías, con sus niveles padre. Los padres (Soria, Soria > SAP…) van con «Visible en …» en No para que no se puedan elegir en un ticket; sólo se eligen las 14 categorías.",
       cols: ITIL_COLS.concat([["id_phiqus","ID Phiqus",0,"info","Identificador de la hoja Phiqus; solo referencia, no se envía"]]),
       rows: function () { return window.SORIA_PHIQUS || []; } },
     { id: "group", grp: "Borrador TORUS (Campa) · revisar antes", name: "Grupos resolutores", itemtype: "Group", hier: "groups_id",
