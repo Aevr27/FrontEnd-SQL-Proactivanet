@@ -1,0 +1,145 @@
+/* =========================================================================
+   incidentes/incidentes.css - Lo PRIVADO de la pestaña Gestion de incidentes.
+
+   Como tecnicos/tecnicos.css: .card, .kpi, .kpis, .filtros, .vacio, .btn y
+   table/th/td salen de dashboard.css y assets/css. Embebida, moduloEmbebido
+   encierra esta hoja en @scope (#tab-incidentes).
+
+   Severidad: el color nunca va solo. Cada chip lleva el codigo y el nombre
+   (SEV1 · Critica) y el aviso critico lleva icono y texto.
+   ========================================================================= */
+
+header.top #inc-estado:empty { display: none; }
+.inc-sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.inc-nota { font-size: 12px; color: var(--muted); margin: 4px 0; }
+
+/* ---- Avisos ---- */
+.inc-aviso {
+  border-radius: var(--radius); padding: 11px 15px; font-size: 12.5px;
+  margin-bottom: var(--gap-bloque, 16px);
+}
+.inc-aviso-error {
+  background: #fdf4f2; border: 1px solid #edd3cd; border-left: 4px solid var(--rojo); color: var(--rojo);
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+}
+.inc-aviso[hidden], .inc-banner-critico[hidden] { display: none; }
+
+.inc-banner-critico {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--rojo); color: #fff; font-weight: 700; font-size: 14px;
+  border-radius: var(--radius); padding: 12px 16px; margin-bottom: var(--gap-bloque, 16px);
+}
+.inc-banner-ico { font-size: 16px; line-height: 1; }
+
+/* Los dos KPI de tiempos aun no tienen dato: se ven reservados, no en cero. */
+.kpi.inc-kpi-pend { opacity: .6; border-left-style: dashed; }
+
+/* ---- Lista ---- */
+.inc-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.inc-cab h3 { margin: 0; }
+.inc-total { font-size: 12px; color: var(--muted); }
+.inc-tabla-caja { overflow-x: auto; }
+#inc-tabla tbody tr { cursor: pointer; }
+#inc-tabla tbody tr:hover, #inc-tabla tbody tr:focus { background: var(--g-50); outline: none; }
+#inc-tabla tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#inc-tabla .num { text-align: right; }
+.inc-inactivo { color: var(--muted); }
+.inc-folio { white-space: nowrap; font-weight: 700; }
+.inc-titulo { min-width: 220px; }
+
+.inc-sev {
+  display: inline-block; white-space: nowrap; font-weight: 700; font-size: 11.5px;
+  padding: 2px 8px; border-radius: var(--radius-pill, 999px);
+  background: var(--bg-2); color: var(--ink-2); border: 1px solid var(--line);
+}
+.inc-sev-1 { background: var(--rojo); color: #fff; border-color: var(--rojo); }
+.inc-sev-2 { background: #fff4e5; color: #8a4b00; border-color: var(--ambr); }
+.inc-sev-3 { background: var(--g-50); color: var(--g-900); border-color: var(--g-200); }
+.inc-sev-4 { background: var(--bg-2); color: var(--muted); }
+
+.inc-restr {
+  display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px;
+  padding: 1px 6px; border-radius: 4px; border: 1px solid var(--ink-2); color: var(--ink-2); margin-left: 4px;
+}
+
+/* ---- Detalle ---- */
+.inc-detalle[hidden] { display: none; }
+.inc-campos { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 12px; font-size: 13px; }
+.inc-campos dt { color: var(--muted); font-weight: 700; }
+.inc-campos dd { margin: 0; }
+.inc-detalle h4 { margin: 14px 0 6px; font-size: 13px; }
+.inc-texto { white-space: pre-wrap; font-size: 13px; margin: 0; }
+.inc-det-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 24px; }
+.inc-lista { margin: 0; padding-left: 18px; font-size: 13px; }
+.inc-lista li { margin: 4px 0; }
+.inc-ev-fecha { color: var(--muted); font-variant-numeric: tabular-nums; }
+.inc-proxima { margin-top: 14px; font-style: italic; }
+
+/* ---- Alta ---- */
+/* .btn y .card fijan display: sin esto el atributo hidden no esconde nada. */
+#inc-btn-nuevo[hidden], .inc-alta[hidden], #inc-alta-ok[hidden] { display: none; }
+.inc-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; align-items: start; }
+.inc-form .campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.inc-form .inc-completo { grid-column: 1 / -1; }
+.inc-form .inc-check label { display: flex; flex-direction: row; gap: 6px; align-items: center; margin-top: 20px; }
+.inc-form input:not([type="checkbox"]), .inc-form select, .inc-form textarea {
+  padding: 6px 8px; border: 1px solid var(--ctrl-line, var(--line)); border-radius: 6px; font: inherit; width: 100%; box-sizing: border-box;
+}
+.inc-form textarea { resize: vertical; }
+.inc-oblig { color: var(--rojo); }
+.inc-afectados { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px 12px; margin: 0; }
+.inc-afectados legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
+.inc-af-fila { display: grid; grid-template-columns: 150px 160px 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+@media (max-width: 640px) { .inc-af-fila { grid-template-columns: 1fr 1fr; } }
+.inc-form-acciones { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.inc-form-acciones .inc-msg { margin: 0; }
+#inc-alta-ok { margin: 0 0 var(--gap-bloque, 16px); }
+
+/* ---- Roles ---- */
+#inc-roles[hidden] { display: none; }
+.inc-rol-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-bottom: 8px; }
+.inc-rol-form .campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.inc-rol-form .inc-ancho { flex: 1 1 260px; }
+.inc-rol-form .inc-check label { flex-direction: row; display: flex; gap: 6px; align-items: center; }
+.inc-rol-form input:not([type="checkbox"]), .inc-rol-form select, #inc-roles-tbody input:not([type="checkbox"]), #inc-roles-tbody select {
+  padding: 6px 8px; border: 1px solid var(--ctrl-line, var(--line)); border-radius: 6px; font: inherit;
+}
+.inc-msg { min-height: 16px; font-size: 12px; color: var(--verde); margin: 4px 0 8px; }
+.inc-msg.inc-msg-error { color: var(--rojo); }
+
+/* ---- Vistas: en vivo / historico ---- */
+.inc-vistas { display: flex; gap: 4px; margin: 0 0 var(--gap-bloque, 16px); border-bottom: 1px solid var(--line); }
+.inc-vistas[hidden], #inc-vivo[hidden], #inc-hist-vista[hidden] { display: none; }
+.inc-vistas [role="tab"] {
+  font: inherit; font-size: 13px; font-weight: 700; color: var(--muted); background: none; cursor: pointer;
+  border: 0; border-bottom: 3px solid transparent; padding: 8px 14px; margin-bottom: -1px;
+}
+.inc-vistas [role="tab"][aria-selected="true"] { color: var(--ink-2); border-bottom-color: var(--accent); }
+.inc-vistas [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- Historico (crit) ----
+   Sin las clases inc-sev-*: la severidad del Excel es texto libre, no SEV1..9.
+   El rotulo "Historico" va en el titulo de la tarjeta y del detalle para que
+   no se confunda con la vista en vivo. */
+.inc-hist-rotulo {
+  display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; vertical-align: middle;
+  padding: 2px 7px; border-radius: 4px; background: var(--bg-2); color: var(--ink-2); border: 1px dashed var(--ink-2); margin-right: 6px;
+}
+.inc-hist-aviso { margin: 0 0 12px; font-size: 12.5px; color: var(--ink-2); background: var(--bg-2); border-left: 4px solid var(--line); padding: 8px 12px; border-radius: 4px; }
+.inc-hist-filtros { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-bottom: 8px; }
+.inc-hist-filtros .campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.inc-hist-filtros .inc-ancho { flex: 1 1 260px; }
+.inc-hist-filtros .inc-completo { flex-basis: 100%; margin: 0; }
+.inc-hist-filtros input { padding: 6px 8px; border: 1px solid var(--ctrl-line, var(--line)); border-radius: 6px; font: inherit; }
+#inc-hist-error[hidden], #inc-hist-sinfecha[hidden] { display: none; }
+#inc-hist-estado:empty { display: none; }
+#inc-hist-tabla tbody tr { cursor: pointer; }
+#inc-hist-tabla tbody tr:hover, #inc-hist-tabla tbody tr:focus { background: var(--g-50); outline: none; }
+#inc-hist-tabla tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#inc-hist-tabla .num { text-align: right; }
+#inc-hist-tabla td { vertical-align: top; }
+.inc-fecha { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inc-hist-detalle .inc-tabla-caja { margin-top: 4px; }
+.inc-no-revisado { font-style: italic; color: var(--rojo); }
+/* .btn fija display: sin esto hidden no esconde Actualizar en la vista historica. */
+#inc-btn-actualizar[hidden], #inc-estado[hidden] { display: none; }

@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<!--
+  incidentes/incidentes.html - Gestion de incidentes.
+
+  Mismo contrato de montaje que tecnicos/: este archivo es la pagina suelta y
+  la fuente de la pestaña "Incidentes" de dashboard.html. TableroIncidentes
+  (dashboard.js) le quita <script> y <link>, desarma #tab-incidentes y lo
+  monta en su contenedor. Ids con prefijo "inc-" (incidentes.js: $()).
+
+  Lee handlers/incidentes_sesion, _lista, _detalle y _roles, y registra con
+  incidentes_guardar. La vista "Histórico (Excel)" lee incidentes_historico y
+  incidentes_historico_detalle (crit, solo lectura): sus fechas no tienen zona
+  y no cuentan en los KPIs en vivo. Todo lo que se ve aqui sale del servidor: no hay datos
+  de ejemplo. Lo que la sesion dice que no se puede (registrar, administrar
+  roles) solo se esconde; cada handler vuelve a decidir
+  (App_Code/AccesoIncidentes.cs).
+
+  Actualizar y asignar existen en el servidor (incidentes_guardar) pero aun
+  no tienen interfaz.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tickets Proactivanet — Gestión de incidentes</title>
+  <!-- Solo para la pagina suelta: embebida, cada <script>/<link> se quita y
+       manda la copia del tablero. -->
+  <script src="../assets/js/escape.js"></script>
+  <script src="../assets/js/desplegable.js"></script>
+  <link rel="stylesheet" href="../assets/css/desplegable.css">
+  <link rel="stylesheet" href="../assets/css/kpi.css">
+  <link rel="stylesheet" href="../assets/css/datos-info.css">
+  <script src="../assets/js/datos-info.js"></script>
+  <script src="../assets/js/refresco-auto.js"></script>
+  <link rel="stylesheet" href="../assets/css/boton.css">
+  <link rel="stylesheet" href="../dashboard.css">
+  <link rel="stylesheet" href="incidentes.css">
+</head>
+<body>
+<div class="wrap">
+  <div id="tab-incidentes" class="maintab-content active">
+
+    <header class="top">
+      <div>
+        <h1>Gestión de incidentes</h1>
+        <p class="inc-sub">Incidentes mayores que afectan la operación: tiendas, CEDIS, corporativo, red, POS, sistemas y seguridad.</p>
+      </div>
+      <div class="acciones-top">
+        <button type="button" class="btn chico" id="inc-btn-nuevo" hidden disabled>Registrar incidente</button>
+        <button type="button" class="btn linea chico" id="inc-btn-actualizar" title="Volver a consultar con los mismos filtros">Actualizar</button>
+        <div class="estado" id="inc-estado"></div>
+      </div>
+    </header>
+
+    <!-- Aparece cuando la sesion confirma un rol del modulo. -->
+    <div class="inc-vistas" id="inc-vistas" role="tablist" aria-label="Vista" hidden>
+      <button type="button" role="tab" id="inc-vista-vivo" aria-selected="true" aria-controls="inc-vivo">En vivo</button>
+      <button type="button" role="tab" id="inc-vista-hist" aria-selected="false" aria-controls="inc-hist-vista" tabindex="-1">Histórico (Excel)</button>
+    </div>
+
+    <div id="inc-vivo" role="tabpanel" aria-labelledby="inc-vista-vivo">
+    <div class="inc-aviso inc-aviso-error" id="inc-error" role="alert" hidden>
+      <strong>No se pudieron cargar los incidentes.</strong>
+      <span id="inc-error-msg"></span>
+      <button type="button" class="btn linea chico" id="inc-reintentar">Reintentar</button>
+    </div>
+
+    <!-- Solo con SEV1 activos visibles para quien mira. Texto e icono, no solo color. -->
+    <div class="inc-banner-critico" id="inc-banner-critico" role="status" hidden>
+      <span class="inc-banner-ico" aria-hidden="true">▲</span>
+      <span id="inc-banner-texto"></span>
+    </div>
+
+    <!-- Solo COORDINADOR y ADMIN (permisos.crear; usp_Incidente_Crear lo exige).
+         Los catalogos salen de la primera respuesta de la lista. -->
+    <section class="card inc-alta" id="inc-alta" aria-labelledby="inc-tit-alta" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-tit-alta">Registrar incidente</h3>
+        <button type="button" class="btn linea chico" id="inc-alta-cerrar" title="Ocultar; lo capturado se conserva">Cerrar</button>
+      </div>
+      <form id="inc-alta-form" class="inc-form" autocomplete="off">
+        <div class="campo inc-completo">
+          <label for="inc-al-titulo">Título <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <input id="inc-al-titulo" maxlength="200" required>
+        </div>
+        <div class="campo">
+          <label for="inc-al-severidad">Severidad <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <select id="inc-al-severidad" data-nativo required><option value="">Elige…</option></select>
+        </div>
+        <div class="campo">
+          <label for="inc-al-categoria">Categoría <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <select id="inc-al-categoria" data-nativo required><option value="">Elige…</option></select>
+        </div>
+        <div class="campo">
+          <label for="inc-al-inicio">Inicio del impacto (hora de México)</label>
+          <input type="datetime-local" id="inc-al-inicio">
+        </div>
+        <div class="campo inc-check">
+          <label><input type="checkbox" id="inc-al-restr"> Restringido</label>
+          <span class="inc-nota" id="inc-al-restr-nota">Solo lo ven quienes tienen «Ve restringidos», quien lo registra y sus participantes.</span>
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-desc">Descripción</label>
+          <textarea id="inc-al-desc" maxlength="4000" rows="4"></textarea>
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-impacto">Impacto en el negocio</label>
+          <textarea id="inc-al-impacto" maxlength="1000" rows="3"></textarea>
+        </div>
+        <fieldset class="inc-completo inc-afectados">
+          <legend>Afectados</legend>
+          <p class="inc-nota">Tiendas, CEDIS, sistemas o servicios. La clave es opcional (p. ej. número de tienda); la descripción es obligatoria en cada fila. Filas vacías no se envían.</p>
+          <div id="inc-al-afectados"></div>
+          <button type="button" class="btn linea chico" id="inc-al-agregar">Agregar afectado</button>
+        </fieldset>
+        <div class="inc-completo inc-form-acciones">
+          <button class="btn" type="submit" id="inc-al-enviar">Registrar</button>
+          <button class="btn gris" type="reset">Limpiar</button>
+          <p class="inc-msg" id="inc-alta-msg" role="status"></p>
+        </div>
+      </form>
+    </section>
+    <p class="inc-msg" id="inc-alta-ok" role="status" hidden></p>
+
+    <!-- Activos / Criticos / Altos / Resueltos: conteos del servidor sobre lo
+         visible. Tiempos medios: reservados para cuando exista el ciclo de
+         vida (sin dato, no se inventa). -->
+    <section class="kpis" id="inc-kpis" aria-label="Indicadores">
+      <div class="kpi"><div class="kpi-tit">Activos</div><div class="kpi-val" id="inc-k-activos">—</div><div class="kpi-nota">abiertos, en atención o mitigados</div></div>
+      <div class="kpi sr"><div class="kpi-tit">Críticos (SEV1)</div><div class="kpi-val" id="inc-k-criticos">—</div><div class="kpi-nota">activos</div></div>
+      <div class="kpi sa"><div class="kpi-tit">Altos (SEV2)</div><div class="kpi-val" id="inc-k-altos">—</div><div class="kpi-nota">activos</div></div>
+      <div class="kpi sv"><div class="kpi-tit">Resueltos</div><div class="kpi-val" id="inc-k-resueltos">—</div><div class="kpi-nota">últimos 7 días</div></div>
+      <div class="kpi inc-kpi-pend"><div class="kpi-tit">Tiempo medio de atención</div><div class="kpi-val">—</div><div class="kpi-nota">disponible en una fase posterior</div></div>
+      <div class="kpi inc-kpi-pend"><div class="kpi-tit">Tiempo medio de resolución</div><div class="kpi-val">—</div><div class="kpi-nota">disponible en una fase posterior</div></div>
+    </section>
+
+    <section class="filtros" id="inc-filtros">
+      <div class="campo">
+        <label for="inc-f-severidad">Severidad (elige varias)</label>
+        <select id="inc-f-severidad" multiple data-vacio="Todas"></select>
+      </div>
+      <div class="campo">
+        <label for="inc-f-estado">Estado (elige varios)</label>
+        <select id="inc-f-estado" multiple data-vacio="Todos">
+          <option value="ABIERTO">Abierto</option>
+          <option value="EN_ATENCION">En atención</option>
+          <option value="MITIGADO">Mitigado</option>
+          <option value="RESUELTO">Resuelto</option>
+          <option value="CERRADO">Cerrado</option>
+          <option value="CANCELADO">Cancelado</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="inc-f-categoria">Categoría (elige varias)</label>
+        <select id="inc-f-categoria" multiple data-vacio="Todas"></select>
+      </div>
+      <div class="campo">
+        <label for="inc-f-desde">Registrado desde</label>
+        <input type="date" id="inc-f-desde">
+      </div>
+      <div class="campo">
+        <label for="inc-f-hasta">Registrado hasta</label>
+        <input type="date" id="inc-f-hasta">
+      </div>
+      <div class="campo acciones">
+        <button class="btn gris" id="inc-btn-limpiar" type="button">Limpiar</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="inc-tit-lista">
+      <div class="inc-cab">
+        <h3 id="inc-tit-lista">Incidentes</h3>
+        <span class="inc-total" id="inc-total"></span>
+      </div>
+      <div class="inc-tabla-caja">
+        <table id="inc-tabla" hidden>
+          <thead>
+            <tr>
+              <th scope="col">Folio</th>
+              <th scope="col">Severidad</th>
+              <th scope="col">Título</th>
+              <th scope="col">Categoría</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Responsable</th>
+              <th scope="col" class="num">Afectados</th>
+              <th scope="col">Registrado</th>
+            </tr>
+          </thead>
+          <tbody id="inc-tbody"></tbody>
+        </table>
+      </div>
+      <div class="vacio" id="inc-vacio" hidden></div>
+    </section>
+
+    <!-- Detalle de solo lectura. Las acciones (actualizar, asignar, cambiar
+         estado) llegan con la siguiente fase; el servidor ya dice si se
+         podran (PuedeEditar / PuedeAsignar). -->
+    <section class="card inc-detalle" id="inc-detalle" aria-labelledby="inc-det-titulo" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-det-titulo">Detalle</h3>
+        <button type="button" class="btn linea chico" id="inc-det-cerrar">Cerrar</button>
+      </div>
+      <div id="inc-det-cuerpo"></div>
+    </section>
+
+    <!-- Solo ADMIN del modulo (la sesion lo dice; incidentes_roles lo exige). -->
+    <section class="card" id="inc-roles" aria-labelledby="inc-tit-roles" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-tit-roles">Roles del módulo</h3>
+        <span class="inc-nota">Nadie cambia su propia cuenta. «Ve restringidos» permite ver incidentes de seguridad.</span>
+      </div>
+      <form id="inc-rol-alta" class="inc-rol-form" autocomplete="off">
+        <div class="campo"><label for="inc-ra-usuario">Cuenta (DOMINIO\cuenta)</label><input id="inc-ra-usuario" maxlength="256" required></div>
+        <div class="campo"><label for="inc-ra-nombre">Nombre</label><input id="inc-ra-nombre" maxlength="200"></div>
+        <div class="campo"><label for="inc-ra-rol">Rol</label>
+          <select id="inc-ra-rol" data-nativo>
+            <option value="LECTOR">Lector</option>
+            <option value="RESPONDEDOR">Respondedor</option>
+            <option value="COORDINADOR">Coordinador</option>
+            <option value="ADMIN">Administrador</option>
+          </select>
+        </div>
+        <div class="campo inc-check"><label><input type="checkbox" id="inc-ra-restr"> Ve restringidos</label></div>
+        <div class="campo inc-ancho"><label for="inc-ra-motivo">Motivo</label><input id="inc-ra-motivo" maxlength="500" required></div>
+        <div class="campo acciones"><button class="btn" type="submit">Dar de alta</button></div>
+      </form>
+      <p class="inc-msg" id="inc-roles-msg" role="status"></p>
+      <div class="inc-tabla-caja">
+        <table>
+          <thead>
+            <tr><th scope="col">Cuenta</th><th scope="col">Nombre</th><th scope="col">Rol</th><th scope="col">Ve restringidos</th><th scope="col">Activo</th><th scope="col">Motivo del cambio</th><th scope="col"></th></tr>
+          </thead>
+          <tbody id="inc-roles-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+
+    <!-- Historico: registros de crit.Incidente (Excel de incidentes criticos).
+         Solo lectura, sin restringidos ni KPIs. Las fechas se muestran tal
+         como estan guardadas: de que reloj salen no esta verificado. -->
+    <div id="inc-hist-vista" role="tabpanel" aria-labelledby="inc-vista-hist" hidden>
+    <section class="card inc-hist" aria-labelledby="inc-hist-tit">
+      <div class="inc-cab">
+        <h3 id="inc-hist-tit"><span class="inc-hist-rotulo">Histórico</span> Incidentes críticos (Excel)</h3>
+        <span class="inc-total" id="inc-hist-total"></span>
+      </div>
+      <p class="inc-hist-aviso">Registro histórico de incidentes críticos (Excel). Solo lectura; no cuenta en los indicadores.</p>
+      <form id="inc-hist-form" class="inc-hist-filtros" autocomplete="off">
+        <div class="campo">
+          <label for="inc-h-desde">Desde</label>
+          <input type="date" id="inc-h-desde" required>
+        </div>
+        <div class="campo">
+          <label for="inc-h-hasta">Hasta (incluido)</label>
+          <input type="date" id="inc-h-hasta" required>
+        </div>
+        <div class="campo inc-ancho">
+          <label for="inc-h-texto">Buscar</label>
+          <input id="inc-h-texto" maxlength="100" aria-describedby="inc-h-texto-nota">
+        </div>
+        <div class="campo acciones">
+          <button class="btn" type="submit">Buscar</button>
+        </div>
+        <p class="inc-nota inc-completo" id="inc-h-texto-nota">Busca en tienda, ticket padre, aplicación, categoría y tipo. Periodo de hasta 400 días; las fechas son las del Excel, sin convertir.</p>
+      </form>
+      <div class="inc-aviso inc-aviso-error" id="inc-hist-error" role="alert" hidden>
+        <span id="inc-hist-error-msg"></span>
+        <button type="button" class="btn linea chico" id="inc-hist-reintentar">Reintentar</button>
+      </div>
+      <p class="inc-nota" id="inc-hist-estado" role="status"></p>
+      <div class="inc-tabla-caja">
+        <table id="inc-hist-tabla" hidden>
+          <thead>
+            <tr>
+              <th scope="col">Fecha inicio</th>
+              <th scope="col">Fecha fin</th>
+              <th scope="col" class="num">Duración (min)</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Severidad</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Tienda</th>
+              <th scope="col">Aplicación</th>
+              <th scope="col">Categoría</th>
+              <th scope="col">Ticket padre</th>
+              <th scope="col" class="num">Tickets</th>
+            </tr>
+          </thead>
+          <tbody id="inc-hist-tbody"></tbody>
+        </table>
+      </div>
+      <div class="vacio" id="inc-hist-vacio" hidden></div>
+      <p class="inc-nota" id="inc-hist-sinfecha" hidden></p>
+    </section>
+
+    <!-- Distinto del detalle en vivo: los ids son de otra tabla (crit). -->
+    <section class="card inc-detalle inc-hist-detalle" id="inc-hist-detalle" aria-labelledby="inc-hd-titulo" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-hd-titulo">Histórico</h3>
+        <button type="button" class="btn linea chico" id="inc-hd-cerrar">Cerrar</button>
+      </div>
+      <div id="inc-hd-cuerpo"></div>
+    </section>
+    </div>
+
+  </div>
+</div>
+<script src="incidentes.js"></script>
+</body>
+</html>
