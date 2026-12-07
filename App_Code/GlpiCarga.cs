@@ -6,8 +6,10 @@
 //   - Lista permitida: solo los itemtypes y campos de GlpiCatalogos. Cualquier
 //     otro campo que mande el navegador rechaza la fila; entities_id,
 //     is_recursive y el campo padre los pone el servidor.
-//   - Solo crea. Un registro que ya existe queda "Sin cambio": nunca se
-//     actualiza ni se borra nada en GLPI desde aqui.
+//   - Por omision solo crea: un registro que ya existe queda "Sin cambio".
+//     Con "actualizar" (opcional, lo marca quien carga) un registro existente
+//     recibe solo las columnas que traen valor en el archivo, y solo si
+//     difieren; nombre, padre y entidad nunca se cambian. Nada se borra.
 //   - Simular solo lee (abre sesion, lista, cierra).
 //   - Un registro existe si coincide su ruta completa (jerarquicos) o su
 //     nombre, sin distinguir mayusculas ni espacios repetidos. Se compara
@@ -122,6 +124,7 @@ public sealed class FilaGlpi
 public sealed class PeticionCargaGlpi
 {
     public CatalogoGlpi Catalogo;
+    public bool Actualizar;
     public List<FilaGlpi> Filas = new List<FilaGlpi>();
 
     // Errores de forma (JSON, catalogo, numero de filas) lanzan GlpiError
@@ -139,7 +142,7 @@ public sealed class PeticionCargaGlpi
         if (filas == null || filas.Length == 0) throw Invalida("No hay filas.");
         if (filas.Length > GlpiCatalogos.MaxFilas) throw Invalida("Maximo " + GlpiCatalogos.MaxFilas + " filas por carga; divide el archivo.");
 
-        var p = new PeticionCargaGlpi { Catalogo = cat };
+        var p = new PeticionCargaGlpi { Catalogo = cat, Actualizar = Valor(raiz, "actualizar") as bool? == true };
         var vistas = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < filas.Length; i++)
         {
@@ -244,6 +247,8 @@ public static class GlpiCarga
     public const string Omitida = "Omitida";
     public const string Error = "Error";
     public const string NoProcesada = "No procesada";
+    public const string Actualizada = "Actualizada";
+    public const string SeActualizaria = "Se actualizar\u00eda";
 
     // Devuelve el registro fila por fila. Un error de una fila no detiene la
     // carga; perder la conexion si: lo que falta queda "No procesada".
@@ -253,11 +258,13 @@ public static class GlpiCarga
         var log = new List<Dictionary<string, object>>();
         api.Abrir();
 
-        var existentes = Indice(api.Listar(cat.Itemtype), cat.CampoPadre != null);
+        var registros = Indice(api.Listar(cat.Itemtype), cat.CampoPadre != null);
+        var existentes = registros.ToDictionary(kv => kv.Key, kv => kv.Value["id"], StringComparer.Ordinal);
         var refs = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);
         foreach (var campo in cat.Campos.Values.Where(c => c.Tipo == TipoCampoGlpi.Ref))
             if (!refs.ContainsKey(campo.RefItemtype))
-                refs[campo.RefItemtype] = Indice(api.Listar(campo.RefItemtype), campo.RefPorRuta);
+                refs[campo.RefItemtype] = Indice(api.Listar(campo.RefItemtype), campo.RefPorRuta)
+                    .ToDictionary(kv => kv.Key, kv => kv.Value["id"], StringComparer.Ordinal);
 
         var sinConexion = false;
         foreach (var f in p.Filas)
@@ -266,7 +273,15 @@ public static class GlpiCarga
             if (f.Errores.Count > 0) { log.Add(Linea(f, Omitida, null, string.Join("; ", f.Errores))); continue; }
 
             object ya;
-            if (existentes.TryGetValue(f.Clave, out ya)) { log.Add(Linea(f, SinCambio, ya, "Ya existe")); continue; }
+            if (existentes.TryGetValue(f.Clave, out ya))
+            {
+                if (!p.Actualizar) { log.Add(Linea(f, SinCambio, ya, "Ya existe")); continue; }
+                Dictionary<string, object> actual;
+                registros.TryGetValue(f.Clave, out actual);   // null = creado en esta misma corrida
+                ActualizarExistente(api, cat, f, ya, actual, refs, simular, log, ref sinConexion);
+                if (!simular && cfg.PausaMs > 0) Thread.Sleep(cfg.PausaMs);
+                continue;
+            }
 
             var problemas = new List<string>();
             var input = new Dictionary<string, object>
@@ -286,16 +301,7 @@ public static class GlpiCarga
                     else input[cat.CampoPadre] = idPadre;
                 }
             }
-            foreach (var kv in f.Campos)
-            {
-                var campo = cat.Campos[kv.Key];
-                if (campo.Tipo != TipoCampoGlpi.Ref) { input[kv.Key] = kv.Value; continue; }
-                var texto = (string)kv.Value;
-                var clave = campo.RefPorRuta ? GlpiCatalogos.ClaveRuta(GlpiCatalogos.Partir(texto)) : GlpiCatalogos.Normalizar(texto);
-                object idRef;
-                if (refs[campo.RefItemtype].TryGetValue(clave, out idRef)) input[kv.Key] = idRef;
-                else problemas.Add("No existe \u00ab" + texto + "\u00bb en " + campo.RefItemtype);
-            }
+            foreach (var kv in Campos(cat, f, refs, problemas)) input[kv.Key] = kv.Value;
             if (problemas.Count > 0) { log.Add(Linea(f, Error, null, string.Join("; ", problemas))); continue; }
 
             if (simular)
@@ -322,6 +328,72 @@ public static class GlpiCarga
         return log;
     }
 
+    // Solo los campos con valor en el archivo y distintos de lo que ya tiene
+    // GLPI. Sin diferencias no se llama a GLPI.
+    private static void ActualizarExistente(GlpiCliente api, CatalogoGlpi cat, FilaGlpi f, object id,
+        Dictionary<string, object> actual, Dictionary<string, Dictionary<string, object>> refs,
+        bool simular, List<Dictionary<string, object>> log, ref bool sinConexion)
+    {
+        var problemas = new List<string>();
+        var nuevos = Campos(cat, f, refs, problemas);
+        if (problemas.Count > 0) { log.Add(Linea(f, Error, id, string.Join("; ", problemas))); return; }
+        var cambios = new Dictionary<string, object>(StringComparer.Ordinal);
+        var detalle = new List<string>();
+        foreach (var kv in nuevos)
+        {
+            object antes = null;
+            if (actual != null) actual.TryGetValue(kv.Key, out antes);
+            if (actual != null && Comparable(antes) == Comparable(kv.Value)) continue;
+            cambios[kv.Key] = kv.Value;
+            detalle.Add(kv.Key + ": " + (actual == null ? "?" : Comparable(antes)) + " \u2192 " + Comparable(kv.Value));
+        }
+        if (cambios.Count == 0) { log.Add(Linea(f, SinCambio, id, "Ya existe, sin diferencias")); return; }
+        var texto = string.Join("; ", detalle);
+        int idNum;
+        if (simular || !int.TryParse(Convert.ToString(id, CultureInfo.InvariantCulture), out idNum))
+        {
+            log.Add(Linea(f, SeActualizaria, id, texto));
+            return;
+        }
+        try
+        {
+            api.Actualizar(cat.Itemtype, idNum, cambios);
+            log.Add(Linea(f, Actualizada, id, texto));
+        }
+        catch (GlpiError e)
+        {
+            if (e.Clase == "SinConexion") sinConexion = true;
+            log.Add(Linea(f, Error, id, e.Message));
+        }
+    }
+
+    // Campos de la fila listos para GLPI: referencias convertidas a ID.
+    private static Dictionary<string, object> Campos(CatalogoGlpi cat, FilaGlpi f,
+        Dictionary<string, Dictionary<string, object>> refs, List<string> problemas)
+    {
+        var r = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var kv in f.Campos)
+        {
+            var campo = cat.Campos[kv.Key];
+            if (campo.Tipo != TipoCampoGlpi.Ref) { r[kv.Key] = kv.Value; continue; }
+            var texto = (string)kv.Value;
+            var clave = campo.RefPorRuta ? GlpiCatalogos.ClaveRuta(GlpiCatalogos.Partir(texto)) : GlpiCatalogos.Normalizar(texto);
+            object idRef;
+            if (refs[campo.RefItemtype].TryGetValue(clave, out idRef)) r[kv.Key] = idRef;
+            else problemas.Add("No existe \u00ab" + texto + "\u00bb en " + campo.RefItemtype);
+        }
+        return r;
+    }
+
+    // GLPI devuelve 0/1 (a veces true/false) y, en GLPI 10, texto con
+    // entidades HTML: se comparan ya normalizados.
+    private static string Comparable(object v)
+    {
+        if (v == null) return "";
+        if (v is bool) return (bool)v ? "1" : "0";
+        return WebUtility.HtmlDecode(Convert.ToString(v, CultureInfo.InvariantCulture)).Trim();
+    }
+
     public static Dictionary<string, int> Resumen(List<Dictionary<string, object>> log)
     {
         var r = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -334,11 +406,11 @@ public static class GlpiCarga
         return r;
     }
 
-    // clave normalizada -> id. Ante dos registros con la misma clave (p. ej.
-    // en entidades distintas) gana el primero que devuelve GLPI.
-    private static Dictionary<string, object> Indice(List<Dictionary<string, object>> lista, bool porRuta)
+    // clave normalizada -> registro de GLPI. Ante dos registros con la misma
+    // clave (p. ej. en entidades distintas) gana el primero que devuelve GLPI.
+    private static Dictionary<string, Dictionary<string, object>> Indice(List<Dictionary<string, object>> lista, bool porRuta)
     {
-        var m = new Dictionary<string, object>(StringComparer.Ordinal);
+        var m = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);
         foreach (var r in lista)
         {
             object nombre, completo, id;
@@ -347,7 +419,7 @@ public static class GlpiCarga
             if (!r.TryGetValue("id", out id)) continue;
             var texto = Convert.ToString(porRuta && completo != null ? completo : nombre, CultureInfo.InvariantCulture);
             var clave = porRuta ? GlpiCatalogos.ClaveRuta(GlpiCatalogos.Partir(WebUtility.HtmlDecode(texto ?? ""))) : GlpiCatalogos.Normalizar(texto);
-            if (clave.Length > 0 && !m.ContainsKey(clave)) m[clave] = id;
+            if (clave.Length > 0 && !m.ContainsKey(clave)) m[clave] = r;
         }
         return m;
     }

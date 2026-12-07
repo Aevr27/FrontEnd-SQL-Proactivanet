@@ -135,7 +135,8 @@
       '<div class="drop" id="drop"><p>Arrastra aquí el Excel o <label for="file" style="color:var(--accent);text-decoration:underline;cursor:pointer">elige el archivo</label>. Se revisa antes de enviar nada.</p><input type="file" id="file" accept=".xlsx,.xls" hidden></div>' +
       '<div id="parse"></div></div>' +
       '<div class="step"><h4><span class="num">4</span>Simula y carga</h4>' +
-      '<p><b>Simular</b> sólo muestra qué se crearía; no cambia nada. <b>Cargar</b> crea en GLPI lo que falte; nunca modifica ni borra lo que ya existe.</p>' +
+      '<p><b>Simular</b> sólo muestra qué pasaría; no cambia nada. <b>Cargar</b> crea en GLPI lo que falte. Nunca se borra nada.</p>' +
+      '<label class="chk"><input type="checkbox" id="upd"> También actualizar los que ya existen: sólo las columnas con valor en el Excel (nunca nombre, padre ni entidad). Simula primero para ver qué cambiaría.</label>' +
       '<div class="row"><button class="btn sec" type="button" id="sim" disabled>Simular</button><button class="btn" type="button" id="run" disabled>Cargar a GLPI</button><button class="btn sec" type="button" id="dl-log" disabled>Descargar resultado</button></div>' +
       '<div id="out" aria-live="polite"></div></div></div>' +
       '<details class="help tecnico"><summary>Detalles técnicos</summary>' +
@@ -235,7 +236,7 @@
   // Sí/No van como 0/1 y las referencias como texto (el servidor busca el ID).
   function payload() {
     var c = cur;
-    return { catalogo: c.itemtype, filas: parsed.items.filter(function (it) { return !it.err.length; }).map(function (it) {
+    return { catalogo: c.itemtype, actualizar: $("upd").checked, filas: parsed.items.filter(function (it) { return !it.err.length; }).map(function (it) {
       var campos = {};
       c.cols.forEach(function (k) {
         var v = it.v[k.key];
@@ -262,8 +263,8 @@
   }
 
   function confirmar() {
-    var n = payload().filas.length;
-    $("out").innerHTML = '<div class="msg warn">Vas a crear en GLPI los registros que no existan de «' + esc(cur.name) + "» (" + n + ' filas válidas). <button class="btn danger" type="button" id="confirm">Confirmar carga</button> <button class="btn sec" type="button" id="cancel">Cancelar</button></div>';
+    var n = payload().filas.length, upd = $("upd").checked;
+    $("out").innerHTML = '<div class="msg warn">Vas a crear en GLPI los registros que no existan de «' + esc(cur.name) + "» (" + n + " filas válidas)" + (upd ? " y a <b>actualizar los que ya existen</b> con las columnas del Excel" : "") + '. <button class="btn danger" type="button" id="confirm">Confirmar carga</button> <button class="btn sec" type="button" id="cancel">Cancelar</button></div>';
     $("confirm").onclick = function () { execute(false); };
     $("cancel").onclick = function () { $("out").innerHTML = ""; };
   }
@@ -288,7 +289,7 @@
   }
 
   function logTable() {
-    var cls = { "Creada": "s-ok", "Se crearía": "s-info", "Sin cambio": "", "Omitida": "s-warn", "Error": "s-err", "No procesada": "s-err" };
+    var cls = { "Creada": "s-ok", "Actualizada": "s-ok", "Se crearía": "s-info", "Se actualizaría": "s-info", "Sin cambio": "", "Omitida": "s-warn", "Error": "s-err", "No procesada": "s-err" };
     return '<div class="tbl"><table><thead><tr><th>Fila</th><th>Registro</th><th>Acción</th><th>ID GLPI</th><th>Detalle</th></tr></thead><tbody>' +
       log.map(function (l) { return "<tr><td>" + esc(l.fila) + "</td><td>" + esc(l.registro) + '</td><td class="st ' + (cls[l.accion] || "") + '">' + esc(l.accion) + "</td><td>" + esc(l.id) + "</td><td>" + esc(l.detalle) + "</td></tr>"; }).join("") + "</tbody></table></div>";
   }

@@ -203,6 +203,19 @@ public sealed class GlpiCliente : IDisposable
         return id;
     }
 
+    // GLPI responde 200 [{"<id>": true, "message": ""}]; false = no se guardo.
+    public void Actualizar(string itemtype, int id, Dictionary<string, object> input)
+    {
+        string rango;
+        var r = Llamar("PUT", "/" + itemtype + "/" + id.ToString(CultureInfo.InvariantCulture),
+                       new Dictionary<string, object> { { "input", input } }, null, out rango);
+        var arr = r as object[];
+        var d = arr != null && arr.Length > 0 ? arr[0] as Dictionary<string, object> : r as Dictionary<string, object>;
+        object ok;
+        if (d != null && d.TryGetValue(id.ToString(CultureInfo.InvariantCulture), out ok) && ok is bool && !(bool)ok)
+            throw new GlpiError("GlpiRechazo", "GLPI no guardo el cambio" + (d.ContainsKey("message") ? ": " + d["message"] : "."));
+    }
+
     public void Dispose()
     {
         if (sesion == null) return;

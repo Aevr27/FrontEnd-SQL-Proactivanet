@@ -38,7 +38,8 @@
       <ul>
         <li>La página valida el archivo: columnas obligatorias, valores Sí/No, duplicados y padres de las rutas.</li>
         <li>Simular y cargar los hace el servidor del tablero. La URL de GLPI, los tokens y la entidad destino están en su Web.config; nunca se capturan en esta página.</li>
-        <li>Simular sólo lee. Cargar sólo crea lo que no existe (nunca actualiza ni borra) y queda registrado con tu cuenta. Máximo 300 filas por carga.</li>
+        <li>Simular sólo lee. Cargar crea lo que no existe y queda registrado con tu cuenta. Máximo 300 filas por carga. Nunca se borra nada.</li>
+        <li>Con «También actualizar los que ya existen», un registro existente recibe las columnas que traen valor en el Excel, sólo si son distintas. El nombre, el padre y la entidad no cambian; para eso hay que corregirlo en GLPI.</li>
         <li>«Categorías SorIA (Phiqus)» trae las 14 categorías de la hoja «Phiqus» de la Matriz de categorías de SorIA, más sus niveles padre.</li>
       </ul>
       <h3>Orden de carga recomendado</h3>

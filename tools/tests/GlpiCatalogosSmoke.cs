@@ -14,7 +14,10 @@
 //   A  autenticacion y encabezados: tokens solo donde van, nunca en mensajes
 //   G  paginacion de listas grandes
 //   N  red: corte a media carga, GLPI apagado, redireccion no seguida
-//   D  datos reales: las 21 filas de glpi/datos-soria.js
+//   U  actualizar (opcional): solo columnas con valor y distintas; sin
+//      actualizar nunca hay PUT
+//   D  datos reales: las 21 filas de glpi/datos-soria.js, y el arreglo de
+//      los 7 padres que se cargaron seleccionables
 //
 // Compilar y correr desde la raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -46,6 +49,7 @@ sealed class GlpiFalso : IDisposable
     public readonly List<string> Llamadas = new List<string>();          // "METODO ruta"
     public readonly List<Dictionary<string, string>> Encabezados = new List<Dictionary<string, string>>();
     public readonly List<Dictionary<string, object>> Altas = new List<Dictionary<string, object>>();
+    public readonly List<Dictionary<string, object>> Cambios = new List<Dictionary<string, object>>();   // cuerpo de cada PUT + "_id"
     public object Entidades;                                              // cuerpo de changeActiveEntities
     public bool ExigirApp;
     public bool Redirigir;
@@ -162,7 +166,25 @@ sealed class GlpiFalso : IDisposable
                 completo = padre["completename"] + " > " + nombre;
             }
             var id = Sembrar(itemtype, nombre, completo, campoPadre, campoPadre == null ? 0 : Convert.ToInt32(input[campoPadre]));
+            var nuevo = Tabla(itemtype).Last();
+            // Lo que eddisaka (GLPI 11.0.14) dejo en categorias ITIL creadas sin esos campos.
+            if (itemtype == "ITILCategory")
+                foreach (var k in new[] { "is_incident", "is_request", "is_problem", "is_change", "is_helpdeskvisible" }) nuevo[k] = 1;
+            foreach (var kv in input) if (kv.Key != "name") nuevo[kv.Key] = kv.Value;
             Enviar(c, 201, new Dictionary<string, object> { { "id", id }, { "message", "" } });
+            return;
+        }
+        if (req.HttpMethod == "PUT")
+        {
+            var partes = itemtype.Split('/');
+            var id = int.Parse(partes[1]);
+            var input = (Dictionary<string, object>)((Dictionary<string, object>)js.DeserializeObject(cuerpo))["input"];
+            var reg = Tabla(partes[0]).First(x => Convert.ToInt32(x["id"]) == id);
+            if ((string)reg["name"] == "NOGUARDA") { Enviar(c, 200, new object[] { new Dictionary<string, object> { { id.ToString(), false }, { "message", "no se pudo" } } }); return; }
+            var copia = new Dictionary<string, object>(input); copia["_id"] = id;
+            lock (Llamadas) Cambios.Add(copia);
+            foreach (var kv in input) reg[kv.Key] = kv.Value;
+            Enviar(c, 200, new object[] { new Dictionary<string, object> { { id.ToString(), true }, { "message", "" } } });
             return;
         }
         Enviar(c, 400, new object[] { "ERROR_BAD_ARRAY", "?" });
@@ -218,6 +240,16 @@ public static class GlpiCatalogosSmoke
     static PeticionCargaGlpi Pet(string catalogo, params object[] filas)
     {
         return PeticionCargaGlpi.Leer(js.DeserializeObject(js.Serialize(new Dictionary<string, object> { { "catalogo", catalogo }, { "filas", filas } })));
+    }
+
+    static PeticionCargaGlpi PetAct(string catalogo, params object[] filas)
+    {
+        return PeticionCargaGlpi.Leer(js.DeserializeObject(js.Serialize(new Dictionary<string, object> { { "catalogo", catalogo }, { "actualizar", true }, { "filas", filas } })));
+    }
+
+    static Dictionary<string, object> Flags(int v)
+    {
+        return new Dictionary<string, object> { { "is_incident", v }, { "is_request", v }, { "is_problem", v }, { "is_change", v }, { "is_helpdeskvisible", v } };
     }
 
     static Dictionary<string, object> Ruta(int fila, string ruta, Dictionary<string, object> campos = null)
@@ -388,10 +420,65 @@ public static class GlpiCatalogosSmoke
             Check("N solo una llamada (initSession)", 1, g.Llamadas.Count);
             g.Redirigir = false;
 
+            // ---- U actualizar
+            Check("U sin actualizar nunca hubo PUT", 0, g.Cambios.Count);
+            Check("U name no se puede mandar como campo", "Campo no permitido: name",
+                  string.Join("; ", PetAct("ITILCategory", Ruta(2, "Soria", new Dictionary<string, object> { { "name", "Otro" } })).Filas[0].Errores));
+            var u = g.Sembrar("TaskCategory", "Grupo", "Grupo", "taskcategories_id");
+            g.Tabla("TaskCategory").Last()["is_active"] = 1;
+            g.Tabla("TaskCategory").Last()["comment"] = "viejo &amp; igual";
+            g.Sembrar("TaskCategory", "Hoja", "Grupo > Hoja", "taskcategories_id", u);
+            g.Tabla("TaskCategory").Last()["is_active"] = 1;
+            g.Sembrar("TaskCategory", "NOGUARDA", "NOGUARDA", "taskcategories_id");
+            Func<PeticionCargaGlpi> planU = () => PetAct("TaskCategory",
+                Ruta(2, "Grupo", new Dictionary<string, object> { { "is_active", 0 }, { "comment", "viejo & igual" } }),
+                Ruta(3, "Grupo > Hoja", new Dictionary<string, object> { { "is_active", 1 } }),
+                Ruta(4, "Grupo > Nueva", new Dictionary<string, object> { { "is_active", 1 } }),
+                Ruta(5, "NOGUARDA", new Dictionary<string, object> { { "is_active", 0 } }),
+                Ruta(6, "Hoja2"));
+            log = Correr(cfg, planU(), true);
+            Check("U simular", "Grupo=Se actualizaría | NOGUARDA=Se actualizaría | Hoja2=Se crearía | Grupo > Hoja=Sin cambio | Grupo > Nueva=Se crearía", Acciones(log));
+            Check("U simular: detalle solo lo que cambia (comentario con entidad HTML es igual)", "is_active: 1 \u2192 0", log[0]["detalle"]);
+            Check("U simular no escribe", 0, g.Cambios.Count);
+            log = Correr(cfg, planU(), false);
+            Check("U cargar", "Grupo=Actualizada | NOGUARDA=Error | Hoja2=Creada | Grupo > Hoja=Sin cambio | Grupo > Nueva=Creada", Acciones(log));
+            Check("U PUT solo con el campo que cambio", "_id,is_active", string.Join(",", g.Cambios[0].Keys.OrderBy(k => k, StringComparer.Ordinal)));
+            Check("U GLPI dice false = Error", true, ((string)log.First(l => (int)l["fila"] == 5)["detalle"]).Contains("no guardo"));
+            Check("U registro cambiado en GLPI", 0, g.Tabla("TaskCategory").First(x => (string)x["name"] == "Grupo")["is_active"]);
+            var puts = g.Cambios.Count;
+            log = Correr(cfg, planU(), false);
+            Check("U segunda corrida: ningun PUT guardado nuevo", puts, g.Cambios.Count);
+            Check("U segunda corrida: Grupo sin diferencias", "Ya existe, sin diferencias", log.First(l => (int)l["fila"] == 2)["detalle"]);
+            log = Correr(cfg, PetAct("ITILCategory", Ruta(2, "Soria > Básculas > Carga de precios", new Dictionary<string, object> { { "groups_id", "N2" } })), true);
+            Check("U referencia convertida a ID antes de comparar", "groups_id: " + Convert.ToInt32(g.Tabla("Group")[1]["id"]) + " \u2192 " + grupo, log[0]["detalle"]);
+
             // ---- D datos reales (glpi/datos-soria.js)
             var texto = File.ReadAllText(Path.Combine("glpi", "datos-soria.js"), Encoding.UTF8);
             var arr = (object[])js.DeserializeObject(texto.Substring(texto.IndexOf('[')).TrimEnd().TrimEnd(';'));
             var filas = arr.Select((x, i) => (object)Ruta(i + 2, (string)((Dictionary<string, object>)x)["ruta"])).ToArray();
+            var mapa = new Dictionary<string, string> { { "incidente", "is_incident" }, { "solicitud", "is_request" }, { "problema", "is_problem" }, { "cambio", "is_change" }, { "visible_autoservicio", "is_helpdeskvisible" } };
+            var filasCompletas = arr.Select((x, i) =>
+            {
+                var d = (Dictionary<string, object>)x;
+                var campos = mapa.Where(m => d.ContainsKey(m.Key)).ToDictionary(m => m.Value, m => (object)((string)d[m.Key] == "Sí" ? 1 : 0));
+                return (object)Ruta(i + 2, (string)d["ruta"], campos);
+            }).ToArray();
+            // Lo que paso en eddisaka: primera carga sin columnas Visible en ...
+            g.Datos.Remove("ITILCategory");
+            Correr(cfg, Pet("ITILCategory", filas), false);
+            Check("D primera carga: padres seleccionables (el problema)", 21, g.Tabla("ITILCategory").Count(x => Convert.ToInt32(x["is_incident"]) == 1));
+            g.Cambios.Clear();
+            log = Correr(cfg, PetAct("ITILCategory", filasCompletas), true);
+            Check("D simular arreglo: 7 padres se actualizarian, 14 sin cambio", "Se actualizaría:7,Sin cambio:14",
+                  string.Join(",", GlpiCarga.Resumen(log).OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + ":" + k.Value)));
+            log = Correr(cfg, PetAct("ITILCategory", filasCompletas), false);
+            Check("D arreglo: 7 PUT con los 5 campos en 0", "7/7", g.Cambios.Count + "/" + g.Cambios.Count(c => c.Count == 6 && mapa.Values.All(k => Convert.ToInt32(c[k]) == 0)));
+            Check("D arreglo: solo las 14 hojas quedan seleccionables", 14, g.Tabla("ITILCategory").Count(x => Convert.ToInt32(x["is_incident"]) == 1));
+            Check("D arreglo: Soria ya no se elige", 0, g.Tabla("ITILCategory").First(x => (string)x["completename"] == "Soria")["is_helpdeskvisible"]);
+            // Carga desde cero con los datos nuevos
+            g.Datos.Remove("ITILCategory");
+            log = Correr(cfg, Pet("ITILCategory", filasCompletas), false);
+            Check("D desde cero: padres no seleccionables", 7, g.Tabla("ITILCategory").Count(x => Convert.ToInt32(x["is_incident"]) == 0));
             g.Datos.Remove("ITILCategory");
             log = Correr(cfg, Pet("ITILCategory", filas), false);
             Check("D 21 categorias Phiqus creadas", 21, log.Count(l => (string)l["accion"] == GlpiCarga.Creada));

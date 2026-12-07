@@ -72,3 +72,4 @@ details.apisyn h4 { margin: 12px 0 6px; font-size: 13.5px; }
 .step > * { min-width: 0; }
 .intro { margin: 0 0 14px; color: var(--muted); }
 details.tecnico { margin-top: 16px; color: var(--muted); }
+.chk { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); }

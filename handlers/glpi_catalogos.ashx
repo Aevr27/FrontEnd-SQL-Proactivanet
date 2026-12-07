@@ -7,7 +7,7 @@
 //   GET                  -> { configurado, token_usuario, app_token, entidad, recursivo }
 //                           (sin llamar a GLPI; nunca devuelve tokens ni URL)
 //   POST accion=probar   -> { usuario, perfil, entidad, entidad_id }
-//   POST accion=simular  cuerpo { catalogo, filas: [{ fila, ruta | nombre, campos }] }
+//   POST accion=simular  cuerpo { catalogo, actualizar?, filas: [{ fila, ruta | nombre, campos }] }
 //   POST accion=cargar   mismo cuerpo
 //        -> { accion, catalogo, resultado: [{ fila, registro, accion, id, detalle }], resumen }
 //   Errores { error, tipo }: 400 PeticionInvalida | AccionDesconocida,
@@ -75,6 +75,7 @@ public class GlpiCatalogosHandler : IHttpHandler
                     {
                         { "evento", "inicio" }, { "cuenta", usuario.Original },
                         { "catalogo", peticion.Catalogo.Itemtype }, { "filas", peticion.Filas.Count },
+                        { "actualizar", peticion.Actualizar },
                     });
 
                 List<Dictionary<string, object>> log;
@@ -84,11 +85,16 @@ public class GlpiCatalogosHandler : IHttpHandler
                 if (!simular)
                 {
                     var creados = new List<object>();
-                    foreach (var l in log) if ((string)l["accion"] == GlpiCarga.Creada) creados.Add(l["id"]);
+                    var actualizados = new List<object>();
+                    foreach (var l in log)
+                    {
+                        if ((string)l["accion"] == GlpiCarga.Creada) creados.Add(l["id"]);
+                        if ((string)l["accion"] == GlpiCarga.Actualizada) actualizados.Add(l["id"]);
+                    }
                     GlpiAuditoria.Escribir(dir, new Dictionary<string, object>
                     {
                         { "evento", "fin" }, { "cuenta", usuario.Original },
-                        { "catalogo", peticion.Catalogo.Itemtype }, { "resumen", resumen }, { "ids_creados", creados },
+                        { "catalogo", peticion.Catalogo.Itemtype }, { "resumen", resumen }, { "ids_creados", creados }, { "ids_actualizados", actualizados },
                     });
                 }
                 return new Dictionary<string, object>
