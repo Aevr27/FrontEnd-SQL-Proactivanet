@@ -7,7 +7,7 @@
       roles para ADMIN del modulo.
 
    Lo que la sesion dice solo esconde controles: cada handler decide de nuevo
-   en el servidor. Todo texto del servidor entra por Escape.escapar o
+   en el servidor. Todo texto del servidor entra por Escape.html o
    textContent (titulos, descripciones y afectados los escribe la gente).
    ========================================================================= */
 (function (raiz) {
@@ -135,7 +135,7 @@
   function $(id) { return document.getElementById(PREFIJO + id); }
   var ENTIDADES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   function esc(v) {
-    if (raiz.Escape) return raiz.Escape.escapar(v);
+    if (raiz.Escape) return raiz.Escape.html(v);
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ENTIDADES[c]; });
   }
 
