@@ -41,51 +41,51 @@
   var REQ_TYPES = [["Portal","Formularios del catálogo de servicios"],["SorIA","Bot conversacional en Teams (fase 2)"],["Teléfono N1","Llamada atendida por N1"],["Evento – Zabbix","Creado por n8n desde Zabbix (D-21)"],["Evento – Dynatrace","Creado por n8n desde Dynatrace (D-21)"],["Evento – Control-M","Creado por n8n desde Control-M (D-21)"]];
 
   var C = [
-    { id: "soria", grp: "Soriana", name: "Categorías SorIA (Phiqus)", itemtype: "ITILCategory", hier: "itilcategories_id", origen: "de la hoja Phiqus",
+    { id: "soria", grp: "Para cargar", name: "Categorías SorIA (Phiqus)", itemtype: "ITILCategory", hier: "itilcategories_id", origen: "de la hoja Phiqus",
       desc: "Las 14 categorías SorIA de la hoja «Phiqus» de la Matriz de categorías, con sus niveles padre. Las columnas vacías toman el valor por omisión de GLPI.",
       cols: ITIL_COLS.concat([["id_phiqus","ID Phiqus",0,"info","Identificador de la hoja Phiqus; solo referencia, no se envía"]]),
       rows: function () { return window.SORIA_PHIQUS || []; } },
-    { id: "group", grp: "Organización", name: "Grupos resolutores", itemtype: "Group", hier: "groups_id",
+    { id: "group", grp: "Borrador TORUS (Campa) · revisar antes", name: "Grupos resolutores", itemtype: "Group", hier: "groups_id",
       desc: "Dos niveles: padre = nivel de soporte (no recibe tickets), hijo = especialidad (recibe tickets). Precargado con los grupos candidatos TORUS.",
       cols: [["ruta","Ruta completa",1,"text","Ej.: N1.5 > POS y periféricos"],["comentario","Comentario",0,"text","",{f:"comment"}],["solicitante","Puede ser solicitante",0,"bool","",{f:"is_requester"}],["asignado","Puede ser asignado",0,"bool","Sí solo en grupos hijo",{f:"is_assign"}],["notificado","Puede ser notificado",0,"bool","",{f:"is_notify"}],["gestor","Puede ser gestor",0,"bool","",{f:"is_manager"}]],
       rows: function () { return TORUS ? TORUS.groups : []; } },
-    { id: "location", grp: "Organización", name: "Ubicaciones", itemtype: "Location", hier: "locations_id",
+    { id: "location", grp: "Borrador TORUS (Campa) · revisar antes", name: "Ubicaciones", itemtype: "Location", hier: "locations_id",
       desc: "Árbol formato › región › sitio para enrutar por ubicación. Datos de ejemplo: sustituir por el listado real de sitios.",
       cols: [["ruta","Ruta completa",1,"text","Ej.: Tiendas > Región Norte > Tienda 0123"],["comentario","Comentario",0,"text","",{f:"comment"}],["direccion","Dirección",0,"text","",{f:"address"}],["cp","Código postal",0,"text","",{f:"postcode"}],["ciudad","Ciudad",0,"text","",{f:"town"}],["estado","Estado",0,"text","",{f:"state"}],["pais","País",0,"text","",{f:"country"}]],
       rows: [{ruta:"Tiendas",comentario:"[EJEMPLO]"},{ruta:"Tiendas > Región Norte",comentario:"[EJEMPLO]"},{ruta:"Tiendas > Región Norte > Tienda 0123",comentario:"[EJEMPLO] sustituir por catálogo real",ciudad:"Monterrey",estado:"Nuevo León",pais:"México"},{ruta:"City Club",comentario:"[EJEMPLO]"},{ruta:"CEDIS",comentario:"[EJEMPLO]"},{ruta:"OAT",comentario:"[EJEMPLO]"},{ruta:"Corporativo",comentario:"[EJEMPLO]"}] },
-    { id: "itilcat", grp: "Servicio", name: "Categorías ITIL (TORUS)", itemtype: "ITILCategory", hier: "itilcategories_id",
+    { id: "itilcat", grp: "Borrador TORUS (Campa) · revisar antes", name: "Categorías ITIL (TORUS)", itemtype: "ITILCategory", hier: "itilcategories_id",
       desc: "Dominio › Servicio TI › Clase. El nivel 2 es el servicio TI. Precargado con los 40 servicios y las clases de las 98 ofertas.",
       cols: ITIL_COLS,
       rows: function () { return TORUS ? TORUS.itilcategories : []; } },
-    { id: "reqtype", grp: "Servicio", name: "Orígenes de la solicitud", itemtype: "RequestType",
+    { id: "reqtype", grp: "Borrador TORUS (Campa) · revisar antes", name: "Orígenes de la solicitud", itemtype: "RequestType",
       desc: "Cómo entró el ticket. Identifica eventos de monitoreo con «Evento – herramienta» (D-21).",
       cols: [["nombre","Nombre",1,"text",""],["comentario","Comentario",0,"text","",{f:"comment"}],["activo","Activo",0,"bool","",{f:"is_active"}],["en_tickets","Visible en tickets",0,"bool","",{f:"is_ticketheader"}],["en_seguimientos","Visible en seguimientos",0,"bool","",{f:"is_itilfollowup"}]],
       rows: REQ_TYPES.map(function (r) { return {nombre:r[0],comentario:r[1],activo:"Sí",en_tickets:"Sí",en_seguimientos:"No"}; }) },
-    { id: "soltype", grp: "Servicio", name: "Tipos de solución", itemtype: "SolutionType",
+    { id: "soltype", grp: "Borrador TORUS (Campa) · revisar antes", name: "Tipos de solución", itemtype: "SolutionType",
       desc: "Cómo se resolvió el ticket.",
       cols: [["nombre","Nombre",1,"text",""],["comentario","Comentario",0,"text","",{f:"comment"}]],
       rows: [["Resuelto por técnico","Resolución humana"],["Resuelto por automatización","Solución registrada por cuenta de servicio (n8n, SorIA)"],["Resuelto por autoservicio","El usuario resolvió con una guía o SorIA"],["Resuelto por proveedor","Solución aplicada por N4"],["Sin acción requerida","Evento que no requirió acción (KPI-15)"]].map(function (r) { return {nombre:r[0],comentario:r[1]}; }) },
-    { id: "pending", grp: "Servicio", name: "Motivos de espera", itemtype: "PendingReason",
+    { id: "pending", grp: "Borrador TORUS (Campa) · revisar antes", name: "Motivos de espera", itemtype: "PendingReason",
       desc: "Motivos controlados para pausar el SLA y medir el tiempo de espera por causa.",
       cols: [["nombre","Nombre",1,"text",""],["comentario","Comentario",0,"text","",{f:"comment"}]],
       rows: [["Espera de usuario","Información o confirmación del usuario"],["Espera de proveedor","Caso abierto con N4"],["Espera de aprobación","Validación pendiente"],["Cambio programado","Solución depende de un cambio en ventana"]].map(function (r) { return {nombre:r[0],comentario:r[1]}; }) },
-    { id: "taskcat", grp: "Servicio", name: "Categorías de tareas", itemtype: "TaskCategory", hier: "taskcategories_id",
+    { id: "taskcat", grp: "Borrador TORUS (Campa) · revisar antes", name: "Categorías de tareas", itemtype: "TaskCategory", hier: "taskcategories_id",
       desc: "Clasificación de tareas para medir esfuerzo por tipo de actividad.",
       cols: [["ruta","Ruta completa",1,"text",""],["comentario","Comentario",0,"text","",{f:"comment"}],["activo","Activa",0,"bool","",{f:"is_active"}]],
       rows: ["Diagnóstico","Escalamiento a proveedor","Cumplimiento de solicitud","Automatización (n8n)","Comunicación al usuario","Trabajo en campo"].map(function (n) { return {ruta:n,comentario:"",activo:"Sí"}; }) },
-    { id: "calendar", grp: "Servicio", name: "Calendarios", itemtype: "Calendar",
+    { id: "calendar", grp: "Borrador TORUS (Campa) · revisar antes", name: "Calendarios", itemtype: "Calendar",
       desc: "Calendarios para el cálculo de SLA. Los horarios y días festivos se capturan después en GLPI.",
       cols: [["nombre","Nombre",1,"text",""],["comentario","Comentario",0,"text","",{f:"comment"}]],
       rows: [["CAL-01 Operación de tiendas","Horario [POR DEFINIR]"],["CAL-02 Corporativo","Horario [POR DEFINIR]"],["CAL-03 CEDIS","Horario [POR DEFINIR]"],["CAL-04 24x7","Servicios críticos e incidentes mayores"],["CAL-05 Periodos pico","Fechas [POR DEFINIR]"]].map(function (r) { return {nombre:r[0],comentario:r[1]}; }) },
-    { id: "appltype", grp: "Aplicaciones y proveedores", name: "Tipos de aplicación", itemtype: "ApplianceType",
+    { id: "appltype", grp: "Borrador TORUS (Campa) · revisar antes", name: "Tipos de aplicación", itemtype: "ApplianceType",
       desc: "Clasificación de aplicaciones del catálogo TORUS. Cargar antes de las aplicaciones.",
       cols: [["nombre","Nombre",1,"text",""],["comentario","Comentario",0,"text","",{f:"comment"}]],
       rows: function () { return TORUS ? TORUS.appliancetypes : []; } },
-    { id: "appliance", grp: "Aplicaciones y proveedores", name: "Aplicaciones", itemtype: "Appliance",
+    { id: "appliance", grp: "Borrador TORUS (Campa) · revisar antes", name: "Aplicaciones", itemtype: "Appliance",
       desc: "Catálogo de aplicaciones, cada una ligada a su servicio TI en el comentario. Depurar agrupadores y proveedores antes de cargar.",
       cols: [["nombre","Nombre",1,"text",""],["tipo","Tipo",0,"ref","Nombre del tipo de aplicación",{f:"appliancetypes_id",ref:"ApplianceType",by:"name"}],["comentario","Comentario",0,"text","Incluye ID TORUS y servicio TI",{f:"comment"}],["codigo","ID TORUS",0,"info","Solo referencia; no se envía"],["estado_torus","Estado en el catálogo TORUS",0,"info","Solo referencia; no se envía"]],
       rows: function () { return TORUS ? TORUS.appliances : []; } },
-    { id: "supplier", grp: "Aplicaciones y proveedores", name: "Proveedores", itemtype: "Supplier",
+    { id: "supplier", grp: "Borrador TORUS (Campa) · revisar antes", name: "Proveedores", itemtype: "Supplier",
       desc: "Proveedores N4 y fabricantes. Precargado solo con los proveedores que menciona el inventario.",
       cols: [["nombre","Nombre",1,"text",""],["comentario","Comentario",0,"text","",{f:"comment"}],["correo","Correo",0,"text","",{f:"email"}],["telefono","Teléfono",0,"text","",{f:"phonenumber"}],["sitio","Sitio web",0,"text","",{f:"website"}]],
       rows: [{nombre:"Microsoft",comentario:"Azure, Microsoft 365, Entra ID"},{nombre:"Google",comentario:"Servicios de comercio digital [POR VALIDAR]"},{nombre:"GlobalSoft",comentario:"Partner de implementación y soporte N2/N3 de GLPI"}] }
@@ -102,36 +102,6 @@
     if (typeof XLSX !== "undefined") return false;
     $(destino).innerHTML = '<div class="msg err">No cargó la librería de Excel (glpi/vendor/xlsx.mini.min.js).</div>';
     return true;
-  }
-
-  // ------------------------------------------------------------------ Sintaxis de la API por catálogo
-  function apiSyntax(c) {
-    var it = c.itemtype, rows = rowsOf(c), r = rows[rows.length > 1 ? 1 : 0] || {};
-    var H = 'curl -s -H "Content-Type: application/json" -H "App-Token: $APP_TOKEN" -H "Session-Token: $SESSION_TOKEN"';
-    var path = c.hier ? splitPath(r.ruta || "Nivel 1 > Nivel 2") : null;
-    var text = c.hier ? joinPath(path) : (r.nombre || "Ejemplo");
-    var input = { name: c.hier ? path[path.length - 1] : text }, refs = [];
-    if (c.hier) input[c.hier] = 0;
-    input.entities_id = 0; input.is_recursive = 1;
-    c.cols.forEach(function (k) {
-      if (!k.f) return; var v = r[k.key];
-      if (k.type === "ref") { input[k.f] = 0; refs.push([k.f, k.ref, k.by, v]); return; }
-      if (v === undefined || v === "") return;
-      input[k.f] = k.type === "bool" ? boolv(v) : v;
-    });
-    var u = encodeURIComponent("^" + text + "$"), itPath = encodeURIComponent(it);
-    var pre = function (s) { return '<pre class="code">' + esc(s) + "</pre>"; };
-    var notes = [];
-    if (c.hier) notes.push("<code>" + c.hier + "</code> es el ID del padre (0 = raíz). Obtenlo buscando la ruta del padre con <code>search/" + esc(it) + "</code>; crea primero los padres.");
-    refs.forEach(function (x) { notes.push("<code>" + x[0] + "</code> es el ID de <code>" + x[1] + "</code>" + (x[3] ? " (en la plantilla: «" + esc(x[3]) + "»)" : "") + ". Obtenlo con <code>search/" + x[1] + "</code>, campo 1 = " + (x[2] === "completename" ? "ruta completa" : "nombre") + "."); });
-    notes.push("<code>entities_id</code> e <code>is_recursive</code> los fijará el servidor cuando exista el proxy.");
-    return '<details class="help apisyn"><summary>Sintaxis de la API para este catálogo</summary>' +
-      '<p class="meta" style="margin-top:8px">Referencia de la API REST v1 (<code>apirest.php</code>). Variables: <code>$GLPI</code> = URL de la API, <code>$APP_TOKEN</code>, <code>$SESSION_TOKEN</code> (de <code>initSession</code>). No verificado aún contra GLPI 12.</p>' +
-      "<h4>Listar todos (paginado)</h4>" + pre(H + ' \\\n  "$GLPI/' + itPath + '?range=0-999&get_hateoas=false' + (c.hier ? "&sort=completename" : "") + '"') +
-      "<h4>Buscar el ID de «" + esc(text) + "»</h4>" + pre(H.replace("curl -s", "curl -s -g") + ' \\\n  "$GLPI/search/' + itPath + "?criteria[0][field]=1&criteria[0][searchtype]=contains&criteria[0][value]=" + u + '&forcedisplay[0]=2&forcedisplay[1]=1"') +
-      '<p class="meta">Campo 1 = ' + (c.hier ? "ruta completa" : "nombre") + ", campo 2 = ID. <code>^…$</code> fuerza coincidencia exacta.</p>" +
-      "<h4>Crear</h4>" + pre(H.replace("curl -s", "curl -s -X POST") + " \\\n  -d '" + JSON.stringify({ input: input }, null, 2).replace(/'/g, "'\\''").replace(/\n/g, "\n     ") + "' \\\n  \"$GLPI/" + itPath + '"') +
-      '<ul class="meta" style="display:block;padding-left:18px">' + notes.map(function (n) { return "<li>" + n + "</li>"; }).join("") + "</ul></details>";
   }
 
   // ------------------------------------------------------------------ Menú y panel
@@ -151,24 +121,27 @@
   });
 
   function panel() {
-    var c = cur, n = rowsOf(c).length, origen = c.origen || "TORUS";
+    var c = cur, n = rowsOf(c).length, borrador = !c.origen;
+    var cols = c.cols.map(function (k) { return "<div><b>" + esc(k.label) + "</b>" + (k.req ? " · obligatoria" : "") + (k.type === "bool" ? " · Sí/No" : "") + (k.type === "ref" ? " · nombre o ruta de un registro de " + esc(k.ref) : "") + (k.type === "info" ? " · sólo referencia, no se envía" : "") + (k.help ? '<br><span style="color:var(--muted)">' + esc(k.help) + "</span>" : "") + "</div>"; }).join("");
     $("panel").innerHTML =
       "<h2>" + esc(c.name) + "</h2>" +
-      '<p class="meta"><span class="badge b-ok">API REST v1</span><span>Itemtype: <code>' + esc(c.itemtype) + "</code></span>" + (c.hier ? "<span>Jerárquico (padre: <code>" + c.hier + "</code>)</span>" : "") + "<span>" + (n ? n + " registros precargados " + esc(origen) : "Plantilla vacía") + "</span></p>" +
       "<p>" + esc(c.desc) + "</p>" +
-      (MENU[c.itemtype] ? '<p class="small"><b>Menú GLPI 11:</b> ' + esc(MENU[c.itemtype]) + " (puede variar en GLPI 12)</p>" : "") +
-      '<details class="help"><summary>Columnas de la plantilla</summary><div class="cols">' + c.cols.map(function (k) { return "<div><b>" + esc(k.label) + "</b>" + (k.req ? " · obligatoria" : "") + (k.type === "bool" ? " · Sí/No" : "") + (k.type === "ref" ? " · referencia a " + esc(k.ref) : "") + (k.type === "info" ? " · informativa" : "") + (k.f ? " · campo <code>" + esc(k.f) + "</code>" : "") + (k.help ? '<br><span style="color:var(--muted)">' + esc(k.help) + "</span>" : "") + "</div>"; }).join("") + "</div></details>" +
-      apiSyntax(c) +
+      (borrador ? '<div class="msg warn">Borrador de Campa (proyecto TORUS), no una lista confirmada. Revisa los datos antes de cargarlos.</div>' : "") +
       '<div class="steps">' +
-      '<div class="step"><h4><span class="num">1</span>Catálogo seleccionado</h4><p>' + esc(c.name) + ". Cambia de catálogo en el menú.</p></div>" +
-      '<div class="step"><h4><span class="num">2</span>Descargar plantilla de Excel</h4><p>Hoja «Datos» con ' + (n ? "los datos precargados " + esc(origen) : "las columnas y una fila de ejemplo") + ', hoja «Instrucciones» con cada columna.</p><div class="row"><button class="btn" type="button" id="dl">Descargar plantilla' + (n ? " precargada" : "") + '</button><button class="btn sec" type="button" id="dl-empty">Descargar plantilla vacía</button></div><div id="dl-msg"></div></div>' +
-      '<div class="step"><h4><span class="num">3</span>Ajustar la plantilla</h4><p>Edita, agrega o elimina filas en Excel. No cambies los encabezados de la hoja «Datos». Las rutas usan el separador «' + esc(SEP.trim()) + "».</p></div>" +
-      '<div class="step"><h4><span class="num">4</span>Validar, simular y cargar a GLPI</h4>' +
-      '<div class="drop" id="drop"><p>Arrastra aquí la plantilla ajustada o <label for="file" style="color:var(--accent);text-decoration:underline;cursor:pointer">elige el archivo</label>.</p><input type="file" id="file" accept=".xlsx,.xls" hidden></div>' +
-      '<div id="parse"></div>' +
-      '<div class="row"><button class="btn sec" type="button" id="sim" disabled>Simular contra GLPI</button><button class="btn" type="button" id="run" disabled>Cargar a GLPI</button><button class="btn sec" type="button" id="dl-log" disabled>Descargar resultado</button></div>' +
-      '<p class="meta">Simular sólo lee GLPI. Cargar sólo crea los registros que no existen: nunca actualiza ni borra.</p>' +
-      '<div id="out" aria-live="polite"></div></div></div>';
+      '<div class="step"><h4><span class="num">1</span>Descarga la plantilla</h4>' +
+      '<div class="row"><button class="btn" type="button" id="dl">Descargar Excel' + (n ? " (" + n + " filas)" : "") + '</button><button class="btn sec" type="button" id="dl-empty">Plantilla vacía</button></div><div id="dl-msg"></div></div>' +
+      '<div class="step"><h4><span class="num">2</span>Edítala en Excel (opcional)</h4><p>Agrega, quita o corrige filas. No cambies los encabezados. Los niveles de una ruta se separan con «' + esc(SEP.trim()) + "».</p></div>" +
+      '<div class="step"><h4><span class="num">3</span>Súbela</h4>' +
+      '<div class="drop" id="drop"><p>Arrastra aquí el Excel o <label for="file" style="color:var(--accent);text-decoration:underline;cursor:pointer">elige el archivo</label>. Se revisa antes de enviar nada.</p><input type="file" id="file" accept=".xlsx,.xls" hidden></div>' +
+      '<div id="parse"></div></div>' +
+      '<div class="step"><h4><span class="num">4</span>Simula y carga</h4>' +
+      '<p><b>Simular</b> sólo muestra qué se crearía; no cambia nada. <b>Cargar</b> crea en GLPI lo que falte; nunca modifica ni borra lo que ya existe.</p>' +
+      '<div class="row"><button class="btn sec" type="button" id="sim" disabled>Simular</button><button class="btn" type="button" id="run" disabled>Cargar a GLPI</button><button class="btn sec" type="button" id="dl-log" disabled>Descargar resultado</button></div>' +
+      '<div id="out" aria-live="polite"></div></div></div>' +
+      '<details class="help tecnico"><summary>Detalles técnicos</summary>' +
+      '<p class="meta"><span>Tipo en GLPI: <code>' + esc(c.itemtype) + "</code></span>" + (c.hier ? "<span>Jerárquico (padre: <code>" + c.hier + "</code>)</span>" : "") + "</p>" +
+      (MENU[c.itemtype] ? '<p class="small">Dónde verlo en GLPI 11 (puede variar en 12): ' + esc(MENU[c.itemtype]) + "</p>" : "") +
+      '<div class="cols">' + cols + "</div></details>";
     $("dl").onclick = function () { template(true); };
     $("dl-empty").onclick = function () { template(false); };
     var drop = $("drop");

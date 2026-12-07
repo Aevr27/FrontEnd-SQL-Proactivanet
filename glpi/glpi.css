@@ -70,3 +70,5 @@ details.apisyn h4 { margin: 12px 0 6px; font-size: 13.5px; }
 .small { font-size: 12px; }
 /* Un hijo de grid crece con su contenido: sin esto la tabla de resultados ensancha la pagina. */
 .step > * { min-width: 0; }
+.intro { margin: 0 0 14px; color: var(--muted); }
+details.tecnico { margin-top: 16px; color: var(--muted); }
