@@ -68,3 +68,5 @@ pre.code { margin: 0; background: #0f1724; color: #e3e8f0; border-radius: 8px; p
 details.apisyn { margin: 10px 0 0; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
 details.apisyn h4 { margin: 12px 0 6px; font-size: 13.5px; }
 .small { font-size: 12px; }
+/* Un hijo de grid crece con su contenido: sin esto la tabla de resultados ensancha la pagina. */
+.step > * { min-width: 0; }

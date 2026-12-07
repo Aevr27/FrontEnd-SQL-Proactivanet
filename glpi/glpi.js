@@ -1,12 +1,13 @@
-// glpi/glpi.js - Cargador de catalogos GLPI, etapa 1 (sin conexion a GLPI).
+// glpi/glpi.js - Cargador de catalogos GLPI de prueba.
 //
-// Adaptado de Cargador_Catalogos_GLPI.html (Campa). En esta etapa solo
-// descarga plantillas y valida el Excel en el navegador. Simular y cargar
-// llegan con el proxy del servidor (handlers/glpi_*): las credenciales y la
-// URL de GLPI viven solo en Web.config y la pagina nunca llama a GLPI directo.
-// Por eso se quitaron del original la pestaña Configuracion (tokens en
-// localStorage, usuario/contraseña, URL editable) y las pestañas que ejecutaban
-// llamadas desde el navegador (Constructor API, Ticket guiado).
+// Adaptado de Cargador_Catalogos_GLPI.html (Campa). La pagina arma plantillas
+// y valida el Excel; simular y cargar los hace el servidor
+// (handlers/glpi_catalogos.ashx, App_Code/GlpiCarga.cs), que tiene la URL y
+// los tokens en Web.config y vuelve a validar todo con su propia lista
+// permitida. La pagina nunca llama a GLPI directo. Por eso se quitaron del
+// original la pestaña Configuracion (tokens en localStorage,
+// usuario/contraseña, URL editable) y las pestañas que ejecutaban llamadas
+// desde el navegador (Constructor API, Ticket guiado).
 //
 // Solo estan los catalogos de la lista permitida del proxy. Fuera por ahora:
 // Entidades (escritura elevada, sin decidir), categorias de conocimiento (no
@@ -16,6 +17,8 @@
 (function () {
   "use strict";
   var SEP = " > ";
+  var HANDLER = "../handlers/glpi_catalogos.ashx";
+  var MAX_FILAS = 300;   // GlpiCatalogos.MaxFilas
   var TORUS = window.TORUS || null;
   var esc = Escape.html;
 
@@ -132,7 +135,7 @@
   }
 
   // ------------------------------------------------------------------ Menú y panel
-  var cur = C[0], parsed = null;
+  var cur = C[0], parsed = null, log = [], busy = false;
   function menu() {
     var html = "", g = null;
     C.forEach(function (c) {
@@ -144,7 +147,7 @@
   }
   $("menu").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-c]"); if (!b) return;
-    cur = C.filter(function (c) { return c.id === b.dataset.c; })[0]; parsed = null; menu(); panel();
+    cur = C.filter(function (c) { return c.id === b.dataset.c; })[0]; parsed = null; log = []; menu(); panel();
   });
 
   function panel() {
@@ -160,10 +163,12 @@
       '<div class="step"><h4><span class="num">1</span>Catálogo seleccionado</h4><p>' + esc(c.name) + ". Cambia de catálogo en el menú.</p></div>" +
       '<div class="step"><h4><span class="num">2</span>Descargar plantilla de Excel</h4><p>Hoja «Datos» con ' + (n ? "los datos precargados " + esc(origen) : "las columnas y una fila de ejemplo") + ', hoja «Instrucciones» con cada columna.</p><div class="row"><button class="btn" type="button" id="dl">Descargar plantilla' + (n ? " precargada" : "") + '</button><button class="btn sec" type="button" id="dl-empty">Descargar plantilla vacía</button></div><div id="dl-msg"></div></div>' +
       '<div class="step"><h4><span class="num">3</span>Ajustar la plantilla</h4><p>Edita, agrega o elimina filas en Excel. No cambies los encabezados de la hoja «Datos». Las rutas usan el separador «' + esc(SEP.trim()) + "».</p></div>" +
-      '<div class="step"><h4><span class="num">4</span>Validar el archivo</h4>' +
+      '<div class="step"><h4><span class="num">4</span>Validar, simular y cargar a GLPI</h4>' +
       '<div class="drop" id="drop"><p>Arrastra aquí la plantilla ajustada o <label for="file" style="color:var(--accent);text-decoration:underline;cursor:pointer">elige el archivo</label>.</p><input type="file" id="file" accept=".xlsx,.xls" hidden></div>' +
       '<div id="parse"></div>' +
-      '<p class="msg info">Simular y cargar a GLPI se habilitan en la siguiente etapa, cuando el servidor tenga el proxy hacia GLPI. Por ahora la validación se hace sólo en este navegador.</p></div></div>';
+      '<div class="row"><button class="btn sec" type="button" id="sim" disabled>Simular contra GLPI</button><button class="btn" type="button" id="run" disabled>Cargar a GLPI</button><button class="btn sec" type="button" id="dl-log" disabled>Descargar resultado</button></div>' +
+      '<p class="meta">Simular sólo lee GLPI. Cargar sólo crea los registros que no existen: nunca actualiza ni borra.</p>' +
+      '<div id="out" aria-live="polite"></div></div></div>';
     $("dl").onclick = function () { template(true); };
     $("dl-empty").onclick = function () { template(false); };
     var drop = $("drop");
@@ -171,6 +176,9 @@
     drop.ondragover = function (e) { e.preventDefault(); drop.classList.add("over"); };
     drop.ondragleave = function () { drop.classList.remove("over"); };
     drop.ondrop = function (e) { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); };
+    $("sim").onclick = function () { execute(true); };
+    $("run").onclick = function () { confirmar(); };
+    $("dl-log").onclick = downloadLog;
   }
 
   // ------------------------------------------------------------------ Paso 2: plantilla
@@ -208,7 +216,8 @@
     var c = cur, hdr = (aoa[0] || []).map(function (h) { return norm(String(h).replace(/\s*\*$/, "")); });
     var idx = {}, missing = [];
     c.cols.forEach(function (k) { var i = hdr.indexOf(norm(k.label)); if (i < 0 && k.req) missing.push(k.label); idx[k.key] = i; });
-    if (missing.length) { parsed = null; $("parse").innerHTML = '<div class="msg err">Faltan columnas obligatorias: ' + esc(missing.join(", ")) + ". Usa la plantilla de este catálogo.</div>"; return; }
+    log = []; $("out").innerHTML = "";
+    if (missing.length) { parsed = null; toggle(); $("parse").innerHTML = '<div class="msg err">Faltan columnas obligatorias: ' + esc(missing.join(", ")) + ". Usa la plantilla de este catálogo.</div>"; return; }
     var items = [], seen = {}, errs = 0;
     for (var i = 1; i < aoa.length; i++) {
       var raw = aoa[i]; if (!raw || raw.every(function (v) { return String(v).trim() === ""; })) continue;
@@ -231,6 +240,7 @@
     if (c.hier) items.sort(function (a, b) { return (a.path || []).length - (b.path || []).length; });
     parsed = { file: fname, items: items, errs: errs };
     $("parse").innerHTML = '<div class="msg ' + (errs ? "warn" : "ok") + '">' + esc(fname) + ": " + items.length + " filas leídas, " + errs + " con errores." + (errs ? " Las filas con error se omitirían al cargar." : "") + "</div>" + previewTable(items);
+    toggle();
   }
   function previewTable(items) {
     var cols = cur.cols.filter(function (k) { return k.type !== "info"; }), shown = items.slice(0, 200);
@@ -242,6 +252,98 @@
       "</tbody></table></div>" + (items.length > 200 ? '<p class="meta">Se muestran las primeras 200 filas.</p>' : "");
   }
 
+  // ------------------------------------------------------------------ Paso 4: simulación y carga (en el servidor)
+  function toggle() {
+    var ok = !!(parsed && parsed.items.some(function (it) { return !it.err.length; })) && !busy;
+    $("sim").disabled = !ok; $("run").disabled = !ok; $("dl-log").disabled = !log.length || busy;
+  }
+
+  // Sólo viajan las filas sin error; el servidor las vuelve a validar. Los
+  // Sí/No van como 0/1 y las referencias como texto (el servidor busca el ID).
+  function payload() {
+    var c = cur;
+    return { catalogo: c.itemtype, filas: parsed.items.filter(function (it) { return !it.err.length; }).map(function (it) {
+      var campos = {};
+      c.cols.forEach(function (k) {
+        var v = it.v[k.key];
+        if (!k.f || v === "") return;
+        campos[k.f] = k.type === "bool" ? boolv(v) : v;
+      });
+      var f = { fila: it.fila, campos: campos };
+      if (c.hier) f.ruta = it.v.ruta; else f.nombre = it.v.nombre;
+      return f;
+    }) };
+  }
+
+  function llamar(accion, cuerpo) {
+    return fetch(HANDLER + "?accion=" + accion, { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo || {}) })
+      .catch(function () { throw new Error("No se pudo contactar al servidor del tablero."); })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var j = null; try { j = JSON.parse(t); } catch (e) {}
+          if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+          return j;
+        });
+      });
+  }
+
+  function confirmar() {
+    var n = payload().filas.length;
+    $("out").innerHTML = '<div class="msg warn">Vas a crear en GLPI los registros que no existan de «' + esc(cur.name) + "» (" + n + ' filas válidas). <button class="btn danger" type="button" id="confirm">Confirmar carga</button> <button class="btn sec" type="button" id="cancel">Cancelar</button></div>';
+    $("confirm").onclick = function () { execute(false); };
+    $("cancel").onclick = function () { $("out").innerHTML = ""; };
+  }
+
+  function execute(dry) {
+    if (busy || !parsed) return;
+    var body = payload();
+    if (body.filas.length > MAX_FILAS) { $("out").innerHTML = '<div class="msg err">Máximo ' + MAX_FILAS + " filas por carga; divide el archivo (padres primero).</div>"; return; }
+    busy = true; log = []; toggle();
+    $("out").innerHTML = '<div class="msg info">' + (dry ? "Simulando (solo lectura)…" : "Cargando…") + "</div>";
+    llamar(dry ? "simular" : "cargar", body).then(function (r) {
+      var omitidas = parsed.items.filter(function (it) { return it.err.length; }).map(function (it) {
+        return { fila: it.fila, registro: it.v.ruta || it.v.nombre || "", accion: "Omitida", id: "", detalle: it.err.join("; ") };
+      });
+      log = omitidas.concat(r.resultado || []).sort(function (a, b) { return a.fila - b.fila; });
+      var cnt = {}; log.forEach(function (l) { cnt[l.accion] = (cnt[l.accion] || 0) + 1; });
+      $("out").innerHTML = '<div class="msg ' + (cnt.Error || cnt["No procesada"] ? "warn" : "ok") + '">' + (dry ? "Simulación terminada. No se escribió nada en GLPI." : "Carga terminada.") + "</div>" +
+        '<div class="summary">' + Object.keys(cnt).map(function (k) { return "<span>" + esc(k) + ": " + cnt[k] + "</span>"; }).join("") + "</div>" + logTable();
+    }).catch(function (e) {
+      $("out").innerHTML = '<div class="msg err">' + esc(e.message) + "</div>";
+    }).then(function () { busy = false; toggle(); });
+  }
+
+  function logTable() {
+    var cls = { "Creada": "s-ok", "Se crearía": "s-info", "Sin cambio": "", "Omitida": "s-warn", "Error": "s-err", "No procesada": "s-err" };
+    return '<div class="tbl"><table><thead><tr><th>Fila</th><th>Registro</th><th>Acción</th><th>ID GLPI</th><th>Detalle</th></tr></thead><tbody>' +
+      log.map(function (l) { return "<tr><td>" + esc(l.fila) + "</td><td>" + esc(l.registro) + '</td><td class="st ' + (cls[l.accion] || "") + '">' + esc(l.accion) + "</td><td>" + esc(l.id) + "</td><td>" + esc(l.detalle) + "</td></tr>"; }).join("") + "</tbody></table></div>";
+  }
+
+  function downloadLog() {
+    if (sinXlsx("out") || !log.length) return;
+    var ws = XLSX.utils.json_to_sheet(log.map(function (l) { return { Fila: l.fila, Registro: l.registro, "Acción": l.accion, "ID GLPI": l.id == null ? "" : l.id, Detalle: l.detalle }; }));
+    ws["!cols"] = [{ wch: 6 }, { wch: 60 }, { wch: 16 }, { wch: 10 }, { wch: 80 }];
+    var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Resultado");
+    XLSX.writeFile(wb, "Resultado_" + cur.id + "_" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".xlsx");
+  }
+
+  // ------------------------------------------------------------------ Conexión
+  function setConn(cls, t) { var c = $("conn"); c.textContent = t; c.className = "conn" + (cls ? " " + cls : ""); }
+  function estado() {
+    fetch(HANDLER, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (e) {
+      if (!e) { setConn("bad", "Sin servidor del cargador"); return; }
+      if (!e.token_usuario) { setConn("bad", "Falta el token de usuario en el servidor"); return; }
+      setConn("", "GLPI configurado (sin probar)");
+    }).catch(function () { setConn("bad", "Sin servidor del cargador"); });
+  }
+  $("probar").addEventListener("click", function () {
+    setConn("", "Probando…");
+    llamar("probar").then(function (s) {
+      setConn("ok", "Conectado como " + (s.usuario || "?") + " · " + (s.perfil || "sin perfil") + " · " + (s.entidad || "entidad " + s.entidad_id));
+    }).catch(function (e) { setConn("bad", e.message); });
+  });
+
   // ------------------------------------------------------------------ Pestañas
   var TABS = { "tab-cat": "view-cat", "tab-help": "view-help" };
   Object.keys(TABS).forEach(function (t) {
@@ -249,6 +351,6 @@
       Object.keys(TABS).forEach(function (o) { $(o).setAttribute("aria-selected", o === t); $(TABS[o]).hidden = o !== t; });
     });
   });
-  menu(); panel();
+  menu(); panel(); estado();
   if (!TORUS) $("panel").insertAdjacentHTML("afterbegin", '<div class="msg warn">No se cargaron los datos TORUS (glpi/datos-torus.js); esas plantillas saldrán vacías.</div>');
 })();

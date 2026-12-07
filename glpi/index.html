@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
-  glpi/index.html - Cargador de catalogos GLPI de PRUEBA, etapa 1.
+  glpi/index.html - Cargador de catalogos GLPI de PRUEBA.
   Solo ADM y apagado (404) sin GlpiApiUrl en Web.config: App_Code/AccesoGlpi.cs.
-  En esta etapa la pagina no llama a GLPI; ver el encabezado de glpi.js.
+  La pagina no llama a GLPI: lo hace handlers/glpi_catalogos.ashx (ver glpi.js).
 -->
 <html lang="es">
 <head>
@@ -13,8 +13,9 @@
 </head>
 <body>
 <header class="top">
-  <h1><small>Soriana · GLPI · prueba · etapa 1</small>Cargador de catálogos</h1>
-  <span class="conn">Sin conexión a GLPI en esta etapa</span>
+  <h1><small>Soriana · GLPI · prueba</small>Cargador de catálogos</h1>
+  <span class="conn" id="conn">Revisando configuración…</span>
+  <button class="btn sec" type="button" id="probar">Probar conexión</button>
   <nav class="tabs" role="tablist" aria-label="Secciones">
     <button role="tab" id="tab-cat" aria-selected="true" aria-controls="view-cat">Catálogos</button>
     <button role="tab" id="tab-help" aria-selected="false" aria-controls="view-help">Ayuda</button>
@@ -31,11 +32,12 @@
   <section id="view-help" role="tabpanel" aria-labelledby="tab-help" hidden>
     <div class="panel">
       <h2>Ayuda</h2>
-      <p>Para cada catálogo: <b>1.</b> elígelo en el menú, <b>2.</b> descarga la plantilla de Excel (precargada donde aplica), <b>3.</b> ajústala y <b>4.</b> súbela para validarla.</p>
-      <h3>Qué hace esta etapa</h3>
+      <p>Para cada catálogo: <b>1.</b> elígelo en el menú, <b>2.</b> descarga la plantilla de Excel (precargada donde aplica), <b>3.</b> ajústala y <b>4.</b> súbela para validarla, simúlala y cárgala a GLPI.</p>
+      <h3>Cómo funciona</h3>
       <ul>
-        <li>Genera plantillas y valida archivos sólo en el navegador: columnas obligatorias, valores Sí/No, duplicados y padres de las rutas.</li>
-        <li>No se conecta a GLPI. La conexión, las credenciales y la entidad destino se configurarán en el servidor; nunca se capturan en esta página.</li>
+        <li>La página valida el archivo: columnas obligatorias, valores Sí/No, duplicados y padres de las rutas.</li>
+        <li>Simular y cargar los hace el servidor del tablero. La URL de GLPI, los tokens y la entidad destino están en su Web.config; nunca se capturan en esta página.</li>
+        <li>Simular sólo lee. Cargar sólo crea lo que no existe (nunca actualiza ni borra) y queda registrado con tu cuenta. Máximo 300 filas por carga.</li>
         <li>«Categorías SorIA (Phiqus)» trae las 14 categorías de la hoja «Phiqus» de la Matriz de categorías de SorIA, más sus niveles padre.</li>
       </ul>
       <h3>Orden de carga recomendado</h3>
@@ -45,10 +47,10 @@
         <li>Categorías ITIL (usan los grupos)</li>
         <li>Tipos de aplicación → Aplicaciones; Proveedores</li>
       </ol>
-      <h3>Cómo decidirá crear o actualizar</h3>
-      <p>Al simular, el cargador leerá los registros existentes del tipo de objeto. En catálogos jerárquicos compara la ruta completa (por ejemplo «Soria &gt; SAP &gt; Alta de usuarios»); en los demás, el nombre.</p>
+      <h3>Cómo decide si un registro ya existe</h3>
+      <p>Lee los registros del tipo de objeto en la entidad destino. En catálogos jerárquicos compara la ruta completa (por ejemplo «Soria &gt; SAP &gt; Alta de usuarios»); en los demás, el nombre; sin distinguir mayúsculas. Si existe, queda «Sin cambio».</p>
       <h3>Referencias a otros catálogos</h3>
-      <p>Columnas como «Grupo técnico» o «Tipo» se escriben con el nombre o la ruta del registro referido; el cargador buscará su ID en GLPI. El catálogo referido debe cargarse antes.</p>
+      <p>Columnas como «Grupo técnico» o «Tipo» se escriben con el nombre o la ruta del registro referido; el cargador busca su ID en GLPI. El catálogo referido debe cargarse antes.</p>
     </div>
   </section>
 </main>

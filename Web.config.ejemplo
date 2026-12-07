@@ -121,8 +121,18 @@
          Solo ADM. GlpiApiUrl vacia o ausente = el modulo responde 404 en todas
          sus rutas: dejarla vacia en todo servidor que no sea de pruebas.
          Los tokens de GLPI van solo en el Web.config del servidor, nunca en
-         este ejemplo, en el repositorio, en el HTML ni en el JavaScript. -->
+         este ejemplo, en el repositorio, en el HTML ni en el JavaScript.
+         GlpiApiUrl: raiz de la API v1, https://.../apirest.php.
+         GlpiUserToken: token de API del usuario de GLPI (obligatorio).
+         GlpiAppToken: solo si el cliente de API de GLPI tiene App-Token.
+         GlpiEntidadId / GlpiRecursivo: entidad destino de lo que se crea
+         (0 = raiz) y si es visible en subentidades (1/0).
+         GlpiPausaMs: pausa entre altas (por omision 100). -->
     <add key="GlpiApiUrl"               value="" />
+    <add key="GlpiUserToken"            value="" />
+    <add key="GlpiAppToken"             value="" />
+    <add key="GlpiEntidadId"            value="0" />
+    <add key="GlpiRecursivo"            value="1" />
 
     <!-- Admin -> Iniciativas (admin/iniciativas.html y los handlers
          admin_iniciativas_*). Cuentas Windows autorizadas, DOMINIO\cuenta,
