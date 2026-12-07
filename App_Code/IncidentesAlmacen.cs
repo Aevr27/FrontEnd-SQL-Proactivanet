@@ -1,6 +1,7 @@
 // Escrituras del modulo Gestion de incidentes: una llamada a un procedimiento
-// inc.usp_* de sql/51 por accion, que valida, comprueba el rol de @Actor y
-// escribe la bitacora en la misma transaccion. @Actor sale SIEMPRE de
+// por accion (inc.usp_* de sql/51; roles: adm.usp_Autorizacion_Asignar de
+// sql/53), que valida, comprueba el rol de @Actor y escribe la bitacora en la
+// misma transaccion. @Actor sale SIEMPRE de
 // AccesoIncidentes.Identidad en el handler, nunca del formulario.
 //
 // Los parametros de texto van como nvarchar(4000)/max, igual que en los
@@ -92,47 +93,19 @@ public static class IncidentesAlmacen
         return nueva;
     }
 
-    public static Dictionary<string, object> RolAlta(string actor, string usuario, string rol, bool veRestringidos, string nombre, string motivo)
+    // Roles de INCIDENTES en el modelo central (sql/54). activo = false
+    // desactiva todo lo de la cuenta en el modulo, VER_RESTRINGIDOS incluido.
+    // version null = alta (la cuenta no tenia filas en INCIDENTES).
+    public static string RolGuardar(string actor, string usuario, string rol, bool veRestringidos, bool activo,
+                                    string nombre, string motivo, byte[] version)
     {
-        Dictionary<string, object> r = null;
-        Ejecutar("inc.usp_UsuarioRol_Alta", delegate (SqlCommand cmd)
+        var roles = new List<KeyValuePair<string, string>>();
+        if (activo)
         {
-            IncidentesQueries.Actor(cmd, actor);
-            Texto(cmd, "@Usuario", usuario, 4000);
-            cmd.Parameters.Add("@Rol", SqlDbType.VarChar, 30).Value = rol;
-            cmd.Parameters.Add("@VeRestringidos", SqlDbType.Bit).Value = veRestringidos;
-            Texto(cmd, "@Nombre", nombre, 4000);
-            Texto(cmd, "@Motivo", motivo, 4000);
-            var id = Salida(cmd, "@IdUsuarioRol", SqlDbType.Int);
-            var ver = Salida(cmd, "@Version", SqlDbType.Binary, 8);
-            return delegate
-            {
-                r = new Dictionary<string, object>
-                {
-                    { "idUsuarioRol", (int)id.Value },
-                    { "version", IncidentesContrato.VersionTexto(ver.Value) },
-                };
-            };
-        });
-        return r;
-    }
-
-    public static string RolCambiar(string actor, int idUsuarioRol, string rol, bool veRestringidos, bool activo, string motivo, byte[] version)
-    {
-        string nueva = null;
-        Ejecutar("inc.usp_UsuarioRol_Cambiar", delegate (SqlCommand cmd)
-        {
-            IncidentesQueries.Actor(cmd, actor);
-            cmd.Parameters.Add("@IdUsuarioRol", SqlDbType.Int).Value = idUsuarioRol;
-            cmd.Parameters.Add("@Rol", SqlDbType.VarChar, 30).Value = rol;
-            cmd.Parameters.Add("@VeRestringidos", SqlDbType.Bit).Value = veRestringidos;
-            cmd.Parameters.Add("@Activo", SqlDbType.Bit).Value = activo;
-            Texto(cmd, "@Motivo", motivo, 4000);
-            cmd.Parameters.Add("@Version", SqlDbType.Binary, 8).Value = version;
-            var v = Salida(cmd, "@VersionNueva", SqlDbType.Binary, 8);
-            return delegate { nueva = IncidentesContrato.VersionTexto(v.Value); };
-        });
-        return nueva;
+            roles.Add(new KeyValuePair<string, string>(AccesoModulo.Incidentes, rol));
+            if (veRestringidos) roles.Add(new KeyValuePair<string, string>(AccesoModulo.Incidentes, "VER_RESTRINGIDOS"));
+        }
+        return AutorizacionAdmin.Asignar(actor, usuario, nombre, null, motivo, new[] { AccesoModulo.Incidentes }, roles, version);
     }
 
     // ---------------------------------------------------------------- comun

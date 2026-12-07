@@ -8,9 +8,13 @@
 //   2. Identidad: AccesoAdmin.IdentidadEscritura (la de IIS; solo con el atajo
 //      de desarrollo local, la cuenta que ese atajo ya valido). Nunca algo que
 //      mande el navegador.
-//   3. Rol: inc.UsuarioRol (inc.usp_Acceso_Rol), PROPIO del modulo. Los roles
-//      de Admin (ADM/MOD de dbo.UsuariosAdmin) no dan nada aqui. Sin fila,
-//      inactiva, consulta que falla o sin identidad: sin rol, sin acceso.
+//   3. Rol: modelo central (AccesoModulo, sql/53 y 54): el rol de nivel de la
+//      cuenta en INCIDENTES, o ADMIN si es ADM global. VeRestringidos: el ADM
+//      global siempre; cualquier otro (incluido el ADMIN del modulo) solo con
+//      INCIDENTES.VER_RESTRINGIDOS. Es la regla de inc.tvf_Acceso, que la base
+//      vuelve a aplicar con @Actor. Un rol de Iniciativas no da nada aqui. Sin
+//      asignacion, inactiva, consulta que falla o sin identidad: sin acceso.
+//      Requiere sql/53 y 54 aplicadas: sin ellas nadie entra (falla cerrado).
 //   4. Permiso por accion: PermisosIncidentes (IncidentesContrato.cs). Lo que
 //      depende de la fila (restringidos, RESPONDEDOR solo en lo suyo) lo
 //      decide la base con @Actor.
@@ -29,8 +33,6 @@
 using System;
 using System.Collections.Generic;
 using System.Configuration;
-using System.Data;
-using System.Data.SqlClient;
 using System.Web;
 using System.Web.Script.Serialization;
 
@@ -40,34 +42,10 @@ public sealed class RolIncidentesCuenta
     public bool VeRestringidos;
 }
 
-// Lanza si no puede leer: eso cuenta como sin rol.
+// Solo para pruebas sin SQL. Lanza si no puede leer: eso cuenta como sin rol.
 public interface IFuenteRolIncidentes
 {
     RolIncidentesCuenta RolDe(string cuenta);
-}
-
-public sealed class FuenteRolIncidentesSql : IFuenteRolIncidentes
-{
-    public RolIncidentesCuenta RolDe(string cuenta)
-    {
-        using (var cn = new SqlConnection(DashboardDb.CadenaConexion()))
-        using (var cmd = new SqlCommand("inc.usp_Acceso_Rol", cn))
-        {
-            cmd.CommandType = CommandType.StoredProcedure;
-            cmd.Parameters.Add("@Usuario", SqlDbType.NVarChar, 4000).Value = cuenta ?? string.Empty;
-            var rol = cmd.Parameters.Add("@Rol", SqlDbType.VarChar, 12);
-            rol.Direction = ParameterDirection.Output;
-            var ve = cmd.Parameters.Add("@VeRestringidos", SqlDbType.Bit);
-            ve.Direction = ParameterDirection.Output;
-            cn.Open();
-            cmd.ExecuteNonQuery();
-            return new RolIncidentesCuenta
-            {
-                Rol = rol.Value is DBNull ? null : (string)rol.Value,
-                VeRestringidos = !(ve.Value is DBNull) && (bool)ve.Value,
-            };
-        }
-    }
 }
 
 public static class AccesoIncidentes
@@ -76,8 +54,9 @@ public static class AccesoIncidentes
     public const string RutaSesion = "~/handlers/incidentes_sesion.ashx";
 
     // Las pruebas cambian estas dos para no depender de Web.config ni de SQL.
+    // Fuente null (el sitio) = AccesoModulo, que comparte la consulta del request.
     public static Func<string, string> LeerAjuste = delegate (string clave) { return ConfigurationManager.AppSettings[clave]; };
-    public static IFuenteRolIncidentes Fuente = new FuenteRolIncidentesSql();
+    public static IFuenteRolIncidentes Fuente = null;
 
     private const string ClaveRequest = "AccesoIncidentes.Rol";
     private const string ClaveIncompleta = "AccesoIncidentes.Incompleta";
@@ -124,7 +103,13 @@ public static class AccesoIncidentes
         if (guardado != null) return guardado;
         var r = new RolIncidentesCuenta();
         var id = Identidad(ctx);
-        if (id != null && Fuente != null)
+        if (id != null && Fuente == null)
+        {
+            var a = AccesoModulo.De(ctx);
+            if (!a.Verificada && ctx != null) ctx.Items[ClaveIncompleta] = true;
+            r = AccesoModulo.RolEnIncidentes(a);
+        }
+        else if (id != null)
         {
             try
             {

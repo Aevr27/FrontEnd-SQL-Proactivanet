@@ -1,17 +1,19 @@
 <%@ WebHandler Language="C#" Class="IncidentesRoles" %>
 
-// incidentes_roles.ashx - roles del modulo Gestion de incidentes. Solo ADMIN
-// del modulo (inc.UsuarioRol); ADM de Iniciativas no basta.
+// incidentes_roles.ashx - roles del modulo Gestion de incidentes, guardados en
+// el modelo central (adm.*, sql/53 y 54). Entra quien tiene ADMIN en el modulo
+// (su rol de modulo o ADM global); la base revalida con @Actor.
 //
-//   GET                  -> { roles: [ { IdUsuarioRol, Usuario, Nombre, Rol,
-//                                        VeRestringidos, Activo, Motivo, ..., Version } ] }
+//   GET                  -> { roles: [ { Usuario, Nombre, Rol, VeRestringidos,
+//                                        Activo, AdmGlobal, Motivo, ..., Version } ] }
 //   POST ?accion=alta    usuario (DOMINIO\cuenta), rol, [ve_restringidos 1], [nombre], motivo
-//                        -> { idUsuarioRol, version }
-//   POST ?accion=cambiar id, rol, ve_restringidos, activo, motivo, version -> { version }
+//                        -> { version }
+//   POST ?accion=cambiar usuario, rol, ve_restringidos, activo, motivo, version -> { version }
 //
 // Nadie cambia su propia cuenta (403): asi nadie se da acceso a los
-// restringidos ni se quita el ultimo ADMIN. El primer ADMIN no se crea aqui:
-// lo inicializa un DBA (inc.usp_UsuarioRol_Inicializar, sql/51).
+// restringidos ni se quita el ultimo ADMIN. El primer administrador no se
+// crea aqui: es un ADM global que inicializa un DBA
+// (adm.usp_Autorizacion_Inicializar, sql/53).
 
 using System.Collections.Generic;
 using System.Web;
@@ -31,27 +33,33 @@ public class IncidentesRoles : IHttpHandler
 
             var f = req.Form;
             var motivo = IncidentesContrato.Texto(f["motivo"], IncidentesContrato.MaxMotivo, "motivo", true);
+            string nueva;
             switch (req.QueryString["accion"])
             {
                 case "alta":
-                    return IncidentesAlmacen.RolAlta(actor,
+                    nueva = IncidentesAlmacen.RolGuardar(actor,
                         IncidentesContrato.Cuenta(f["usuario"]),
                         IncidentesContrato.Rol(f["rol"]),
                         IncidentesContrato.Bandera(f["ve_restringidos"]),
+                        true,
                         IncidentesContrato.Texto(f["nombre"], IncidentesContrato.MaxNombre, "nombre", false),
-                        motivo);
+                        motivo,
+                        null);
+                    break;
                 case "cambiar":
-                    var nueva = IncidentesAlmacen.RolCambiar(actor,
-                        IncidentesContrato.Id(f["id"]),
+                    nueva = IncidentesAlmacen.RolGuardar(actor,
+                        IncidentesContrato.Cuenta(f["usuario"]),
                         IncidentesContrato.Rol(f["rol"]),
                         IncidentesContrato.Bandera(f["ve_restringidos"]),
                         IncidentesContrato.Bandera(f["activo"]),
+                        null,
                         motivo,
                         IncidentesContrato.VersionDe(f["version"]));
-                    return new Dictionary<string, object> { { "version", nueva } };
+                    break;
                 default:
                     throw IncidentesError.Invalida("Accion no valida.");
             }
+            return new Dictionary<string, object> { { "version", nueva } };
         });
     }
 

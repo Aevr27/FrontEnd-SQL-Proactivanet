@@ -1,13 +1,18 @@
 // Prueba offline (sin IIS, sin SQL Server, sin GLPI) de la puerta del modulo
 // GLPI de prueba: App_Code/AccesoGlpi.cs y su enganche en AdminAccesoModulo.
-// El rol sale de una fuente falsa (AccesoAdmin.FuenteRoles) y la
-// configuracion de AccesoGlpi.LeerAjuste.
+// La autorizacion sale de fuentes falsas: el modelo central
+// (AccesoModulo.Fuente, sql/53) para GLPI y AccesoAdmin.FuenteRoles para las
+// rutas de Admin que se comprueban sin cambios; la configuracion de
+// AccesoGlpi.LeerAjuste.
 //
 //   K  sin GlpiApiUrl: 404 en pagina y handler, tambien para ADM.
-//   M  modulo: solo ADM pasa; MOD, VIEWER, ADM+MOD y anonimo 403; variantes
-//      de mayusculas y de puntos finales caen en la misma puerta; rutas
-//      parecidas que no son del modulo y Admin siguen como antes.
+//   M  modulo: pasan el ADM global y GLPI.OPERADOR; MOD de Iniciativas,
+//      VER-sin-rol, VIEWER y anonimo 403; variantes de mayusculas y de
+//      puntos finales caen en la misma puerta; rutas parecidas que no son del
+//      modulo y Admin siguen como antes.
 //   H  Exigir de handler: 404 apagado, 403 por rol, 403 POST de otra pagina.
+//   C  central: modulo GLPI inactivo = 403 tambien para ADM global; consulta
+//      que falla = 403.
 //
 // Compilar y correr desde la raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -34,8 +39,30 @@ sealed class RolesGlpiPrueba : IFuenteRolesAdmin
     }
 }
 
+sealed class AutorizacionGlpiPrueba : IFuenteAutorizacion
+{
+    public readonly HashSet<string> Globales = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    public readonly Dictionary<string, string[]> RolesGlpi = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+    public readonly HashSet<string> Activos = new HashSet<string> { "INICIATIVAS", "INCIDENTES", "GLPI" };
+    public bool Falla;
+    public AutorizacionCuenta De(string cuenta)
+    {
+        if (Falla) throw new InvalidOperationException("sin base");
+        var a = AutorizacionCuenta.Nadie(true);
+        a.EsAdmGlobal = Globales.Contains(cuenta);
+        foreach (var m in Activos) a.ModulosActivos.Add(m);
+        string[] roles;
+        if (RolesGlpi.TryGetValue(cuenta, out roles))
+            foreach (var r in roles)
+                a.Roles.Add(new RolModuloVigente { Modulo = "GLPI", Rol = r, Nivel = r == "OPERADOR" ? 1 : (int?)null });
+        return a;
+    }
+}
+
 public static class AccesoGlpiSmoke
 {
+    const string Operador = @"SORIANA\operador1";
+    const string SoloPermiso = @"SORIANA\permiso1";
     const string Adm = "SORIANA\\adm1";
     const string Mod = "SORIANA\\mod1";
     const string Mixto = "SORIANA\\mixto1";
@@ -61,6 +88,12 @@ public static class AccesoGlpiSmoke
         roles.Filas[Mixto] = new[] { "ADM", "MOD" };
         roles.Filas[Viewer] = new[] { "VIEWER" };
         AccesoAdmin.FuenteRoles = roles;
+        // Lo que sql/53 siembra de esas filas: ADM global solo de quien es todo ADM.
+        var central = new AutorizacionGlpiPrueba();
+        central.Globales.Add(Adm);
+        central.RolesGlpi[Operador] = new[] { "OPERADOR" };
+        central.RolesGlpi[SoloPermiso] = new[] { "OTRO_PERMISO" };
+        AccesoModulo.Fuente = central;
         AccesoGlpi.LeerAjuste = delegate (string clave) { return clave == AccesoGlpi.ClaveUrl ? url : null; };
 
         int estado; string cuerpo;
@@ -81,7 +114,8 @@ public static class AccesoGlpiSmoke
         foreach (var ruta in new[] { "~/glpi", "~/glpi/", "~/glpi/index.html", "~/glpi/app.js", "~/glpi/css/app.css", "~/handlers/glpi_proxy.ashx" })
         {
             Check("M " + ruta + " ADM pasa", true, Modulo(ruta, Adm, out estado, out cuerpo));
-            foreach (var quien in new[] { Mod, Mixto, Viewer, "" })
+            Check("M " + ruta + " OPERADOR pasa", true, Modulo(ruta, Operador, out estado, out cuerpo));
+            foreach (var quien in new[] { Mod, Mixto, Viewer, SoloPermiso, "" })
                 Check("M " + ruta + " " + (quien.Length == 0 ? "anonimo" : quien) + " = 403", true,
                       !Modulo(ruta, quien, out estado, out cuerpo) && estado == 403);
         }
@@ -112,15 +146,27 @@ public static class AccesoGlpiSmoke
         cuerpo = Handler(Adm, "POST", false, out estado);
         Check("H ADM POST de otra pagina = 403 OrigenNoPermitido", true, estado == 403 && cuerpo.Contains("OrigenNoPermitido"));
         cuerpo = Handler(Mod, "GET", true, out estado);
-        Check("H MOD = 403 RolInsuficiente", true, estado == 403 && cuerpo.Contains("RolInsuficiente"));
+        Check("H MOD = 403 AccesoDenegado", true, estado == 403 && cuerpo.Contains("AccesoDenegado") && cuerpo.Contains("GLPI"));
+        cuerpo = Handler(Operador, "POST", true, out estado);
+        Check("H OPERADOR POST mismo origen sigue", true, estado == 200 && cuerpo.Length == 0);
+        cuerpo = Handler(Operador, "POST", false, out estado);
+        Check("H OPERADOR POST de otra pagina = 403 OrigenNoPermitido", true, estado == 403 && cuerpo.Contains("OrigenNoPermitido"));
         cuerpo = Handler(Viewer, "GET", true, out estado);
         Check("H VIEWER = 403 AccesoDenegado", true, estado == 403 && cuerpo.Contains("AccesoDenegado"));
         cuerpo = Handler("", "GET", true, out estado);
         Check("H anonimo = 403", 403, estado);
 
-        roles.Filas.Clear();
+        // ---- C central
+        central.Activos.Remove("GLPI");
+        Check("C modulo GLPI inactivo: ADM global = 403", true, !Modulo("~/glpi/index.html", Adm, out estado, out cuerpo) && estado == 403);
+        Check("C modulo GLPI inactivo: OPERADOR = 403", true, !Modulo("~/glpi/index.html", Operador, out estado, out cuerpo) && estado == 403);
+        central.Activos.Add("GLPI");
+        central.Falla = true;
+        Check("C consulta central falla: ADM = 403", true, !Modulo("~/glpi/index.html", Adm, out estado, out cuerpo) && estado == 403);
+        central.Falla = false;
+        // Acceso de dbo.UsuariosAdmin ya no decide GLPI: sin el, el ADM global sigue entrando.
         AccesoAdmin.FuenteRoles = new FallaRoles();
-        Check("H consulta de roles falla = 403", true, !Modulo("~/glpi/index.html", Adm, out estado, out cuerpo) && estado == 403);
+        Check("C GLPI no depende de dbo.UsuariosAdmin: ADM global pasa", true, Modulo("~/glpi/index.html", Adm, out estado, out cuerpo));
 
         Console.WriteLine(fallos == 0 ? "OK" : fallos + " FALLOS");
         return fallos == 0 ? 0 : 1;

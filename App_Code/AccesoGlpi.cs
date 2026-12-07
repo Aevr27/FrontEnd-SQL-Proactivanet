@@ -1,9 +1,12 @@
-// Puerta del modulo GLPI de PRUEBA (glpi/ y handlers/glpi_*): solo ADM de
-// dbo.UsuariosAdmin, con la misma regla de AccesoAdmin.ExigirAdm. Es la
-// autorizacion de la fase de pruebas, no la del GLPI definitivo.
+// Puerta del modulo GLPI de PRUEBA (glpi/ y handlers/glpi_*): modelo central
+// (AccesoModulo): el ADM global o quien tenga GLPI.OPERADOR vigente. Antes
+// bastaba Acceso = ADM; ahora un ADMIN de Iniciativas no entra hasta que se
+// le promueva o se le asigne OPERADOR (el cargador no esta desplegado en la
+// VM). Requiere sql/53: sin ella nadie entra. El atajo de desarrollo local
+// con rol ADM sigue entrando como antes.
 //
-// Todo permiso del modulo pasa por aqui (pagina, estaticos y handlers): para
-// abrirlo despues a MOD o a cuentas elegidas se cambia Permite() y nada mas.
+// Todo permiso del modulo pasa por aqui (pagina, estaticos y handlers).
+// adm.GlpiUsuario (sql/49, no aplicada) queda reemplazada por GLPI.OPERADOR.
 //
 // Apagado mientras GlpiApiUrl no este en Web.config: el sitio se despliega
 // como ZIP del repositorio completo, asi que glpi/ llega a todo servidor; sin
@@ -18,7 +21,7 @@ using System.Web.Script.Serialization;
 public static class AccesoGlpi
 {
     public const string ClaveUrl = "GlpiApiUrl";
-    public const string MensajeSoloAdm = "Solo un administrador (ADM) puede usar el cargador de GLPI.";
+    public const string MensajeSoloAdm = "Solo un administrador (ADM) o un operador de GLPI puede usar el cargador de GLPI.";
 
     // Las pruebas la cambian para no depender de Web.config.
     public static Func<string, string> LeerAjuste = delegate (string clave) { return ConfigurationManager.AppSettings[clave]; };
@@ -50,7 +53,8 @@ public static class AccesoGlpi
 
     private static bool Permite(HttpContext ctx)
     {
-        return AccesoAdmin.PuedeEntrar(ctx) && AccesoAdmin.Rol(ctx) == RolAdmin.Adm;
+        if (AccesoDesarrolloLocal.Rol(ctx) == RolAdmin.Adm) return true;   // SOLO DESARROLLO LOCAL
+        return AccesoModulo.De(ctx).Entra(AccesoModulo.Glpi);
     }
 
     // Para AdminAccesoModulo. true = sigue; false = ya respondio (404 / 403).
@@ -69,7 +73,8 @@ public static class AccesoGlpi
     public static bool Exigir(HttpContext ctx)
     {
         if (!Configurado()) { NoEncontrado(ctx, true); return false; }
-        return AccesoAdmin.ExigirAdm(ctx, MensajeSoloAdm);
+        if (!Permite(ctx)) { AccesoAdmin.Rechazar(ctx, true, MensajeSoloAdm); return false; }
+        return AccesoAdmin.ExigirMismoOrigen(ctx);
     }
 
     private static void NoEncontrado(HttpContext ctx, bool json)

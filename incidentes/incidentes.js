@@ -477,8 +477,10 @@
     $('roles-tbody').innerHTML = filas.map(function (f) {
       var propia = String(f.Usuario).toUpperCase() === yo;
       var dis = propia ? ' disabled title="Tu propia cuenta la cambia otro administrador"' : '';
-      return '<tr data-id="' + esc(f.IdUsuarioRol) + '" data-version="' + esc(f.Version) + '">' +
-        '<td>' + esc(f.Usuario) + '</td><td>' + esc(f.Nombre || NULO) + '</td>' +
+      // ADM global: ADMIN con restringidos aunque su fila diga otra cosa.
+      var global = f.AdmGlobal ? ' <span class="inc-nota" title="Administrador global: es ADMIN y ve restringidos en todo modulo">(ADM global)</span>' : '';
+      return '<tr data-usuario="' + esc(f.Usuario) + '" data-version="' + esc(f.Version || '') + '">' +
+        '<td>' + esc(f.Usuario) + global + '</td><td>' + esc(f.Nombre || NULO) + '</td>' +
         '<td><select data-nativo data-campo="rol"' + dis + '>' + opcionesRol(f.Rol) + '</select></td>' +
         '<td><input type="checkbox" data-campo="restr"' + (f.VeRestringidos ? ' checked' : '') + dis + ' aria-label="Ve restringidos"></td>' +
         '<td><input type="checkbox" data-campo="activo"' + (f.Activo ? ' checked' : '') + dis + ' aria-label="Activo"></td>' +
@@ -490,7 +492,7 @@
   function guardarRol(tr) {
     var campo = function (n) { return tr.querySelector('[data-campo="' + n + '"]'); };
     return enviar(API_ROLES + '?accion=cambiar', {
-      id: tr.getAttribute('data-id'), version: tr.getAttribute('data-version'),
+      usuario: tr.getAttribute('data-usuario'), version: tr.getAttribute('data-version'),
       rol: campo('rol').value, ve_restringidos: campo('restr').checked ? '1' : '0',
       activo: campo('activo').checked ? '1' : '0', motivo: campo('motivo').value,
     }).then(function () { msgRoles('Cambio guardado.'); return cargarRoles(); },

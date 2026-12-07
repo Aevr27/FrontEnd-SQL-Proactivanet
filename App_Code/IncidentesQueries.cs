@@ -62,10 +62,50 @@ public static class IncidentesQueries
         return d;
     }
 
+    // Una fila por cuenta con asignaciones en INCIDENTES (modelo central,
+    // sql/54), con la forma que la pantalla de roles ya usaba con
+    // inc.UsuarioRol: rol de nivel vigente (o el ultimo, si esta inactiva),
+    // VeRestringidos y Version = la que adm.usp_Autorizacion_Asignar espera.
     public static List<Dictionary<string, object>> Roles(string actor)
     {
-        var sets = Ejecutar("inc.usp_UsuarioRol_Listar", delegate (SqlCommand cmd) { Actor(cmd, actor); });
-        return sets.Count > 0 ? sets[0] : new List<Dictionary<string, object>>();
+        var datos = AutorizacionAdmin.Listar(actor, AccesoModulo.Incidentes);
+        var salida = new List<Dictionary<string, object>>();
+        foreach (var c in datos.Cuentas)
+        {
+            var usuario = (string)c["Usuario"];
+            Dictionary<string, object> vigente = null, ultimo = null;
+            var ve = false;
+            foreach (var r in datos.Roles)
+            {
+                if ((string)r["Usuario"] != usuario) continue;
+                var activo = r["Activo"] is bool && (bool)r["Activo"];
+                if ((string)r["Rol"] == "VER_RESTRINGIDOS") { ve |= activo; continue; }
+                if (r["Nivel"] == null) continue;
+                if (activo && (vigente == null || Convert.ToInt32(r["Nivel"]) < Convert.ToInt32(vigente["Nivel"]))) vigente = r;
+                if (ultimo == null || string.CompareOrdinal(Cambio(r), Cambio(ultimo)) > 0) ultimo = r;
+            }
+            var fila = vigente ?? ultimo;
+            if (fila == null) continue;
+            salida.Add(new Dictionary<string, object>
+            {
+                { "Usuario", usuario }, { "Nombre", c["Nombre"] }, { "Rol", fila["Rol"] },
+                { "VeRestringidos", ve }, { "Activo", vigente != null }, { "AdmGlobal", c["AdmGlobal"] },
+                { "Motivo", fila["Motivo"] }, { "AltaPor", fila["AltaPor"] }, { "AltaUtc", fila["AltaUtc"] },
+                { "ModificadoUtc", fila["ModificadoUtc"] }, { "Version", c["VersionModulo"] },
+            });
+        }
+        salida.Sort(delegate (Dictionary<string, object> x, Dictionary<string, object> y)
+        {
+            var a = ((bool)y["Activo"]).CompareTo((bool)x["Activo"]);
+            return a != 0 ? a : string.CompareOrdinal((string)x["Usuario"], (string)y["Usuario"]);
+        });
+        return salida;
+    }
+
+    // Fechas ISO con "Z": comparar el texto ordena en el tiempo.
+    private static string Cambio(Dictionary<string, object> r)
+    {
+        return (r["ModificadoUtc"] ?? r["AltaUtc"] ?? string.Empty).ToString();
     }
 
     // ---------------------------------------------------------------- comun

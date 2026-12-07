@@ -453,6 +453,8 @@ GRANT EXECUTE ON dbo.usp_TicketIds_Obtener               TO [Principal];
 
 No es necesario otorgar `db_owner` para que el tablero funcione. Los procedimientos pertenecen al esquema `dbo` y pueden utilizar ownership chaining para acceder a las tablas y vistas que necesitan.
 
+Quién entra a qué módulo (Incidentes, GLPI y, en transición, Iniciativas) se decide con la autorización central de `sql/53` y `sql/54`: ver [docs/AUTORIZACION_CENTRAL.md](docs/AUTORIZACION_CENTRAL.md).
+
 ### Cifrar la cadena de conexión
 
 Si se utiliza autenticación SQL, la contraseña queda en texto plano dentro de `Web.config`. Puede cifrarse esa sección en el propio servidor:

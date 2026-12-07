@@ -325,7 +325,7 @@ public static class IncidentesContrato
         return b == null ? null : BitConverter.ToString(b).Replace("-", "");
     }
 
-    // DOMINIO\cuenta, como la guarda inc.UsuarioRol (la base revalida).
+    // DOMINIO\cuenta en mayusculas, como la guarda el modelo central (la base revalida).
     public static string Cuenta(string crudo)
     {
         var v = (crudo ?? "").Trim();
@@ -405,6 +405,8 @@ public static class IncidentesHttp
         {
             var propio = IncidentesContrato.DesdeSql(ex);
             if (propio != null) { Escribir(r, json, propio.Estado, propio.Tipo, propio.Message); return; }
+            int estado; string tipo;
+            if (AutorizacionAdmin.Estado(ex, out estado, out tipo)) { Escribir(r, json, estado, tipo, ex.Message); return; }
             DashboardHandler.Registrar(categoria, ex);
             Escribir(r, json, 500, ex.GetType().Name, DashboardHandler.MensajeSeguro(ex));
         }
