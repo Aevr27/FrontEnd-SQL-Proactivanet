@@ -3,6 +3,18 @@
 Reglas permanentes de desarrollo para este repositorio. La arquitectura vive en
 `README.md` y `DASHBOARD.md`; no repetirla aquí.
 
+## Registro de cambios en main
+
+Todo cambio que se fusiona a `main` deja **una línea** en `CAMBIOS.md`, en el
+mismo PR que lo lleva (no después). Lo más nuevo arriba. Formato:
+
+    - AAAA-MM-DD · PR #NN · qué cambió para quien usa el tablero
+
+Una línea por cambio, en palabras simples; sin detalles técnicos, hashes ni
+listas de archivos (eso está en el PR). Un PR con varios cambios
+independientes lleva una línea por cada uno. Un PR que solo actualiza
+`version.json` no lleva línea.
+
 ## Documentación del código
 
 **Documentar por qué el código se comporta así, no todo lo que hace.** El
