@@ -9,8 +9,8 @@
 
   Lee handlers/incidentes_sesion, _lista, _detalle y _roles, y registra con
   incidentes_guardar. La vista "Histórico (Excel)" lee incidentes_historico y
-  incidentes_historico_detalle (crit, solo lectura): sus fechas no tienen zona
-  y no cuentan en los KPIs en vivo. Todo lo que se ve aqui sale del servidor: no hay datos
+  incidentes_historico_detalle (crit, solo lectura): sus fechas no tienen zona.
+  Sus indicadores se suman a los KPIs en vivo (resumen de incidentes_lista). Todo lo que se ve aqui sale del servidor: no hay datos
   de ejemplo. Lo que la sesion dice que no se puede (registrar, administrar
   roles) solo se esconde; cada handler vuelve a decidir
   (App_Code/AccesoIncidentes.cs).
@@ -129,17 +129,18 @@
     </section>
     <p class="inc-msg" id="inc-alta-ok" role="status" hidden></p>
 
-    <!-- Activos / Criticos / Altos / Resueltos: conteos del servidor sobre lo
-         visible. Tiempos medios: reservados para cuando exista el ciclo de
-         vida (sin dato, no se inventa). -->
+    <!-- Activos / Criticos / Altos / Resueltos: conteos del servidor, lo
+         capturado visible + el historico del Excel (sql/58). Resolucion: solo
+         del Excel. Atencion: sin dato todavia (no se inventa). -->
     <section class="kpis" id="inc-kpis" aria-label="Indicadores">
-      <div class="kpi"><div class="kpi-tit">Activos</div><div class="kpi-val" id="inc-k-activos">—</div><div class="kpi-nota">abiertos, en atención o mitigados</div></div>
-      <div class="kpi sr"><div class="kpi-tit">Críticos (SEV1)</div><div class="kpi-val" id="inc-k-criticos">—</div><div class="kpi-nota">activos</div></div>
-      <div class="kpi sa"><div class="kpi-tit">Altos (SEV2)</div><div class="kpi-val" id="inc-k-altos">—</div><div class="kpi-nota">activos</div></div>
+      <div class="kpi"><div class="kpi-tit">Activos</div><div class="kpi-val" id="inc-k-activos">—</div><div class="kpi-nota">abiertos, en atención, mitigados o pendientes en el Excel</div></div>
+      <div class="kpi sr"><div class="kpi-tit">Críticos (SEV1)</div><div class="kpi-val" id="inc-k-criticos">—</div><div class="kpi-nota">activos (S1 en el Excel)</div></div>
+      <div class="kpi sa"><div class="kpi-tit">Altos (SEV2)</div><div class="kpi-val" id="inc-k-altos">—</div><div class="kpi-nota">activos (S2 en el Excel)</div></div>
       <div class="kpi sv"><div class="kpi-tit">Resueltos</div><div class="kpi-val" id="inc-k-resueltos">—</div><div class="kpi-nota">últimos 7 días</div></div>
       <div class="kpi inc-kpi-pend"><div class="kpi-tit">Tiempo medio de atención</div><div class="kpi-val">—</div><div class="kpi-nota">disponible en una fase posterior</div></div>
-      <div class="kpi inc-kpi-pend"><div class="kpi-tit">Tiempo medio de resolución</div><div class="kpi-val">—</div><div class="kpi-nota">disponible en una fase posterior</div></div>
+      <div class="kpi"><div class="kpi-tit">Tiempo medio de resolución</div><div class="kpi-val" id="inc-k-resolucion">—</div><div class="kpi-nota" id="inc-k-resolucion-nota"></div></div>
     </section>
+    <p class="inc-nota" id="inc-k-fuente"></p>
 
     <section class="filtros" id="inc-filtros">
       <div class="campo">
@@ -252,7 +253,7 @@
         <h3 id="inc-hist-tit"><span class="inc-hist-rotulo">Histórico</span> Incidentes críticos (Excel)</h3>
         <span class="inc-total" id="inc-hist-total"></span>
       </div>
-      <p class="inc-hist-aviso">Registro histórico de incidentes críticos (Excel). Solo lectura; no cuenta en los indicadores.</p>
+      <p class="inc-hist-aviso">Registro histórico de incidentes críticos (Excel). Solo lectura; sus pendientes y resueltos se suman a los indicadores de En vivo.</p>
       <form id="inc-hist-form" class="inc-hist-filtros" autocomplete="off">
         <div class="campo">
           <label for="inc-h-desde">Desde</label>

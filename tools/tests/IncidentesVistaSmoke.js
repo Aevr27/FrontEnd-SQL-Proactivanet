@@ -81,5 +81,13 @@ check('historico paginas: sin resumen', '0 registros', V.paginasHistorico(null).
 check('historico sin fecha', [null, '1 registro sin fecha de inicio no aparece en ningún periodo.', '3 registros sin fecha de inicio no aparecen en ningún periodo.'],
   [V.textoSinFecha(0), V.textoSinFecha(1), V.textoSinFecha(3)]);
 
+check('duracion', ['—', '—', '0 min', '45 min', '1 h', '4 h 12 min', '1 d', '2 d 3 h', '2 h'],
+  [V.duracionTexto(null), V.duracionTexto(-5), V.duracionTexto(0), V.duracionTexto(45.4), V.duracionTexto(60), V.duracionTexto(252),
+   V.duracionTexto(1440), V.duracionTexto(3060), V.duracionTexto('119.6')]);
+check('fuente de los KPIs: con Excel', 'Suma lo capturado en este módulo (0 activos) y el histórico del Excel (3 pendientes).',
+  V.textoFuenteKpis({ Activos: 3, Capturados: { Activos: 0 }, Excel: { Activos: 3 } }));
+check('fuente de los KPIs: sin sql/58', 'Solo lo capturado en este módulo: la base todavía no da los indicadores del Excel.',
+  V.textoFuenteKpis({ Activos: 0, Capturados: { Activos: 0 }, Excel: null }));
+
 console.log(fallos === 0 ? 'OK ' + pasados : fallos + ' FALLOS');
 process.exit(fallos === 0 ? 0 : 1);

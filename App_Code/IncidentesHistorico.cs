@@ -1,6 +1,7 @@
 // Historico de solo lectura de la pestaña Incidentes: los registros de
 // crit.Incidente (Excel de incidentes criticos) por inc.usp_Historico_Listar
-// y _Detalle (sql/52). Nada aqui escribe ni cuenta en los KPIs en vivo.
+// y _Detalle (sql/52). Nada aqui escribe. Sus indicadores (sql/58) se suman
+// a los de los capturados en el resumen de la vista En vivo (ConExcel).
 //
 // Dos diferencias con IncidentesQueries que no deben perderse:
 //   - Fechas SIN zona: crit guarda datetime2 de un reloj no verificado. Salen
@@ -114,6 +115,53 @@ public static class IncidentesHistorico
             cmd.Parameters.Add("@IncidenteId", SqlDbType.Int).Value = incidenteId;
         }, Fila);
         return ArmarDetalle(sets, verBitacora);
+    }
+
+    // Una fila: Activos, Criticos, Altos, Resueltos7, Resueltos30,
+    // ResolucionMin. null = la base aun no tiene sql/58 (2812): la vista en
+    // vivo sigue con los capturados y lo avisa, en vez de fallar entera.
+    // ahoraMexico: el reloj del Excel (se asume hora de Mexico, ver arriba).
+    public static Dictionary<string, object> Indicadores(string actor, DateTime ahoraMexico)
+    {
+        try
+        {
+            var sets = IncidentesQueries.Ejecutar("inc.usp_Historico_Indicadores", delegate (SqlCommand cmd)
+            {
+                IncidentesQueries.Actor(cmd, actor);
+                cmd.Parameters.Add("@Ahora", SqlDbType.DateTime2).Value = new DateTime(ahoraMexico.Ticks - ahoraMexico.Ticks % TimeSpan.TicksPerSecond);
+            }, Fila);
+            return sets.Count > 0 && sets[0].Count > 0 ? sets[0][0] : null;
+        }
+        catch (SqlException ex)
+        {
+            if (ex.Number == 2812) return null;
+            throw;
+        }
+    }
+
+    public static readonly string[] IndicadoresSumados = { "Activos", "Criticos", "Altos", "Resueltos7" };
+
+    // Resumen de la vista En vivo = capturados + Excel en los cuatro conteos.
+    // Capturados y Excel quedan aparte para decir de donde sale cada numero;
+    // ResolucionMin es solo del Excel (los capturados aun no guardan cuando se
+    // resolvieron). excel null = sin sql/58: los conteos quedan como estaban.
+    public static Dictionary<string, object> ConExcel(Dictionary<string, object> vivo, Dictionary<string, object> excel)
+    {
+        vivo = vivo ?? new Dictionary<string, object>();
+        var salida = new Dictionary<string, object>(vivo);
+        salida["Capturados"] = vivo;
+        salida["Excel"] = excel;
+        if (excel == null) return salida;
+        foreach (var k in IndicadoresSumados) salida[k] = Entero(vivo, k) + Entero(excel, k);
+        salida["ResolucionMin"] = excel.ContainsKey("ResolucionMin") ? excel["ResolucionMin"] : null;
+        salida["Resueltos30"] = Entero(excel, "Resueltos30");
+        return salida;
+    }
+
+    private static int Entero(Dictionary<string, object> d, string clave)
+    {
+        object v;
+        return d != null && d.TryGetValue(clave, out v) && v != null ? Convert.ToInt32(v, CultureInfo.InvariantCulture) : 0;
     }
 
     public static Dictionary<string, object> ArmarLista(List<List<Dictionary<string, object>>> sets)

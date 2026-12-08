@@ -35,6 +35,10 @@
 //      si IncidenteId tiene indice unico valido; sin el (sin PK, con filtro,
 //      compuesto, deshabilitado o no unico) 57 se niega y no cambia nada;
 //      un indice unico no PK con columnas incluidas tambien vale.
+//   I  sql/58: indicadores del Excel (pendientes, S1/S2, resueltos 7 y 30
+//      dias contra @Ahora, promedio de duracion), sumados a los capturados
+//      por el sitio; sin rol = 403; 58R lo quita y el sitio sigue (null);
+//      las guardas de 58 y 58R se niegan sin cambiar nada.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -468,6 +472,79 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Clave();
         Check("R 57 de nuevo", "sin error", Script(Migracion57));
         Check("R 57 de nuevo: paginas", "ok/100", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 1) + "/" + Resultado.Tables[0].Rows.Count);
+        Indicadores();
+    }
+
+    const string Migracion58 = "58_incidentes_historico_indicadores.sql";
+    const string Rollback58 = "58_incidentes_historico_indicadores_rollback.sql";
+
+    static string Kpis(Dictionary<string, object> k)
+    {
+        if (k == null) return "null";
+        return k["Activos"] + "/" + k["Criticos"] + "/" + k["Altos"] + "/" + k["Resueltos7"] + "/" + k["Resueltos30"] + "/" +
+               Convert.ToString(k["ResolucionMin"], CultureInfo.InvariantCulture);
+    }
+
+    // ---- I indicadores del Excel (sql/58). Filas propias con fechas de 2030
+    // para que ninguna otra seccion las vea; se borran al final.
+    static void Indicadores()
+    {
+        var ahora = new DateTime(2030, 1, 10, 12, 0, 0);
+        string json;
+        Check("I sin sql/58: el sitio no truena (null)", "null", Kpis(IncidentesHistorico.Indicadores(Lector, ahora)));
+        Check("I 58", "sin error", Script(Migracion58));
+        Check("I 58: un objeto mas en inc (18)", "18", Uno("SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U','P','IF')"));
+        Check("I sin filas de 2030: todo en cero, sin promedio", "0/0/0/0/0/", Kpis(IncidentesHistorico.Indicadores(Lector, ahora)));
+        var filas = new[] {
+            // id, estado, severidad, fin, duracion, anulado
+            new object[] { 9001, " pendiente ", "S1", null, null, false },          // activo, critico (espacios y minusculas)
+            new object[] { 9002, "Pendiente", "s2", null, null, false },            // activo, alto
+            new object[] { 9003, "Pendiente", "S1", null, null, true },             // anulado: no cuenta
+            new object[] { 9004, "Resuelto", "S3", "2030-01-09T08:00:00", 60, false },   // 7 y 30 dias
+            new object[] { 9005, "RESUELTO", "S2", "2030-01-01T08:00:00", 120, false },  // solo 30 dias
+            new object[] { 9006, "Resuelto", "S3", "2029-12-01T08:00:00", 999, false },  // fuera de 30
+            new object[] { 9007, "Resuelto", "S3", "2030-01-08T08:00:00", -5, false },   // 7 dias; duracion negativa fuera del promedio
+            new object[] { 9008, "Resuelto", "S3", "2030-01-11T08:00:00", 15, false },   // despues de @Ahora: no
+            new object[] { 9009, "Resuelto", "S3", "2030-01-03T12:00:00", 30, false },   // justo hace 7 dias: solo 30
+            new object[] { 9010, "Resuelto", "S3", "2030-01-09T09:00:00", null, false }, // 7 dias; sin duracion fuera del promedio
+        };
+        using (var cn = Abrir(Base))
+            foreach (var f in filas)
+                using (var c = new SqlCommand("INSERT crit.Incidente (IncidenteId, Fuente, Hoja, Fila, Estado, Severidad, FechaInicio, FechaFin, DuracionMin, CreadoEn, CreadoPor, Anulado) " +
+                                              "VALUES (@id, 'EXCEL', N'KPI', @id, @e, @s, '2029-06-01T00:00:00', @fin, @dur, '2030-01-01T00:00:00', N'prueba', @anu)", cn))
+                {
+                    c.Parameters.Add("@id", SqlDbType.Int).Value = f[0];
+                    c.Parameters.Add("@e", SqlDbType.NVarChar, 60).Value = f[1];
+                    c.Parameters.Add("@s", SqlDbType.NVarChar, 60).Value = f[2];
+                    c.Parameters.Add("@fin", SqlDbType.DateTime2).Value = f[3] == null ? (object)DBNull.Value : DateTime.Parse((string)f[3], CultureInfo.InvariantCulture);
+                    c.Parameters.Add("@dur", SqlDbType.Int).Value = f[4] ?? DBNull.Value;
+                    c.Parameters.Add("@anu", SqlDbType.Bit).Value = f[5];
+                    c.ExecuteNonQuery();
+                }
+        var k = IncidentesHistorico.Indicadores(Lector, ahora);
+        Check("I pendientes 2 (S1 1, S2 1), resueltos 7 dias 3, 30 dias 3 con promedio (60+120+30)/3", "2/1/1/3/3/70.000000", Kpis(k));
+        Check("I la cuenta del sitio lo ejecuta (crit por cadena de propietarios)", "ok",
+              ComoSitio("EXEC inc.usp_Historico_Indicadores @Actor = N'" + Lector + "', @Ahora = '2030-01-10T12:00:00';"));
+        Check("I sin rol = 403", true, Http(() => IncidentesHistorico.Indicadores(Nadie, ahora), out json).StartsWith("403"));
+        var vivo = (Dictionary<string, object>)IncidentesQueries.Listar(Lector, new FiltrosIncidentes())["resumen"];
+        var suma = IncidentesHistorico.ConExcel(vivo, k);
+        Check("I el resumen del sitio suma capturados + Excel", (Convert.ToInt32(vivo["Activos"]) + 2) + "/" + (Convert.ToInt32(vivo["Resueltos7"]) + 3),
+              suma["Activos"] + "/" + suma["Resueltos7"]);
+        Check("I 58 otra vez se niega (ya existe)", true, Script(Migracion58).StartsWith("50000:Migracion 58: inc.usp_Historico_Indicadores ya existe"));
+
+        Exec(Base, "ALTER PROCEDURE inc.usp_Historico_Indicadores @Actor nvarchar(4000), @Ahora datetime2(0) AS SELECT Activos = 0;");
+        Check("I 58R con el procedimiento cambiado se niega", true, Script(Rollback58).StartsWith("50000:Rollback 58: inc.usp_Historico_Indicadores no esta o no es el de sql/58"));
+        Check("I ...y no lo quito", "1", Uno("SELECT COUNT(*) FROM sys.procedures WHERE object_id = OBJECT_ID(N'inc.usp_Historico_Indicadores')"));
+        Exec(Base, "DROP PROCEDURE inc.usp_Historico_Indicadores;");
+        Check("I 58 sobre la base limpia", "sin error", Script(Migracion58));
+        Check("I 58R", "sin error", Script(Rollback58));
+        Check("I tras 58R: el sitio sigue, sin Excel", "null/True", Kpis(IncidentesHistorico.Indicadores(Lector, ahora)) + "/" +
+              (IncidentesHistorico.ConExcel(vivo, IncidentesHistorico.Indicadores(Lector, ahora))["Excel"] == null));
+        Check("I 58R otra vez se niega", true, Script(Rollback58).StartsWith("50000:Rollback 58"));
+        Check("I 58 de nuevo", "sin error", Script(Migracion58));
+        Check("I 58 de nuevo: mismos numeros", "2/1/1/3/3/70.000000", Kpis(IncidentesHistorico.Indicadores(Lector, ahora)));
+        Exec(Base, "DELETE crit.Incidente WHERE Hoja = N'KPI';");
+        Check("I filas de prueba borradas", "767", Uno("SELECT COUNT(*) FROM crit.Incidente"));
     }
 
     const string Migracion57 = "57_incidentes_historico_pagina_bitacora.sql";

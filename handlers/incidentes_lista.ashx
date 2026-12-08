@@ -5,14 +5,17 @@
 //   GET ?severidad=SEV1,SEV2&estado=ABIERTO&categoria=RED&desde=aaaa-mm-dd&hasta=aaaa-mm-dd
 //   -> { catalogos: { severidades, categorias },
 //        incidentes: [ ... hasta 500, activos primero, por severidad ... ],
-//        resumen: { Total, Activos, Criticos, Altos, Resueltos7 } }
+//        resumen: { Total, Activos, Criticos, Altos, Resueltos7, ResolucionMin,
+//                   Resueltos30, Capturados: {...}, Excel: {...} | null } }
 //   Filtro vacio = todos. Fechas = dias de Mexico sobre la fecha de registro.
-//   El resumen es de todo lo visible, sin filtros.
+//   El resumen es de todo lo visible, sin filtros, y suma el historico del
+//   Excel (IncidentesHistorico.ConExcel; Excel null = base sin sql/58).
 //
 // Rol: cualquiera del modulo (LECTOR en adelante). Los restringidos los
 // filtra inc.usp_Incidente_Listar con la identidad de IIS.
 // Errores {error, tipo}: 400 filtro invalido, 403, 404 (modulo apagado), 500.
 
+using System;
 using System.Collections.Generic;
 using System.Web;
 
@@ -28,6 +31,8 @@ public class IncidentesLista : IHttpHandler
             var filtros = IncidentesContrato.Filtros(q["severidad"], q["estado"], q["categoria"], q["desde"], q["hasta"]);
             var actor = AccesoIncidentes.Identidad(context).Original;
             var salida = IncidentesQueries.Listar(actor, filtros);
+            salida["resumen"] = IncidentesHistorico.ConExcel((Dictionary<string, object>)salida["resumen"],
+                IncidentesHistorico.Indicadores(actor, DashboardDataInfo.UtcAPresentacion(DateTime.UtcNow)));
             salida["catalogos"] = IncidentesQueries.Catalogos();
             return salida;
         });

@@ -80,6 +80,28 @@
     return n === 1 ? 'Hay 1 incidente crítico (SEV1) activo.' : 'Hay ' + n + ' incidentes críticos (SEV1) activos.';
   }
 
+  // Minutos -> "45 min", "4 h 12 min", "2 d 3 h"; sin dato, NULO.
+  function duracionTexto(min) {
+    var n = Number(min);
+    if (min === null || min === undefined || min === '' || !isFinite(n) || n < 0) return NULO;
+    n = Math.round(n);
+    if (n < 60) return n + ' min';
+    var h = Math.floor(n / 60), m = n % 60;
+    if (h < 24) return h + ' h' + (m ? ' ' + m + ' min' : '');
+    var d = Math.floor(h / 24);
+    h = h % 24;
+    return d + ' d' + (h ? ' ' + h + ' h' : '');
+  }
+
+  // De donde salen los KPIs (resumen.Excel / Capturados de incidentes_lista).
+  function textoFuenteKpis(r) {
+    r = r || {};
+    var cap = r.Capturados || r;
+    if (!r.Excel) return 'Solo lo capturado en este módulo: la base todavía no da los indicadores del Excel.';
+    return 'Suma lo capturado en este módulo (' + (Number(cap.Activos) || 0) + ' activos) y el histórico del Excel (' +
+      (Number(r.Excel.Activos) || 0) + ' pendientes).';
+  }
+
   // 16 bytes aleatorios -> GUID v4 en texto (el token de la captura).
   function uuidDesdeBytes(bytes) {
     var b = Array.prototype.slice.call(bytes, 0, 16);
@@ -197,6 +219,7 @@
     fechaSinZona: fechaSinZona, horaSinZona: horaSinZona, errorPeriodo: errorPeriodo,
     periodoPorOmision: periodoPorOmision, consultaHistorico: consultaHistorico,
     paginasHistorico: paginasHistorico, textoSinFecha: textoSinFecha,
+    duracionTexto: duracionTexto, textoFuenteKpis: textoFuenteKpis,
   };
 
   // ============================================================ 2. tablero
@@ -297,6 +320,11 @@
     $('k-criticos').textContent = entero(r.Criticos);
     $('k-altos').textContent = entero(r.Altos);
     $('k-resueltos').textContent = entero(r.Resueltos7);
+    $('k-resolucion').textContent = duracionTexto(r.ResolucionMin);
+    $('k-resolucion-nota').textContent = r.Excel
+      ? 'resueltos del Excel, últimos 30 días (' + (Number(r.Resueltos30) || 0) + ')'
+      : 'requiere los indicadores del Excel';
+    $('k-fuente').textContent = textoFuenteKpis(r);
     var t = textoCriticos(r.Criticos);
     $('banner-critico').hidden = !t;
     $('banner-texto').textContent = t || '';

@@ -10,6 +10,7 @@
 //      base en sql/52 (campos en el registro) o en sql/57 (tercer resultado);
 //      si el sitio o la base dicen que no, no sale.
 //   G  pagina: falta = 1; 0, negativos, basura y > MaxPagina = 400.
+//   K  KPIs en vivo = capturados + Excel (ConExcel); sin sql/58, intactos.
 //
 // Compilar y correr desde la raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -158,6 +159,19 @@ public static class IncidentesHistoricoSmoke
         foreach (var mala in new[] { "0", "-1", "x", "1.5", "+2", "1e2", "2147483648", (IncidentesHistorico.MaxPagina + 1).ToString() })
             Check("G pagina '" + mala + "' = 400", 400, Estado(() => IncidentesHistorico.Pagina(mala)));
         Check("G tamaño fijo 100", 100, IncidentesHistorico.PorPagina);
+
+        // ---- K indicadores
+        var vivo = Fila("Total", 3, "Activos", 2, "Criticos", 1, "Altos", 0, "Resueltos7", 1);
+        var excel = Fila("Activos", 3, "Criticos", 0, "Altos", 2, "Resueltos7", 9, "Resueltos30", 40, "ResolucionMin", 125.5m);
+        var k = IncidentesHistorico.ConExcel(vivo, excel);
+        Check("K suma capturados + Excel", "5/1/2/10", k["Activos"] + "/" + k["Criticos"] + "/" + k["Altos"] + "/" + k["Resueltos7"]);
+        Check("K resolucion y su base: solo del Excel", "125.5/40", Convert.ToString(k["ResolucionMin"], System.Globalization.CultureInfo.InvariantCulture) + "/" + k["Resueltos30"]);
+        Check("K Total (de la lista) y los origenes aparte", true, (int)k["Total"] == 3 && k["Capturados"] == vivo && k["Excel"] == excel && (int)vivo["Activos"] == 2);
+        k = IncidentesHistorico.ConExcel(vivo, null);
+        Check("K sin sql/58: conteos de los capturados, Excel null, sin resolucion", "2/1/0/1/True/False",
+              k["Activos"] + "/" + k["Criticos"] + "/" + k["Altos"] + "/" + k["Resueltos7"] + "/" + (k["Excel"] == null) + "/" + k.ContainsKey("ResolucionMin"));
+        k = IncidentesHistorico.ConExcel(null, Fila("Activos", 1, "ResolucionMin", null));
+        Check("K sin resumen en vivo ni promedio: no truena", "1/0/0/0/True", k["Activos"] + "/" + k["Criticos"] + "/" + k["Altos"] + "/" + k["Resueltos7"] + "/" + (k["ResolucionMin"] == null));
 
         Console.WriteLine(fallos == 0 ? "OK " + pasados : fallos + " FALLOS de " + (fallos + pasados));
         return fallos == 0 ? 0 : 1;

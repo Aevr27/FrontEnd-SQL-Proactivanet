@@ -330,7 +330,8 @@ vivo, lista y detalle en vivo (no se borran ni se recargan). Se muestra una
 tarjeta propia:
 
 - Aviso fijo: "Registro histórico de incidentes críticos (Excel). Solo
-  lectura; no cuenta en los indicadores."
+  lectura; sus pendientes y resueltos se suman a los indicadores de En
+  vivo." (antes "no cuenta"; cambió con sql/58).
 - Filtros **dentro de la tarjeta** (regla del proyecto: los controles propios
   de una vista van en su tarjeta, no en la barra común): `Desde`, `Hasta`
   (ambos incluidos para la persona), `Buscar` con la nota "Busca en tienda,
@@ -508,6 +509,7 @@ Ninguna prueba de LocalDB vale como validación en QA o producción.
 | Código de `incident-management` desplegado en el sitio de QA | **no verificado** | — |
 | `IncidentesHabilitado` en el Web.config de QA | **no verificado** | — |
 | Producción | no hay ambiente aparte: `AZVMBDCENTRALQA` y la VM son lo que usan los usuarios (dicho por el usuario 2026-12-08) | — |
+| sql/58 (KPIs del Excel: `inc.usp_Historico_Indicadores`) | **propuesta; no aplicada** | LocalDB: `IncidentesHistoricoCentralSqlLocalDbSmoke` (sección I) |
 | sql/57 (páginas, bitácora del equipo) | **aplicada 2026-12-08** según el usuario (salida no guardada); sitio nuevo desplegado y probado por el usuario | LocalDB: `IncidentesHistoricoCentralSqlLocalDbSmoke` |
 | Precondiciones de sql/57 en QA | **verificadas 2026-12-08** (solo lectura): huellas, `tvf_Acceso`, PK sobre `IncidenteId`, permisos, dueños | salida pegada por el usuario; ver §3.6 |
 | `IncidenteId` único en `crit.Incidente` | **verificado en QA 2026-12-08**: `PK_crit_Incidente`, 0 repetidos | misma salida |
