@@ -20,6 +20,7 @@
 //   IncidentesHistoricoSmoke.exe
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Data;
 using System.IO;
 using System.Security.Principal;
@@ -30,6 +31,29 @@ using System.Web.Script.Serialization;
 public static class IncidentesHistoricoSmoke
 {
     static int fallos, pasados;
+
+    static void Filtros()
+    {
+        Check("FV valores: sin espacios, vacios ni repetidos (sin mayusculas)", "Resuelto|POS",
+              string.Join("|", IncidentesHistorico.Valores(new[] { " Resuelto ", "", null, "resuelto", "POS" }, "x")));
+        Check("FV sin valores = lista vacia", 0, IncidentesHistorico.Valores(null, "x").Count);
+        foreach (var malo in new[] { new[] { new string('a', 201) }, Enumerable.Range(1, 201).Select(i => "v" + i).ToArray() })
+        {
+            string estado;
+            try { IncidentesHistorico.Valores(malo, "x"); estado = "200"; } catch (IncidentesError ex) { estado = ex.Estado.ToString(); }
+            Check("FV " + (malo.Length > 1 ? "201 valores" : "valor de 201") + " = 400", "400", estado);
+        }
+        var sets = new List<List<Dictionary<string, object>>> { new List<Dictionary<string, object>>(), new List<Dictionary<string, object>>() };
+        Check("FV dos resultados (base sin sql/60) = opciones null", true, IncidentesHistorico.ArmarLista(sets)["opciones"] == null);
+        sets.Add(new List<Dictionary<string, object>> {
+            new Dictionary<string, object> { { "Campo", "ESTADO" }, { "Valor", "Resuelto" }, { "N", 4 } },
+            new Dictionary<string, object> { { "Campo", "APLICACION" }, { "Valor", "POS" }, { "N", 2 } },
+            new Dictionary<string, object> { { "Campo", "OTRO" }, { "Valor", "x" }, { "N", 1 } } });
+        var op = (Dictionary<string, object>)IncidentesHistorico.ArmarLista(sets)["opciones"];
+        Check("FV opciones por campo; campo desconocido se ignora", "1/0/1/4",
+              ((System.Collections.ICollection)op["estado"]).Count + "/" + ((System.Collections.ICollection)op["tipo"]).Count + "/" +
+              ((System.Collections.ICollection)op["aplicacion"]).Count + "/" + ((List<Dictionary<string, object>>)op["estado"])[0]["N"]);
+    }
 
     static void Check(string caso, object esperado, object obtenido)
     {
@@ -42,6 +66,7 @@ public static class IncidentesHistoricoSmoke
 
     public static int Main()
     {
+        Filtros();
         // ---- V periodo
         var p = IncidentesHistorico.Periodo(" 2026-01-01 ", "2026-01-31", "  Tienda 12 ");
         Check("V hasta incluido -> exclusivo el dia siguiente", "2026-01-01/2026-02-01/Tienda 12",

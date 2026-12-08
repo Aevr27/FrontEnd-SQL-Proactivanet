@@ -32,6 +32,8 @@ public sealed class PeriodoHistorico
     public DateTime Desde;
     public DateTime HastaExclusivo;
     public string Texto;
+    // Filtros de sql/60 (vacios = sin filtro). Llaves: CamposFiltro.
+    public Dictionary<string, List<string>> Valores = new Dictionary<string, List<string>>();
 }
 
 public static class IncidentesHistorico
@@ -44,6 +46,13 @@ public static class IncidentesHistorico
     public const int PorPagina = 100;
     public const int MaxPagina = 100000;
     public static readonly string[] CamposBitacora = { "BitacoraIM", "Observaciones" };
+    // Parametro de la URL -> parametro de inc.usp_Historico_Listar y campo
+    // de su tercer resultado (sql/60).
+    public static readonly string[][] CamposFiltro = {
+        new[] { "severidad", "@Severidades", "SEVERIDAD" }, new[] { "estado", "@Estados", "ESTADO" },
+        new[] { "tipo", "@Tipos", "TIPO" }, new[] { "aplicacion", "@Aplicaciones", "APLICACION" } };
+    public const int MaxValoresFiltro = 200;
+    public const int MaxValorFiltro = 200;
     // Descripcion, Solucion y Observaciones pueden ser nvarchar(max) (largos
     // reales no verificados). JavaScriptSerializer corta en ~2M caracteres y
     // escapa < > & ' como \uXXXX (6 por 1): 3 campos de este tope caben con
@@ -68,6 +77,24 @@ public static class IncidentesHistorico
         var t = texto == null ? null : texto.Trim();
         if (t != null && t.Length > MaxTexto) throw IncidentesError.Invalida("La busqueda no puede pasar de " + MaxTexto + " caracteres.");
         return new PeriodoHistorico { Desde = d, HastaExclusivo = fin, Texto = string.IsNullOrEmpty(t) ? null : t };
+    }
+
+    // Valores repetidos de la URL (?estado=a&estado=b): sin espacios a los
+    // lados, sin vacios ni repetidos (sin mayusculas). Los limites son los de
+    // inc.ValorTipo y de la base (51644).
+    public static List<string> Valores(string[] crudos, string nombre)
+    {
+        var salida = new List<string>();
+        var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in crudos ?? new string[0])
+        {
+            var v = (c ?? "").Trim();
+            if (v.Length == 0 || !vistos.Add(v)) continue;
+            if (v.Length > MaxValorFiltro) throw IncidentesError.Invalida("Un valor del filtro " + nombre + " pasa de " + MaxValorFiltro + " caracteres.");
+            salida.Add(v);
+        }
+        if (salida.Count > MaxValoresFiltro) throw IncidentesError.Invalida("Demasiados valores en el filtro " + nombre + ".");
+        return salida;
     }
 
     // Sin valor = la primera. Entero de 1 a MaxPagina; lo demas, 400.
@@ -100,6 +127,20 @@ public static class IncidentesHistorico
             cmd.Parameters.Add("@Hasta", SqlDbType.Date).Value = p.HastaExclusivo;
             cmd.Parameters.Add("@Texto", SqlDbType.NVarChar, 4000).Value = (object)p.Texto ?? DBNull.Value;
             cmd.Parameters.Add("@Pagina", SqlDbType.Int).Value = pagina;
+            // Solo los filtros con valores: asi una base sin sql/60 sigue
+            // respondiendo (sin filtros elegidos, que es lo unico que el
+            // sitio permite cuando la base no manda las opciones).
+            foreach (var c in CamposFiltro)
+            {
+                List<string> valores;
+                if (!p.Valores.TryGetValue(c[0], out valores) || valores.Count == 0) continue;
+                var tabla = new DataTable();
+                tabla.Columns.Add("Valor", typeof(string));
+                foreach (var v in valores) tabla.Rows.Add(v);
+                var par = cmd.Parameters.Add(c[1], SqlDbType.Structured);
+                par.TypeName = "inc.ValorTipo";
+                par.Value = tabla;
+            }
         }, Fila);
         return ArmarLista(sets);
     }
@@ -172,7 +213,23 @@ public static class IncidentesHistorico
         {
             { "registros", filas },
             { "resumen", sets.Count > 1 && sets[1].Count > 0 ? sets[1][0] : new Dictionary<string, object>() },
+            { "opciones", sets.Count > 2 ? Opciones(sets[2]) : null },
         };
+    }
+
+    // Tercer resultado (sql/60) -> { severidad: [{Valor, N}], estado: ..., tipo: ..., aplicacion: ... }.
+    // null = base sin sql/60: el sitio no muestra los filtros.
+    public static Dictionary<string, object> Opciones(List<Dictionary<string, object>> filas)
+    {
+        var salida = new Dictionary<string, object>();
+        foreach (var c in CamposFiltro) salida[c[0]] = new List<Dictionary<string, object>>();
+        foreach (var f in filas)
+        {
+            var c = Array.Find(CamposFiltro, x => x[2] == Convert.ToString(f["Campo"], CultureInfo.InvariantCulture));
+            if (c == null) continue;
+            ((List<Dictionary<string, object>>)salida[c[0]]).Add(new Dictionary<string, object> { { "Valor", f["Valor"] }, { "N", f["N"] } });
+        }
+        return salida;
     }
 
     // sets: registro, tickets y, solo para el equipo, la bitacora (sql/57).

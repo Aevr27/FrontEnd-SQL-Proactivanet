@@ -12,6 +12,8 @@
 //          mismo clic lo cierra; clic dentro no; error; cambiar de pagina lo
 //          cierra y una respuesta tardia no lo revive; tickets.
 //   B1-B2  bitacora: la seccion solo si el servidor dice bitacora: true.
+//   H1-H3  filtros del historico (sql/60): ocultos sin opciones de la base;
+//          con ellas, conteo por valor y el filtro elegido viaja en la URL.
 //   A1-A5  alta: afectados = un selector multiple (desplegable del tablero);
 //          con sesion de equipo, el formulario con los campos del Excel
 //          (sugerencias, fin obligatorio salvo Pendiente, duracion) y lo que
@@ -55,7 +57,8 @@ var ANTES = '<script>\n' +
   '    for (var i = total - (p - 1) * 100; i > Math.max(0, total - p * 100); i--)\n' +
   '      l.push({ IncidenteId: i, FechaInicio: "2026-03-10T10:00:00", FechaFin: null, DuracionMin: 30, Tipo: "Caida", Severidad: "S2",\n' +
   '               Estado: "Resuelto", TiendaNumero: i, TiendaNombre: "Tienda " + i, Aplicacion: "POS", Categoria: "Red", TicketPadreCodigo: "IM" + i, TicketsMA: 1 });\n' +
-  '    return __resp(200, { registros: l, resumen: { Total: total, Pagina: p, Paginas: paginas, PorPagina: 100, SinFecha: 0 } }); }\n' +
+  '    return __resp(200, { registros: l, resumen: { Total: total, Pagina: p, Paginas: paginas, PorPagina: 100, SinFecha: 0 },\n' +
+  '      opciones: __equipo ? { severidad: [{ Valor: "S1", N: 3 }], estado: [{ Valor: "Resuelto", N: 200 }, { Valor: "Pendiente", N: 34 }], tipo: [], aplicacion: [{ Valor: "POS", N: 234 }] } : null }); }\n' +
   '  if (/incidentes_historico_detalle\\.ashx/.test(u)) { var id = Number(/id=(\\d+)/.exec(u)[1]); window.__detalles.push(id);\n' +
   '    if (id === 150) return __resp(500, { error: "Error interno.", tipo: "Error" });\n' +
   '    var reg = { IncidenteId: id, TiendaNumero: id, TiendaNombre: "Tienda " + id, FechaInicio: "2026-03-10T10:00:00", Descripcion: "Caida del POS " + id,\n' +
@@ -150,6 +153,19 @@ function sonda() {
       apunta('vacio', { url: window.__urls[5], total: $('hist-total').textContent, tabla: $('hist-tabla').hidden,
                         vacio: !$('hist-vacio').hidden && $('hist-vacio').textContent, pager: pager() });
       apunta('urls', window.__urls.slice());
+      // ---- filtros del historico (sql/60): solo si la base manda opciones
+      var visibles = Array.prototype.filter.call(document.querySelectorAll('.inc-h-filtro'), function (c) { return !c.hidden; }).length;
+      var opcEstado = Array.prototype.map.call($('h-estado').options, function (o) { return o.text; });
+      var montado = $('h-estado').hasAttribute('data-dd-montado');
+      if (visibles) {
+        $('h-estado').querySelector('option[value="Pendiente"]').selected = true;
+        $('h-texto').value = '';
+        $('hist-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await espera(300);
+      }
+      apunta('filtrosHist', { visibles: visibles, estado: opcEstado, montado: montado,
+                              url: visibles ? window.__urls[window.__urls.length - 1] : null,
+                              sigueElegido: visibles ? $('h-estado').querySelector('option[value="Pendiente"]').selected : null });
       // ---- alta con los campos del Excel (solo la sesion de equipo puede)
       clic($('vista-vivo'));
       await espera(200);
@@ -225,6 +241,11 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
     { total: (L.vacio || {}).total, tabla: (L.vacio || {}).tabla, vacio: (L.vacio || {}).vacio, visible: ((L.vacio || {}).pager || {}).visible });
   Check('G6 toda consulta lleva pagina (nunca la lista de 500 de antes)', [], (L.urls || ['sin urls']).filter(function (u) { return !/&pagina=\d+$/.test(u); }));
   Check('A1 alta: afectados es un selector multiple de los 8 tipos, con el desplegable del tablero', { multiple: true, opciones: 8, montado: true }, L.afectados);
+  Check('H1 sin opciones de la base (sin sql/60): no hay filtros extra', 0, (L.filtrosHist || {}).visibles);
+  var fh = E.filtrosHist || {};
+  Check('H2 con opciones: 4 filtros, con conteo, montados con el desplegable', [4, ['Resuelto (200)', 'Pendiente (34)'], true], [fh.visibles, fh.estado, fh.montado]);
+  Check('H3 elegir y buscar: el filtro va en la URL, pagina 1, y sigue elegido', [true, true, true],
+    [/&estado=Pendiente&/.test(fh.url || ''), /&pagina=1$/.test(fh.url || ''), fh.sigueElegido]);
   Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
   Check('A3 equipo: sugerencias del Excel en las listas; fin obligatorio con Resuelto', [2, 1, true], E.sugerencias);
   Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',

@@ -198,10 +198,15 @@
   }
 
   // pagina: la que se pide (1 si falta); la corta el servidor (sql/57).
+  var FILTROS_HISTORICO = ['severidad', 'estado', 'tipo', 'aplicacion'];
+
   function consultaHistorico(f, pagina) {
     var p = ['desde=' + encodeURIComponent(f.desde || ''), 'hasta=' + encodeURIComponent(f.hasta || '')];
     var t = String(f.texto || '').trim();
     if (t) p.push('texto=' + encodeURIComponent(t));
+    FILTROS_HISTORICO.forEach(function (k) {
+      (f[k] || []).forEach(function (v) { p.push(k + '=' + encodeURIComponent(v)); });
+    });
     if (pagina !== undefined) p.push('pagina=' + (Math.floor(Number(pagina)) >= 1 ? Math.floor(Number(pagina)) : 1));
     return p.join('&');
   }
@@ -717,7 +722,31 @@
   }
 
   function filtrosHistorico() {
-    return { desde: $('h-desde').value, hasta: $('h-hasta').value, texto: $('h-texto').value };
+    var f = { desde: $('h-desde').value, hasta: $('h-hasta').value, texto: $('h-texto').value };
+    FILTROS_HISTORICO.forEach(function (k) { f[k] = elegidos('h-' + k); });
+    return f;
+  }
+
+  // Opciones del periodo (sql/60). Lo ya elegido se conserva aunque el
+  // periodo nuevo no lo tenga, para que no se pierda el filtro en silencio.
+  // Sin opciones (base sin sql/60) los filtros no se muestran.
+  function ponerOpcionesHistorico(op) {
+    Array.prototype.forEach.call(document.querySelectorAll('.inc-h-filtro'), function (c) { c.hidden = !op; });
+    if (!op) return;
+    FILTROS_HISTORICO.forEach(function (k) {
+      var sel = $('h-' + k), marcados = elegidos('h-' + k), vistos = {};
+      var nuevas = (op[k] || []).map(function (o) { vistos[String(o.Valor).toUpperCase()] = true; return [o.Valor, o.Valor + ' (' + entero(o.N) + ')']; });
+      marcados.forEach(function (v) { if (!vistos[v.toUpperCase()]) nuevas.push([v, v + ' (0)']); });
+      var actual = Array.prototype.map.call(sel.options, function (o) { return o.value + '|' + o.text; }).join('\n');
+      if (actual === nuevas.map(function (n) { return n[0] + '|' + n[1]; }).join('\n')) return;
+      sel.innerHTML = '';
+      nuevas.forEach(function (n) {
+        var o = document.createElement('option');
+        o.value = n[0]; o.textContent = n[1]; o.selected = marcados.indexOf(n[0]) >= 0;
+        sel.appendChild(o);
+      });
+    });
+    if (raiz.Desplegable) Desplegable.repintar();
   }
 
   function histEstado(texto) { $('hist-estado').textContent = texto || ''; }
@@ -767,7 +796,8 @@
     return pedir(API_HISTORICO + '?' + consultaHistorico(f, histPagina)).then(function (r) {
       if (turno !== histTurno) return;
       histEstado('');
-      pintarHistorico(r.datos || {}, !!String(f.texto || '').trim());
+      ponerOpcionesHistorico((r.datos || {}).opciones);
+      pintarHistorico(r.datos || {}, !!String(f.texto || '').trim() || FILTROS_HISTORICO.some(function (k) { return (f[k] || []).length; }));
     }, function (err) {
       if (turno !== histTurno) return;
       histEstado('');
@@ -993,6 +1023,7 @@
     var tipos = $('al-afectados');
     Object.keys(TIPOS_AFECTADO).forEach(function (k) { opcion(tipos, k, TIPOS_AFECTADO[k]); });
     if (raiz.Desplegable) raiz.Desplegable.montar($('alta-form'));
+    if (raiz.Desplegable) raiz.Desplegable.montar($('hist-form'));
     $('roles-tbody').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-guardar]');
       if (b && !b.disabled) guardarRol(b.closest('tr'));

@@ -130,6 +130,7 @@ header.top #inc-estado:empty { display: none; }
 .inc-hist-filtros { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-bottom: 8px; }
 .inc-hist-filtros .campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .inc-hist-filtros .inc-ancho { flex: 1 1 260px; }
+.inc-hist-filtros .inc-h-filtro { min-width: 150px; max-width: 220px; }
 .inc-hist-filtros .inc-completo { flex-basis: 100%; margin: 0; }
 .inc-hist-filtros input { padding: 6px 8px; border: 1px solid var(--ctrl-line, var(--line)); border-radius: 6px; font: inherit; }
 #inc-hist-error[hidden], #inc-hist-sinfecha[hidden] { display: none; }

@@ -1,11 +1,14 @@
 <%@ WebHandler Language="C#" Class="IncidentesHistoricoLista" %>
 
 // incidentes_historico.ashx - historico de solo lectura (crit.Incidente, el
-// Excel de incidentes criticos). No cuenta en los KPIs en vivo.
+// Excel de incidentes criticos). Sus KPIs se suman a En vivo por otra via (sql/58).
 //
 //   GET ?desde=aaaa-mm-dd&hasta=aaaa-mm-dd&texto=...&pagina=n
+//       [&severidad=..&estado=..&tipo=..&aplicacion=.. , cada uno repetible]
 //   -> { registros: [ ... hasta 100, mas reciente primero ],
-//        resumen: { Total, Pagina, Paginas, PorPagina, SinFecha } }
+//        resumen: { Total, Pagina, Paginas, PorPagina, SinFecha },
+//        opciones: { severidad|estado|tipo|aplicacion: [{Valor, N}] } | null }
+//   Los filtros y opciones requieren sql/60; sin ella opciones = null.
 //   Los dos dias son obligatorios e incluidos (max. 400 dias) y se comparan
 //   contra la fecha guardada, sin zona. texto (max. 100) busca solo en
 //   columnas de identificacion (sql/52). pagina: 1 si falta; la pagina la
@@ -27,6 +30,8 @@ public class IncidentesHistoricoLista : IHttpHandler
             if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET.");
             var periodo = IncidentesHistorico.Periodo(q["desde"], q["hasta"], q["texto"]);
             var pagina = IncidentesHistorico.Pagina(q["pagina"]);
+            foreach (var c in IncidentesHistorico.CamposFiltro)
+                periodo.Valores[c[0]] = IncidentesHistorico.Valores(q.GetValues(c[0]), c[0]);
             return IncidentesHistorico.Listar(AccesoIncidentes.Identidad(context).Original, periodo, pagina);
         });
     }

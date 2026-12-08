@@ -373,6 +373,22 @@
           <label for="inc-h-hasta">Hasta (incluido)</label>
           <input type="date" id="inc-h-hasta" required>
         </div>
+        <div class="campo inc-h-filtro" hidden>
+          <label for="inc-h-severidad">Severidad</label>
+          <select id="inc-h-severidad" multiple data-vacio="Todas"></select>
+        </div>
+        <div class="campo inc-h-filtro" hidden>
+          <label for="inc-h-estado">Estado</label>
+          <select id="inc-h-estado" multiple data-vacio="Todos"></select>
+        </div>
+        <div class="campo inc-h-filtro" hidden>
+          <label for="inc-h-tipo">Tipo</label>
+          <select id="inc-h-tipo" multiple data-vacio="Todos"></select>
+        </div>
+        <div class="campo inc-h-filtro" hidden>
+          <label for="inc-h-aplicacion">Aplicación</label>
+          <select id="inc-h-aplicacion" multiple data-vacio="Todas"></select>
+        </div>
         <div class="campo inc-ancho">
           <label for="inc-h-texto">Buscar</label>
           <input id="inc-h-texto" maxlength="100" aria-describedby="inc-h-texto-nota">
@@ -380,7 +396,7 @@
         <div class="campo acciones">
           <button class="btn" type="submit">Buscar</button>
         </div>
-        <p class="inc-nota inc-completo" id="inc-h-texto-nota">Busca en tienda, ticket padre, aplicación, categoría y tipo. Periodo de hasta 400 días; las fechas son las del Excel, sin convertir.</p>
+        <p class="inc-nota inc-completo" id="inc-h-texto-nota">Busca en tienda, ticket padre, aplicación, categoría y tipo. Periodo de hasta 400 días; las fechas son las del Excel, sin convertir. Las opciones de los filtros son las del periodo.</p>
       </form>
       <div class="inc-aviso inc-aviso-error" id="inc-hist-error" role="alert" hidden>
         <span id="inc-hist-error-msg"></span>

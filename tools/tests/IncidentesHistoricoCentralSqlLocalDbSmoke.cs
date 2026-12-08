@@ -45,6 +45,10 @@
 //      reglas de la base (51650-51654, 51627); el alta del sitio de antes
 //      falla con 51651; sugerencias del Excel; 59R limpio y su negativa con
 //      datos.
+//   F  sql/60: filtros del historico (severidad, estado, tipo, aplicacion)
+//      antes de paginar, sin mayusculas ni espacios; opciones del periodo;
+//      el sitio sin sql/60 sigue listando; el contrato sin @Pagina no cambia;
+//      60R vuelve exacto a 57 y las guardas se niegan.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -480,6 +484,100 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("R 57 de nuevo: paginas", "ok/100", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 1) + "/" + Resultado.Tables[0].Rows.Count);
         Indicadores();
         CapturaExcel();
+        FiltrosHistorico();
+    }
+
+    const string Migracion60 = "60_incidentes_historico_filtros.sql";
+    const string Rollback60 = "60_incidentes_historico_filtros_rollback.sql";
+
+    static PeriodoHistorico PeriodoF(params string[] filtros)
+    {
+        var p = IncidentesHistorico.Periodo("2028-02-01", "2028-02-28", null);
+        for (int i = 0; i + 1 < filtros.Length; i += 2)
+        {
+            List<string> l;
+            if (!p.Valores.TryGetValue(filtros[i], out l)) p.Valores[filtros[i]] = l = new List<string>();
+            l.Add(filtros[i + 1]);
+        }
+        return p;
+    }
+
+    static string IdsF(Dictionary<string, object> lista)
+    {
+        return string.Join(",", ((List<Dictionary<string, object>>)lista["registros"]).Select(f => Convert.ToString(f["IncidenteId"], CultureInfo.InvariantCulture)));
+    }
+
+    // ---- F filtros del historico (sql/60)
+    static void FiltrosHistorico()
+    {
+        string json;
+        // 9101-9106 en febrero de 2028, con el texto como lo escribe el Excel.
+        var filas = new object[][] {
+            new object[] { 9101, "Pendiente", "S1", "Masivo", "POS", 0 },
+            new object[] { 9102, " resuelto ", "S2", "Puntual", "pos ", 0 },
+            new object[] { 9103, "Resuelto", "S2", "Masivo", "Intelexión", 0 },
+            new object[] { 9104, "Resuelto", "S3", null, "SAP", 0 },
+            new object[] { 9105, "Resuelto", "S1", "Masivo", "POS", 0 },
+            new object[] { 9106, "Pendiente", "S1", "Masivo", "Anulada", 1 } };
+        using (var cn = Abrir(Base))
+            foreach (var f in filas)
+                using (var c = new SqlCommand("INSERT crit.Incidente (IncidenteId, Fuente, Hoja, Fila, Estado, Severidad, Tipo, Aplicacion, FechaInicio, CreadoEn, CreadoPor, Anulado) " +
+                                              "VALUES (@id, 'EXCEL', N'FIL', @id, @e, @s, @t, @a, DATEADD(HOUR, @id - 9100, '2028-02-10T00:00:00'), '2028-03-01T00:00:00', N'prueba', @anu)", cn))
+                {
+                    c.Parameters.Add("@id", SqlDbType.Int).Value = f[0];
+                    c.Parameters.Add("@e", SqlDbType.NVarChar, 60).Value = f[1];
+                    c.Parameters.Add("@s", SqlDbType.NVarChar, 60).Value = f[2];
+                    c.Parameters.Add("@t", SqlDbType.NVarChar, 60).Value = (object)f[3] ?? DBNull.Value;
+                    c.Parameters.Add("@a", SqlDbType.NVarChar, 120).Value = f[4];
+                    c.Parameters.Add("@anu", SqlDbType.Bit).Value = f[5];
+                    c.ExecuteNonQuery();
+                }
+
+        Dictionary<string, object> l = null;
+        Check("F sin sql/60: el sitio nuevo lista igual, sin opciones", "200/9105,9104,9103,9102,9101/True",
+              Http(() => l = IncidentesHistorico.Listar(Lector, PeriodoF(), 1), out json) + "/" + (l == null ? "" : IdsF(l) + "/" + (l["opciones"] == null)));
+        Check("F sin sql/60: un filtro elegido falla (no hay opciones para elegirlo)", true,
+              Http(() => IncidentesHistorico.Listar(Lector, PeriodoF("estado", "Resuelto"), 1), out json).StartsWith("sql"));
+
+        Check("F 60", "sin error", Script(Migracion60));
+        Check("F 60 otra vez se niega", true, Script(Migracion60).StartsWith("50000:Migracion 60: inc.usp_Historico_Listar no esta o no es el de sql/57"));
+        Check("F la cuenta del sitio puede usar inc.ValorTipo", "ok",
+              ComoSitio("DECLARE @v inc.ValorTipo; INSERT @v VALUES (N'x'); EXEC inc.usp_Historico_Listar @Actor = N'" + Lector + "', @Desde = '2028-02-01', @Hasta = '2028-03-01', @Pagina = 1, @Estados = @v;"));
+
+        Check("F sin filtros", "9105,9104,9103,9102,9101", IdsF(IncidentesHistorico.Listar(Lector, PeriodoF(), 1)));
+        Check("F estado Resuelto: sin espacios ni mayusculas", "9105,9104,9103,9102", IdsF(IncidentesHistorico.Listar(Lector, PeriodoF("estado", "RESUELTO"), 1)));
+        Check("F aplicacion POS (y 'pos ')", "9105,9102,9101", IdsF(IncidentesHistorico.Listar(Lector, PeriodoF("aplicacion", "POS"), 1)));
+        Check("F dos severidades", "9105,9103,9102,9101", IdsF(IncidentesHistorico.Listar(Lector, PeriodoF("severidad", "S1", "severidad", "s2"), 1)));
+        Check("F filtros combinados (Y entre campos)", "9105,9103", IdsF(IncidentesHistorico.Listar(Lector, PeriodoF("estado", "Resuelto", "tipo", "Masivo"), 1)));
+        Check("F acento: Intelexión", "9103", IdsF(IncidentesHistorico.Listar(Lector, PeriodoF("aplicacion", "Intelexión"), 1)));
+        Check("F valor que no hay: 0 y resumen en 0", "/0", IdsF(l = IncidentesHistorico.Listar(Lector, PeriodoF("tipo", "Planeta"), 1)) + "/" + ((Dictionary<string, object>)l["resumen"])["Total"]);
+
+        var op = (Dictionary<string, object>)IncidentesHistorico.Listar(Lector, PeriodoF("estado", "Pendiente"), 1)["opciones"];
+        Func<string, string> ops = k => string.Join(",", ((List<Dictionary<string, object>>)op[k]).Select(o => o["Valor"] + ":" + o["N"]));
+        Check("F opciones del periodo, no del filtro; sin anuladas ni vacios; agrupadas sin mayusculas", "Resuelto:4,Pendiente:1|S1:2,S2:2,S3:1|Masivo:3,Puntual:1|POS:3,Intelexión:1,SAP:1",
+              ops("estado") + "|" + ops("severidad") + "|" + ops("tipo") + "|" + ops("aplicacion"));
+
+        using (var cn = Abrir(Base))
+        using (var c = new SqlCommand("EXEC inc.usp_Historico_Listar @Actor = @a, @Desde = '2028-02-01', @Hasta = '2028-03-01'", cn))
+        {
+            c.Parameters.Add("@a", SqlDbType.NVarChar, 4000).Value = Lector;
+            int sets = 0;
+            using (var r = c.ExecuteReader()) { do sets++; while (r.NextResult()); }
+            Check("F sin @Pagina sigue con 2 resultados", 2, sets);
+        }
+        var muchos = PeriodoF();
+        muchos.Valores["tipo"] = Enumerable.Range(1, 201).Select(i => "t" + i).ToList();
+        Check("F 201 valores en la base = 51644 (400)", true, Http(() => IncidentesHistorico.Listar(Lector, muchos, 1), out json).StartsWith("400"));
+        Check("F sin rol = 403", true, Http(() => IncidentesHistorico.Listar(Nadie, PeriodoF("estado", "Resuelto"), 1), out json).StartsWith("403"));
+
+        Check("F 60R", "sin error", Script(Rollback60));
+        Check("F tras 60R: Listar = el de 57 y sin inc.ValorTipo", "1/0",
+              Uno("SELECT CONVERT(varchar(5), (SELECT COUNT(*) FROM sys.objects WHERE name = N'usp_Historico_Listar')) + '/' + CONVERT(varchar(5), (SELECT COUNT(*) FROM sys.types WHERE name = N'ValorTipo'))"));
+        Check("F tras 60R el sitio lista sin opciones", "9105,9104,9103,9102,9101/True",
+              IdsF(l = IncidentesHistorico.Listar(Lector, PeriodoF(), 1)) + "/" + (l["opciones"] == null));
+        Check("F 60R otra vez se niega", true, Script(Rollback60).StartsWith("50000:Rollback 60: inc.usp_Historico_Listar no esta o no es el de sql/60"));
+        Check("F 60 de nuevo", "sin error", Script(Migracion60));
+        Exec(Base, "DELETE crit.Incidente WHERE Hoja = N'FIL';");
     }
 
     const string Migracion59 = "59_incidentes_captura_excel.sql";
