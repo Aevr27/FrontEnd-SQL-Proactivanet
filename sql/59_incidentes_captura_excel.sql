@@ -5,8 +5,11 @@
    recomendadas de ese documento para D-02 a D-10.
                          ROLLBACK: 59_incidentes_captura_excel_rollback.sql
 
-   ESTADO: PROPUESTA. NO EJECUTADA. Solo se corrio en bases DESECHABLES de
-   LocalDB (GestionAdminPrueba_*): IncidentesHistoricoCentralSqlLocalDbSmoke.
+   ESTADO: APLICADA el 2026-12-08 en Tickets_Proactivanet (AZVMBDCENTRALQA),
+   que es la base que usa el sitio (no hay otro ambiente); segun el usuario,
+   salida no guardada.
+   Antes solo se corrio en bases DESECHABLES de LocalDB (GestionAdminPrueba_*):
+   IncidentesHistoricoCentralSqlLocalDbSmoke.
 
    QUE CAMBIA (una transaccion)
      inc.Incidente

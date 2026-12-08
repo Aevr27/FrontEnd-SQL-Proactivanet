@@ -4,8 +4,11 @@
    el modulo en la vista En vivo.
                          ROLLBACK: 58_incidentes_historico_indicadores_rollback.sql
 
-   ESTADO: PROPUESTA. NO EJECUTADA. Solo se corrio en bases DESECHABLES de
-   LocalDB (GestionAdminPrueba_*): IncidentesHistoricoCentralSqlLocalDbSmoke.
+   ESTADO: APLICADA el 2026-12-08 en Tickets_Proactivanet (AZVMBDCENTRALQA),
+   que es la base que usa el sitio (no hay otro ambiente); segun el usuario,
+   salida no guardada. El usuario reviso los KPIs en el sitio: correctos.
+   Antes solo se corrio en bases DESECHABLES de LocalDB (GestionAdminPrueba_*):
+   IncidentesHistoricoCentralSqlLocalDbSmoke.
 
    QUE CREA (una transaccion; 0 tablas, 0 datos, sin GRANT: el EXECUTE de
    sql/51P cubre el esquema inc)
