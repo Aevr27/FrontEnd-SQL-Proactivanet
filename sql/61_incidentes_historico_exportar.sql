@@ -3,8 +3,11 @@
    (crit.Incidente) con los filtros de la pestaña.
                          ROLLBACK: 61_incidentes_historico_exportar_rollback.sql
 
-   ESTADO: PROPUESTA. NO EJECUTADA. Solo se corrio en bases DESECHABLES de
-   LocalDB (GestionAdminPrueba_*): IncidentesHistoricoCentralSqlLocalDbSmoke.
+   ESTADO: APLICADA el 2026-12-08 en Tickets_Proactivanet (AZVMBDCENTRALQA),
+   que es la base que usa el sitio (no hay otro ambiente); segun el usuario,
+   salida no guardada.
+   Antes solo se corrio en bases DESECHABLES de LocalDB (GestionAdminPrueba_*):
+   IncidentesHistoricoCentralSqlLocalDbSmoke.
 
    QUE CREA (una transaccion; 0 tablas, 0 datos, sin GRANT: el EXECUTE de
    sql/51P sobre el esquema inc lo cubre)
