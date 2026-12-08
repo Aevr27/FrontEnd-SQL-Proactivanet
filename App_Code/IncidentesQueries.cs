@@ -59,7 +59,32 @@ public static class IncidentesQueries
         d["afectados"] = sets.Count > 1 ? sets[1] : new List<Dictionary<string, object>>();
         d["participantes"] = sets.Count > 2 ? sets[2] : new List<Dictionary<string, object>>();
         d["eventos"] = sets.Count > 3 ? sets[3] : new List<Dictionary<string, object>>();
+        // Quinto resultado (sql/59): la bitacora, que la base solo manda al equipo.
+        d["bitacora"] = sets.Count > 4 && sets[4].Count > 0 ? sets[4][0] : null;
         return d;
+    }
+
+    // { APLICACION: [...], NOTIFICO: [...], RESOLUTOR: [...], UBICACION: [...],
+    // CATEGORIA: [...] }: valores ya usados en el Excel. null = base sin sql/59
+    // (2812); el formulario queda sin sugerencias.
+    public static Dictionary<string, object> Sugerencias(string actor)
+    {
+        List<List<Dictionary<string, object>>> sets;
+        try { sets = Ejecutar("inc.usp_Incidente_Sugerencias", delegate (SqlCommand cmd) { Actor(cmd, actor); }); }
+        catch (SqlException ex)
+        {
+            if (ex.Number == 2812) return null;
+            throw;
+        }
+        var salida = new Dictionary<string, object>();
+        foreach (var f in sets.Count > 0 ? sets[0] : new List<Dictionary<string, object>>())
+        {
+            var campo = (string)f["Campo"];
+            object lista;
+            if (!salida.TryGetValue(campo, out lista)) salida[campo] = lista = new List<string>();
+            ((List<string>)lista).Add((string)f["Valor"]);
+        }
+        return salida;
     }
 
     // Una fila por cuenta con asignaciones en INCIDENTES (modelo central,

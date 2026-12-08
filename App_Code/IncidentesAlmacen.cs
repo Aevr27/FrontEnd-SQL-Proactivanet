@@ -44,6 +44,27 @@ public static class IncidentesAlmacen
             var p = cmd.Parameters.Add("@Afectados", SqlDbType.Structured);
             p.TypeName = "inc.AfectadoTipo";
             p.Value = t;
+            // Campos del Excel (sql/59).
+            cmd.Parameters.Add("@Estado", SqlDbType.VarChar, 30).Value = (object)s.Estado ?? DBNull.Value;
+            cmd.Parameters.Add("@Tipo", SqlDbType.VarChar, 30).Value = (object)s.Tipo ?? DBNull.Value;
+            Texto(cmd, "@QuienNotifico", s.QuienNotifico, 4000);
+            Texto(cmd, "@Aplicacion", s.Aplicacion, 4000);
+            Texto(cmd, "@CategoriaRuta", s.CategoriaRuta, 4000);
+            Texto(cmd, "@Ubicacion", s.Ubicacion, 4000);
+            cmd.Parameters.Add("@CantidadSucursales", SqlDbType.Int).Value = (object)s.CantidadSucursales ?? DBNull.Value;
+            Texto(cmd, "@TicketPadre", s.TicketPadre, 4000);
+            cmd.Parameters.Add("@TicketsRelacionados", SqlDbType.Int).Value = (object)s.TicketsRelacionados ?? DBNull.Value;
+            Texto(cmd, "@TicketProblema", s.TicketProblema, 4000);
+            Texto(cmd, "@OtroTicket", s.OtroTicket, 4000);
+            Texto(cmd, "@Resolutor", s.Resolutor, 4000);
+            Texto(cmd, "@Solucion", s.Solucion, -1);
+            cmd.Parameters.Add("@LocucionIvr", SqlDbType.Bit).Value = (object)s.LocucionIvr ?? DBNull.Value;
+            cmd.Parameters.Add("@OcurrioUtc", SqlDbType.DateTime2).Value = (object)s.OcurrioUtc ?? DBNull.Value;
+            cmd.Parameters.Add("@AvisoImUtc", SqlDbType.DateTime2).Value = (object)s.AvisoImUtc ?? DBNull.Value;
+            cmd.Parameters.Add("@WarRoomUtc", SqlDbType.DateTime2).Value = (object)s.WarRoomUtc ?? DBNull.Value;
+            cmd.Parameters.Add("@FinImpactoUtc", SqlDbType.DateTime2).Value = (object)s.FinImpactoUtc ?? DBNull.Value;
+            cmd.Parameters.Add("@BitacoraEstado", SqlDbType.VarChar, 30).Value = (object)s.BitacoraEstado ?? DBNull.Value;
+            Texto(cmd, "@BitacoraObservaciones", s.BitacoraObservaciones, -1);
             var id = Salida(cmd, "@IdIncidente", SqlDbType.Int);
             var ver = Salida(cmd, "@Version", SqlDbType.Binary, 8);
             var nuevo = Salida(cmd, "@Nuevo", SqlDbType.Bit);

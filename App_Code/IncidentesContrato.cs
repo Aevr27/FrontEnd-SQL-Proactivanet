@@ -123,6 +123,27 @@ public sealed class SolicitudCrearIncidente
     public DateTime? InicioImpactoUtc;
     public bool Restringido;
     public List<AfectadoIncidente> Afectados = new List<AfectadoIncidente>();
+    // Campos del Excel (sql/59).
+    public string Estado;
+    public string Tipo;
+    public string QuienNotifico;
+    public string Aplicacion;
+    public string CategoriaRuta;
+    public string Ubicacion;
+    public int? CantidadSucursales;
+    public string TicketPadre;
+    public int? TicketsRelacionados;
+    public string TicketProblema;
+    public string OtroTicket;
+    public string Resolutor;
+    public string Solucion;
+    public bool? LocucionIvr;
+    public DateTime? OcurrioUtc;
+    public DateTime? AvisoImUtc;
+    public DateTime? WarRoomUtc;
+    public DateTime? FinImpactoUtc;
+    public string BitacoraEstado;
+    public string BitacoraObservaciones;
 }
 
 public static class IncidentesContrato
@@ -130,6 +151,18 @@ public static class IncidentesContrato
     public const int MaxTitulo = 200;
     public const int MaxDescripcion = 4000;
     public const int MaxImpacto = 1000;
+    public const int MaxAplicacion = 120;
+    public const int MaxNotifico = 80;
+    public const int MaxCategoriaRuta = 400;
+    public const int MaxUbicacion = 200;
+    public const int MaxTicketPadre = 400;
+    public const int MaxTicketProblema = 100;
+    public const int MaxOtroTicket = 200;
+    public const int MaxResolutor = 150;
+    public const int MaxSucursales = 5000;
+    public static readonly string[] EstadosAlta = { "ABIERTO", "RESUELTO" };
+    public static readonly string[] TiposIncidente = { "MASIVO", "PUNTUAL", "INFORMATIVO" };
+    public static readonly string[] EstadosBitacora = { "APLICA", "NA", "REVISAR", "OK" };
     public const int MaxAfectados = 200;
     public const int MaxAfectadoClave = 50;
     public const int MaxAfectadoDescripcion = 200;
@@ -219,7 +252,7 @@ public static class IncidentesContrato
         var s = new SolicitudCrearIncidente();
         if (!Guid.TryParse(campo("token") ?? "", out s.Token) || s.Token == Guid.Empty)
             throw IncidentesError.Invalida("Falta el token de la captura (recarga la pagina).");
-        s.Titulo = Texto(campo("titulo"), MaxTitulo, "titulo", true);
+        s.Titulo = Texto(campo("titulo"), MaxTitulo, "titulo", false);
         s.Descripcion = Texto(campo("descripcion"), MaxDescripcion, "descripcion", false);
         s.ImpactoNegocio = Texto(campo("impacto"), MaxImpacto, "impacto", false);
         s.Severidad = (campo("severidad") ?? "").Trim().ToUpperInvariant();
@@ -227,20 +260,73 @@ public static class IncidentesContrato
         s.Categoria = (campo("categoria") ?? "").Trim().ToUpperInvariant();
         if (!ClaveCategoria.IsMatch(s.Categoria)) throw IncidentesError.Invalida("Categoria no valida.");
         s.Restringido = Bandera(campo("restringido"));
-        s.InicioImpactoUtc = InstanteMexico(campo("inicio_impacto"));
+        s.InicioImpactoUtc = InstanteMexico(campo("inicio_impacto"), "inicio del impacto");
         s.Afectados = Afectados(campo("afectados"));
+
+        // Campos del Excel. Las mismas reglas que usp_Incidente_Crear (sql/59),
+        // para responder 400 sin abrir conexion; la base las vuelve a aplicar.
+        s.Estado = Opcion(campo("estado"), EstadosAlta, "estado") ?? "ABIERTO";
+        s.Tipo = Opcion(campo("tipo"), TiposIncidente, "tipo");
+        s.Aplicacion = Texto(campo("aplicacion"), MaxAplicacion, "aplicacion", true);
+        s.QuienNotifico = Texto(campo("notifico"), MaxNotifico, "quien notifico", false);
+        s.CategoriaRuta = Texto(campo("categoria_ruta"), MaxCategoriaRuta, "categoria del Excel", false);
+        s.Ubicacion = Texto(campo("ubicacion"), MaxUbicacion, "tienda o ubicacion", false);
+        s.CantidadSucursales = Entero(campo("sucursales"), 0, MaxSucursales, "cantidad de sucursales");
+        s.TicketPadre = Texto(campo("ticket_padre"), MaxTicketPadre, "ticket padre", false);
+        s.TicketsRelacionados = Entero(campo("tickets_relacionados"), 0, int.MaxValue, "tickets relacionados");
+        s.TicketProblema = Texto(campo("ticket_problema"), MaxTicketProblema, "ticket de problema", false);
+        s.OtroTicket = Texto(campo("otro_ticket"), MaxOtroTicket, "otro ticket", false);
+        s.Resolutor = Texto(campo("resolutor"), MaxResolutor, "resolutor", false);
+        s.Solucion = Texto(campo("solucion"), MaxDescripcion, "solucion", false);
+        var ivr = (campo("locucion_ivr") ?? "").Trim();
+        if (ivr.Length > 0 && ivr != "1" && ivr != "0") throw IncidentesError.Invalida("Locucion de IVR no valida.");
+        s.LocucionIvr = ivr.Length == 0 ? (bool?)null : ivr == "1";
+        s.OcurrioUtc = InstanteMexico(campo("ocurrio"), "hora en que paso");
+        s.AvisoImUtc = InstanteMexico(campo("aviso_im"), "hora de aviso al IM");
+        s.WarRoomUtc = InstanteMexico(campo("war_room"), "hora de war room");
+        s.FinImpactoUtc = InstanteMexico(campo("fin_impacto"), "fin del impacto");
+        s.BitacoraEstado = Opcion(campo("bitacora"), EstadosBitacora, "bitacora IM");
+        s.BitacoraObservaciones = Texto(campo("bitacora_obs"), MaxDescripcion, "observaciones de la bitacora", false);
+        if (s.InicioImpactoUtc == null) throw IncidentesError.Invalida("Falta el inicio del impacto.");
+        if (s.FinImpactoUtc == null && s.Estado != "ABIERTO")
+            throw IncidentesError.Invalida("Falta el fin del impacto (solo un incidente pendiente puede no tenerlo).");
+        if (s.FinImpactoUtc < s.InicioImpactoUtc) throw IncidentesError.Invalida("El fin del impacto es anterior al inicio.");
         return s;
     }
 
     // "aaaa-mm-ddThh:mm" en hora de Mexico (lo que da <input type="datetime-local">).
     public static DateTime? InstanteMexico(string crudo)
     {
+        return InstanteMexico(crudo, "inicio del impacto");
+    }
+
+    public static DateTime? InstanteMexico(string crudo, string nombre)
+    {
         if (string.IsNullOrWhiteSpace(crudo)) return null;
         DateTime local;
         if (!DateTime.TryParseExact(crudo.Trim(), new[] { "yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss" },
                                     CultureInfo.InvariantCulture, DateTimeStyles.None, out local))
-            throw IncidentesError.Invalida("Inicio del impacto no valido (aaaa-mm-ddThh:mm).");
+            throw IncidentesError.Invalida("Fecha de " + nombre + " no valida (aaaa-mm-ddThh:mm).");
         return MexicoAUtc(local);
+    }
+
+    // Vacio = null; si no, uno de los valores (sin distinguir mayusculas).
+    public static string Opcion(string crudo, string[] valores, string nombre)
+    {
+        var v = (crudo ?? "").Trim().ToUpperInvariant();
+        if (v.Length == 0) return null;
+        if (Array.IndexOf(valores, v) < 0) throw IncidentesError.Invalida("Valor de " + nombre + " no valido.");
+        return v;
+    }
+
+    public static int? Entero(string crudo, int min, int max, string nombre)
+    {
+        var v = (crudo ?? "").Trim();
+        if (v.Length == 0) return null;
+        int n;
+        if (!int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n) || n < min || n > max)
+            throw IncidentesError.Invalida("El campo " + nombre + " debe ser un entero entre " + min + " y " + max + ".");
+        return n;
     }
 
     public static List<AfectadoIncidente> Afectados(string json)

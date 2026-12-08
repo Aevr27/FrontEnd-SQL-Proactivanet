@@ -34,6 +34,9 @@ public class IncidentesLista : IHttpHandler
             salida["resumen"] = IncidentesHistorico.ConExcel((Dictionary<string, object>)salida["resumen"],
                 IncidentesHistorico.Indicadores(actor, DashboardDataInfo.UtcAPresentacion(DateTime.UtcNow)));
             salida["catalogos"] = IncidentesQueries.Catalogos();
+            // Sugerencias del formulario de alta: solo a quien puede registrar.
+            if (PermisosIncidentes.Puede(AccesoIncidentes.Rol(context).Rol, AccionIncidentes.Crear))
+                salida["sugerencias"] = IncidentesQueries.Sugerencias(actor);
             return salida;
         });
     }

@@ -80,39 +80,156 @@
         <button type="button" class="btn linea chico" id="inc-alta-cerrar" title="Ocultar; lo capturado se conserva">Cerrar</button>
       </div>
       <form id="inc-alta-form" class="inc-form" autocomplete="off">
-        <div class="campo inc-completo">
-          <label for="inc-al-titulo">Título <span class="inc-oblig" aria-hidden="true">*</span></label>
-          <input id="inc-al-titulo" maxlength="200" required>
+        <!-- Los campos del Excel de incidentes criticos (sql/59). Las listas de
+             sugerencias salen de lo ya capturado en el Excel; se puede escribir
+             otro valor. Horas en hora de Mexico. -->
+        <h4 class="inc-completo inc-form-grupo">Clasificación</h4>
+        <div class="campo">
+          <label for="inc-al-estado">Estado <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <select id="inc-al-estado" data-nativo required>
+            <option value="RESUELTO">Resuelto</option>
+            <option value="ABIERTO">Pendiente</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label for="inc-al-tipo">Tipo</label>
+          <select id="inc-al-tipo" data-nativo>
+            <option value="">—</option>
+            <option value="MASIVO">Masivo</option>
+            <option value="PUNTUAL">Puntual</option>
+            <option value="INFORMATIVO">Informativo</option>
+          </select>
         </div>
         <div class="campo">
           <label for="inc-al-severidad">Severidad <span class="inc-oblig" aria-hidden="true">*</span></label>
           <select id="inc-al-severidad" data-nativo required><option value="">Elige…</option></select>
         </div>
         <div class="campo">
-          <label for="inc-al-categoria">Categoría <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <label for="inc-al-categoria">Categoría del módulo <span class="inc-oblig" aria-hidden="true">*</span></label>
           <select id="inc-al-categoria" data-nativo required><option value="">Elige…</option></select>
         </div>
         <div class="campo">
-          <label for="inc-al-inicio">Inicio del impacto (hora de México)</label>
-          <input type="datetime-local" id="inc-al-inicio">
+          <label for="inc-al-aplicacion">Aplicación <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <input id="inc-al-aplicacion" maxlength="120" list="inc-sug-aplicacion" required>
+        </div>
+        <div class="campo">
+          <label for="inc-al-ruta">Categoría (como en el Excel)</label>
+          <input id="inc-al-ruta" maxlength="400" list="inc-sug-categoria" placeholder="/app/servicio/falla">
+        </div>
+        <div class="campo">
+          <label for="inc-al-notifico">Quién notificó</label>
+          <input id="inc-al-notifico" maxlength="80" list="inc-sug-notifico">
+        </div>
+        <div class="campo">
+          <label for="inc-al-resolutor">Resolutor</label>
+          <input id="inc-al-resolutor" maxlength="150" list="inc-sug-resolutor">
         </div>
         <div class="campo inc-check">
           <label><input type="checkbox" id="inc-al-restr"> Restringido</label>
           <span class="inc-nota" id="inc-al-restr-nota">Solo lo ven quienes tienen «Ve restringidos», quien lo registra y sus participantes.</span>
         </div>
-        <div class="campo inc-completo">
-          <label for="inc-al-desc">Descripción</label>
-          <textarea id="inc-al-desc" maxlength="4000" rows="4"></textarea>
+
+        <h4 class="inc-completo inc-form-grupo">Tiempos (hora de México)</h4>
+        <div class="campo">
+          <label for="inc-al-ocurrio">Hora en que pasó</label>
+          <input type="datetime-local" id="inc-al-ocurrio" data-tope>
         </div>
-        <div class="campo inc-completo">
-          <label for="inc-al-impacto">Impacto en el negocio</label>
-          <textarea id="inc-al-impacto" maxlength="1000" rows="3"></textarea>
+        <div class="campo">
+          <label for="inc-al-aviso">Hora de aviso al IM</label>
+          <input type="datetime-local" id="inc-al-aviso" data-tope>
+        </div>
+        <div class="campo">
+          <label for="inc-al-wr">Hora en que se subió a war room</label>
+          <input type="datetime-local" id="inc-al-wr" data-tope>
+          <span class="inc-nota">Vacío = no hubo war room.</span>
+        </div>
+        <div class="campo">
+          <label for="inc-al-inicio">Fecha inicio <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <input type="datetime-local" id="inc-al-inicio" data-tope required>
+        </div>
+        <div class="campo">
+          <label for="inc-al-fin">Fecha fin <span class="inc-oblig" id="inc-al-fin-oblig" aria-hidden="true">*</span></label>
+          <input type="datetime-local" id="inc-al-fin" data-tope required>
+          <span class="inc-nota" id="inc-al-duracion" aria-live="polite"></span>
+        </div>
+
+        <h4 class="inc-completo inc-form-grupo">Dónde y tickets</h4>
+        <div class="campo">
+          <label for="inc-al-ubicacion">Tienda / ubicación</label>
+          <input id="inc-al-ubicacion" maxlength="200" list="inc-sug-ubicacion">
+        </div>
+        <div class="campo">
+          <label for="inc-al-sucursales">Cantidad de sucursales</label>
+          <input type="number" id="inc-al-sucursales" min="0" max="5000" step="1">
         </div>
         <fieldset class="inc-completo inc-afectados">
           <legend>Afectados</legend>
           <label for="inc-al-afectados">Qué se afectó (elige varios)</label>
           <select id="inc-al-afectados" multiple data-vacio="Ninguno"></select>
         </fieldset>
+        <div class="campo">
+          <label for="inc-al-ticket">Ticket(s) padre</label>
+          <input id="inc-al-ticket" maxlength="400">
+        </div>
+        <div class="campo">
+          <label for="inc-al-relacionados">Tickets relacionados</label>
+          <input type="number" id="inc-al-relacionados" min="0" step="1">
+        </div>
+        <div class="campo">
+          <label for="inc-al-problema">Ticket de problema</label>
+          <input id="inc-al-problema" maxlength="100">
+        </div>
+        <div class="campo">
+          <label for="inc-al-otro">Otro ticket</label>
+          <input id="inc-al-otro" maxlength="200">
+        </div>
+        <div class="campo">
+          <label for="inc-al-ivr">Locución de IVR</label>
+          <select id="inc-al-ivr" data-nativo>
+            <option value="">—</option>
+            <option value="1">Sí</option>
+            <option value="0">No</option>
+          </select>
+        </div>
+
+        <h4 class="inc-completo inc-form-grupo">Descripción</h4>
+        <div class="campo inc-completo">
+          <label for="inc-al-titulo">Título (opcional)</label>
+          <input id="inc-al-titulo" maxlength="200">
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-desc">Descripción</label>
+          <textarea id="inc-al-desc" maxlength="4000" rows="4"></textarea>
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-solucion">Solución</label>
+          <textarea id="inc-al-solucion" maxlength="4000" rows="3"></textarea>
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-impacto">Impacto en el negocio</label>
+          <textarea id="inc-al-impacto" maxlength="1000" rows="2"></textarea>
+        </div>
+
+        <h4 class="inc-completo inc-form-grupo">Bitácora (solo la ve el equipo de Incidentes)</h4>
+        <div class="campo">
+          <label for="inc-al-bitacora">Bitácora IM</label>
+          <select id="inc-al-bitacora" data-nativo>
+            <option value="">—</option>
+            <option value="APLICA">Aplica</option>
+            <option value="NA">N/A</option>
+            <option value="REVISAR">Revisar</option>
+            <option value="OK">OK</option>
+          </select>
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-bitacora-obs">Observaciones de la bitácora</label>
+          <textarea id="inc-al-bitacora-obs" maxlength="4000" rows="2"></textarea>
+        </div>
+        <datalist id="inc-sug-aplicacion"></datalist>
+        <datalist id="inc-sug-categoria"></datalist>
+        <datalist id="inc-sug-notifico"></datalist>
+        <datalist id="inc-sug-resolutor"></datalist>
+        <datalist id="inc-sug-ubicacion"></datalist>
         <div class="inc-completo inc-form-acciones">
           <button class="btn" type="submit" id="inc-al-enviar">Registrar</button>
           <button class="btn gris" type="reset">Limpiar</button>

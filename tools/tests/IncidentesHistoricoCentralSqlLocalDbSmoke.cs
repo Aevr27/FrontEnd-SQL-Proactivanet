@@ -39,6 +39,12 @@
 //      dias contra @Ahora, promedio de duracion), sumados a los capturados
 //      por el sitio; sin rol = 403; 58R lo quita y el sitio sigue (null);
 //      las guardas de 58 y 58R se niegan sin cambiar nada.
+//   E  sql/59: alta con los campos del Excel por el sitio (contrato, almacen,
+//      detalle): duracion exacta, segundos en cero, Resuelto = fin; bitacora
+//      solo al equipo y fuera del alcance directo de la cuenta del sitio;
+//      reglas de la base (51650-51654, 51627); el alta del sitio de antes
+//      falla con 51651; sugerencias del Excel; 59R limpio y su negativa con
+//      datos.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -473,6 +479,114 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("R 57 de nuevo", "sin error", Script(Migracion57));
         Check("R 57 de nuevo: paginas", "ok/100", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 1) + "/" + Resultado.Tables[0].Rows.Count);
         Indicadores();
+        CapturaExcel();
+    }
+
+    const string Migracion59 = "59_incidentes_captura_excel.sql";
+    const string Rollback59 = "59_incidentes_captura_excel_rollback.sql";
+
+    static Func<string, string> Campos(Dictionary<string, string> d)
+    {
+        return delegate (string k) { string v; return d.TryGetValue(k, out v) ? v : null; };
+    }
+
+    // Alta directa al procedimiento, como la manda un sitio: solo los
+    // parametros dados (el resto, su default). Devuelve "ok" o el numero.
+    static string CrearDirecto(string actor, string extra)
+    {
+        return CrearDirecto(actor, extra, "'2026-12-01T10:00:00'");
+    }
+    static string CrearDirecto(string actor, string extra, string inicio)
+    {
+        try
+        {
+            using (var cn = Abrir(Base))
+                Exec(cn, "EXECUTE AS USER = N'PROACTIVANETAD'; DECLARE @af inc.AfectadoTipo, @id int, @v binary(8), @n bit; " +
+                         "EXEC inc.usp_Incidente_Crear @Actor = N'" + actor + "', @Token = '" + Guid.NewGuid() + "', @Titulo = NULL, @Descripcion = NULL, " +
+                         "@Severidad = 'SEV2', @Categoria = 'RED', @ImpactoNegocio = NULL, @InicioImpactoUtc = " + inicio + ", @Restringido = 0, " +
+                         "@Afectados = @af, @IdIncidente = @id OUTPUT, @Version = @v OUTPUT, @Nuevo = @n OUTPUT" + extra + ";");
+            return "ok";
+        }
+        catch (SqlException ex) { return ex.Number.ToString(CultureInfo.InvariantCulture); }
+    }
+
+    // ---- E captura con los campos del Excel (sql/59)
+    static void CapturaExcel()
+    {
+        string json;
+        Check("E 59", "sin error", Script(Migracion59));
+        Check("E 59 otra vez se niega", true, Script(Migracion59).StartsWith("50000:Migracion 59: 3 de los 3"));
+        Check("E 59R sin datos nuevos", "sin error", Script(Rollback59));
+        Check("E tras 59R: titulo obligatorio otra vez, sin columnas ni objetos de 59", "0/0/0",
+              Uno("SELECT CONVERT(varchar(5), (SELECT is_nullable FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.Incidente') AND name = N'Titulo')) + '/' + " +
+                  "CONVERT(varchar(5), (SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.Incidente') AND name IN (N'Aplicacion', N'DuracionMin'))) + '/' + " +
+                  "CONVERT(varchar(5), (SELECT COUNT(*) FROM sys.objects WHERE name IN (N'IncidenteBitacora', N'usp_Incidente_Sugerencias')))"));
+        Check("E 59R otra vez se niega", true, Script(Rollback59).StartsWith("50000:Rollback 59: 4 de los 4"));
+        Check("E 59 de nuevo", "sin error", Script(Migracion59));
+
+        // Hora de Mexico de hace 3 h y 1 h, como las da <input type="datetime-local">.
+        var mx = DashboardDataInfo.UtcAPresentacion(DateTime.UtcNow);
+        Func<double, string> local = h => mx.AddHours(h).ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+        var campos = new Dictionary<string, string>
+        {
+            { "token", Guid.NewGuid().ToString() }, { "severidad", "SEV2" }, { "categoria", "RED" }, { "descripcion", "Caida de ventas" },
+            { "estado", "RESUELTO" }, { "tipo", "MASIVO" }, { "aplicacion", "POS" }, { "notifico", "Tienda" }, { "categoria_ruta", "/POS/Caida" },
+            { "ubicacion", "Varias sucursales" }, { "sucursales", "12" }, { "ticket_padre", "S2L-1" }, { "tickets_relacionados", "3" },
+            { "ticket_problema", "PRB-9" }, { "otro_ticket", "http://x" }, { "resolutor", "Mesa POS" }, { "solucion", "Se reinicio" },
+            { "locucion_ivr", "1" }, { "ocurrio", local(-3.2) }, { "aviso_im", local(-3.1) }, { "inicio_impacto", local(-3) },
+            { "fin_impacto", local(-1) }, { "bitacora", "REVISAR" }, { "bitacora_obs", "NotaEquipoXYZ" },
+            { "afectados", "[{\"tipo\":\"TIENDA\",\"clave\":null,\"descripcion\":\"Tienda\"},{\"tipo\":\"SISTEMA\",\"clave\":null,\"descripcion\":\"Sistema\"}]" },
+        };
+        ResultadoCrearIncidente alta = null;
+        Check("E alta completa por el sitio (COORDINADOR)", "200", Http(() => alta = IncidentesAlmacen.Crear(Coord, IncidentesContrato.Crear(Campos(campos))), out json));
+        var id = alta == null ? 0 : alta.IdIncidente;
+        var d = IncidentesQueries.Detalle(Coord, id) ?? new Dictionary<string, object>();
+        var inc = (Dictionary<string, object>)(d.ContainsKey("incidente") ? d["incidente"] : new Dictionary<string, object>());
+        Func<string, string> v = k => inc.ContainsKey(k) && inc[k] != null ? Convert.ToString(inc[k], CultureInfo.InvariantCulture) : "null";
+        Check("E detalle: campos del Excel", "null/RESUELTO/MASIVO/POS/Tienda/Varias sucursales/12/S2L-1/3/PRB-9/http://x/Mesa POS/Se reinicio/True//POS/Caida",
+              v("Titulo") + "/" + v("Estado") + "/" + v("Tipo") + "/" + v("Aplicacion") + "/" + v("QuienNotifico") + "/" + v("Ubicacion") + "/" +
+              v("CantidadSucursales") + "/" + v("TicketPadre") + "/" + v("TicketsRelacionados") + "/" + v("TicketProblema") + "/" + v("OtroTicket") + "/" +
+              v("Resolutor") + "/" + v("Solucion") + "/" + v("LocucionIvr") + "/" + v("CategoriaRuta"));
+        Check("E duracion 120 min; Resuelto = fin del impacto; sin war room", "120/True/null",
+              v("DuracionMin") + "/" + (v("ResueltoUtc") == v("FinImpactoUtc") && v("FinImpactoUtc") != "null") + "/" + v("WarRoomUtc"));
+        Check("E afectados: un renglon por tipo", 2, ((List<Dictionary<string, object>>)d["afectados"]).Count);
+        var bit = d.ContainsKey("bitacora") ? (Dictionary<string, object>)d["bitacora"] : null;
+        Check("E bitacora para el equipo", "REVISAR/NotaEquipoXYZ", bit == null ? "null" : bit["Estado"] + "/" + bit["Observaciones"]);
+        var dl = IncidentesQueries.Detalle(Lector, id);
+        Check("E LECTOR: detalle sin bitacora (la base no la manda)", "True/False",
+              (dl != null && dl["bitacora"] == null) + "/" + Json(dl).Contains("NotaEquipoXYZ"));
+        Check("E la cuenta del sitio no lee la bitacora directo", "229", ComoSitio("SELECT * FROM inc.IncidenteBitacora;"));
+        Check("E segundos en cero en lo guardado", "0", Uno("SELECT SUM(DATEPART(SECOND, InicioImpactoUtc) + DATEPART(SECOND, FinImpactoUtc)) FROM inc.Incidente WHERE IdIncidente = " + id));
+        var filaLista = ((List<Dictionary<string, object>>)IncidentesQueries.Listar(Coord, new FiltrosIncidentes())["incidentes"])
+                        .FirstOrDefault(f => Convert.ToInt32(f["IdIncidente"]) == id);
+        Check("E lista: sin titulo, con tipo, aplicacion, ubicacion y duracion", "null/MASIVO/POS/Varias sucursales/120",
+              filaLista == null ? "sin fila" : (filaLista["Titulo"] ?? "null") + "/" + filaLista["Tipo"] + "/" + filaLista["Aplicacion"] + "/" + filaLista["Ubicacion"] + "/" + filaLista["DuracionMin"]);
+        var vivo = (Dictionary<string, object>)IncidentesQueries.Listar(Coord, new FiltrosIncidentes())["resumen"];
+        Check("E KPI: el resuelto de hace 1 h cuenta en Resueltos7", true, Convert.ToInt32(vivo["Resueltos7"]) >= 1);
+
+        Check("E LECTOR no registra", "51601", CrearDirecto(Lector, ", @Aplicacion = N'POS', @Estado = 'ABIERTO'"));
+        Check("E sitio de antes (sin @Aplicacion) no registra: 51651", "51651", CrearDirecto(Coord, ""));
+        Check("E pendiente sin fin vale", "ok", CrearDirecto(Coord, ", @Aplicacion = N'POS', @Estado = 'ABIERTO'"));
+        Check("E resuelto sin fin = 51652", "51652", CrearDirecto(Coord, ", @Aplicacion = N'POS', @Estado = 'RESUELTO'"));
+        Check("E fin antes del inicio = 51650", "51650", CrearDirecto(Coord, ", @Aplicacion = N'POS', @Estado = 'RESUELTO', @FinImpactoUtc = '2026-12-01T09:59:00'"));
+        Check("E fin en el futuro = 51627", "51627", CrearDirecto(Coord, ", @Aplicacion = N'POS', @Estado = 'RESUELTO', @FinImpactoUtc = '2099-01-01T00:00:00'"));
+        Check("E tipo invalido = 51653", "51653", CrearDirecto(Coord, ", @Aplicacion = N'POS', @Tipo = 'GRANDE'"));
+        Check("E bitacora invalida = 51653", "51653", CrearDirecto(Coord, ", @Aplicacion = N'POS', @BitacoraEstado = 'SI'"));
+        Check("E sucursales fuera de rango = 51654", "51654", CrearDirecto(Coord, ", @Aplicacion = N'POS', @CantidadSucursales = 5001"));
+        Check("E aplicacion de 121 = 51609", "51609", CrearDirecto(Coord, ", @Aplicacion = N'" + new string('x', 121) + "'"));
+        Check("E sin inicio = 51652", "51652", CrearDirecto(Coord, ", @Aplicacion = N'POS'", "NULL"));
+
+        Dictionary<string, object> sug = null;
+        Check("E sugerencias para el equipo", "200", Http(() => sug = IncidentesQueries.Sugerencias(Coord), out json));
+        Func<string, int> cuantos = k => sug != null && sug.ContainsKey(k) ? ((List<string>)sug[k]).Count : -1;
+        Check("E ...del Excel: aplicacion POS; tiendas con tope de 300; sin anulados", "True/True/False",
+              (cuantos("APLICACION") > 0 && ((List<string>)sug["APLICACION"]).Contains("POS")) + "/" +
+              (cuantos("UBICACION") > 0 && cuantos("UBICACION") <= 300) + "/" +
+              (cuantos("UBICACION") > 0 && ((List<string>)sug["UBICACION"]).Contains("Tienda anulada")));
+        Check("E sugerencias: LECTOR no", true, Http(() => IncidentesQueries.Sugerencias(Lector), out json).StartsWith("403"));
+
+        Check("E 59R con datos capturados se niega", true, Script(Rollback59).StartsWith("50000:Rollback 59:") && Script(Rollback59).Contains("tienen datos"));
+        Check("E ...y no quito nada", "1", Uno("SELECT COUNT(*) FROM sys.objects WHERE name = N'IncidenteBitacora'"));
     }
 
     const string Migracion58 = "58_incidentes_historico_indicadores.sql";

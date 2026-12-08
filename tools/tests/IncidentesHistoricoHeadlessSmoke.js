@@ -12,7 +12,10 @@
 //          mismo clic lo cierra; clic dentro no; error; cambiar de pagina lo
 //          cierra y una respuesta tardia no lo revive; tickets.
 //   B1-B2  bitacora: la seccion solo si el servidor dice bitacora: true.
-//   A1     alta: afectados = un selector multiple (desplegable del tablero).
+//   A1-A5  alta: afectados = un selector multiple (desplegable del tablero);
+//          con sesion de equipo, el formulario con los campos del Excel
+//          (sugerencias, fin obligatorio salvo Pendiente, duracion) y lo que
+//          manda a incidentes_guardar; LECTOR no ve el boton.
 //   S1-S2  la tabla tiene su propio scroll (encabezado fijo) y Anterior /
 //          Siguiente quedan fuera de el; otra pagina empieza arriba.
 //
@@ -39,8 +42,13 @@ var ANTES = '<script>\n' +
   'var __equipo = /equipo=1/.test(location.search);\n' +
   'function __resp(estado, j, ms) { return new Promise(function (r) { setTimeout(function () { r({ ok: estado < 400, status: estado,\n' +
   '  text: function () { return Promise.resolve(JSON.stringify(j)); }, json: function () { return Promise.resolve(j); } }); }, ms || 10); }); }\n' +
-  'window.fetch = function (u) { u = String(u && u.url || u);\n' +
-  '  if (/incidentes_sesion\\.ashx/.test(u)) return __resp(200, { rol: "LECTOR", permisos: { ver: true } });\n' +
+  'window.fetch = function (u, o) { u = String(u && u.url || u);\n' +
+  '  if (/incidentes_sesion\\.ashx/.test(u)) return __resp(200, __equipo ? { rol: "COORDINADOR", permisos: { ver: true, crear: true } } : { rol: "LECTOR", permisos: { ver: true } });\n' +
+  '  if (/incidentes_lista\\.ashx/.test(u)) return __resp(200, { incidentes: [], resumen: { Total: 0 }, catalogos: { severidades: [{ Codigo: "SEV2", Nombre: "Alta" }],\n' +
+  '    categorias: [{ Clave: "RED", Nombre: "Red" }] }, sugerencias: __equipo ? { APLICACION: ["POS", "Intelexion"], UBICACION: ["Varias sucursales"] } : undefined });\n' +
+  '  if (/incidentes_guardar\\.ashx/.test(u)) { window.__alta = String(o && o.body || ""); return __resp(200, { idIncidente: 7, nuevo: true }); }\n' +
+  '  if (/incidentes_detalle\\.ashx/.test(u)) return __resp(200, { incidente: { IdIncidente: 7, Folio: "INC-000007", Titulo: null, Aplicacion: "POS", Ubicacion: "Varias sucursales",\n' +
+  '    Severidad: "SEV2", SeveridadNombre: "Alta", Estado: "RESUELTO", DuracionMin: 120 }, afectados: [], participantes: [], eventos: [], bitacora: { Estado: "REVISAR", Observaciones: "NotaEquipo" } });\n' +
   '  if (/incidentes_historico\\.ashx/.test(u)) { window.__urls.push(u.split("?")[1]);\n' +
   '    var t = decodeURIComponent((/texto=([^&]*)/.exec(u) || [])[1] || ""), total = t ? (t === "zeta" ? 7 : 0) : 234;\n' +
   '    var paginas = Math.ceil(total / 100), p = Math.min(Number((/pagina=(\\d+)/.exec(u) || [])[1]), Math.max(paginas, 1)), l = [];\n' +
@@ -142,6 +150,34 @@ function sonda() {
       apunta('vacio', { url: window.__urls[5], total: $('hist-total').textContent, tabla: $('hist-tabla').hidden,
                         vacio: !$('hist-vacio').hidden && $('hist-vacio').textContent, pager: pager() });
       apunta('urls', window.__urls.slice());
+      // ---- alta con los campos del Excel (solo la sesion de equipo puede)
+      clic($('vista-vivo'));
+      await espera(200);
+      apunta('altaVisible', !!$('btn-nuevo') && !$('btn-nuevo').hidden);
+      if ($('btn-nuevo') && !$('btn-nuevo').hidden) {
+        clic($('btn-nuevo'));
+        await espera(100);
+        var pon = function (id, v) { var el = $(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+        apunta('sugerencias', [$('sug-aplicacion').options.length, $('sug-ubicacion').options.length, $('al-fin').required]);
+        pon('al-estado', 'ABIERTO');
+        var finPendiente = $('al-fin').required;
+        pon('al-estado', 'RESUELTO');
+        pon('al-severidad', 'SEV2'); pon('al-categoria', 'RED'); pon('al-tipo', 'MASIVO'); pon('al-aplicacion', 'POS');
+        pon('al-ubicacion', 'Varias sucursales'); pon('al-sucursales', '12'); pon('al-ivr', '1'); pon('al-bitacora', 'REVISAR');
+        pon('al-inicio', '2026-12-08T08:00'); pon('al-fin', '2026-12-08T10:00'); pon('al-ocurrio', '2026-12-08T07:55');
+        var dur = $('al-duracion').textContent;
+        ['TIENDA', 'SISTEMA'].forEach(function (t) { $('al-afectados').querySelector('option[value="' + t + '"]').selected = true; });
+        $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await espera(400);
+        var q = new URLSearchParams(window.__alta || '');
+        apunta('alta', { finPendiente: finPendiente, dur: dur, estado: q.get('estado'), tipo: q.get('tipo'), aplicacion: q.get('aplicacion'),
+                         ubicacion: q.get('ubicacion'), sucursales: q.get('sucursales'), ivr: q.get('locucion_ivr'), bitacora: q.get('bitacora'),
+                         inicio: q.get('inicio_impacto'), fin: q.get('fin_impacto'), ocurrio: q.get('ocurrio'), wr: q.get('war_room'),
+                         afectados: q.get('afectados'), titulo: q.get('titulo') });
+        await espera(300);
+        apunta('altaDetalle', { titulo: $('det-titulo').textContent, bitacora: $('det-cuerpo').textContent.indexOf('NotaEquipo') >= 0,
+                                duracion: $('det-cuerpo').textContent.indexOf('2 h') >= 0 });
+      }
     } catch (e) { apunta('error-sonda', String(e && e.stack || e)); }
     var pre = document.createElement('pre'); pre.id = '__res';
     pre.textContent = JSON.stringify({ r: R }); document.body.appendChild(pre);
@@ -189,6 +225,14 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
     { total: (L.vacio || {}).total, tabla: (L.vacio || {}).tabla, vacio: (L.vacio || {}).vacio, visible: ((L.vacio || {}).pager || {}).visible });
   Check('G6 toda consulta lleva pagina (nunca la lista de 500 de antes)', [], (L.urls || ['sin urls']).filter(function (u) { return !/&pagina=\d+$/.test(u); }));
   Check('A1 alta: afectados es un selector multiple de los 8 tipos, con el desplegable del tablero', { multiple: true, opciones: 8, montado: true }, L.afectados);
+  Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
+  Check('A3 equipo: sugerencias del Excel en las listas; fin obligatorio con Resuelto', [2, 1, true], E.sugerencias);
+  Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',
+    { finPendiente: false, dur: 'Duración: 2 h', estado: 'RESUELTO', tipo: 'MASIVO', aplicacion: 'POS', ubicacion: 'Varias sucursales', sucursales: '12',
+      ivr: '1', bitacora: 'REVISAR', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',
+      afectados: '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SISTEMA","clave":null,"descripcion":"Sistema"}]', titulo: '' }, E.alta);
+  Check('A5 detalle tras el alta: titulo de aplicacion · ubicacion, bitacora del equipo, duracion',
+    { titulo: 'INC-000007 · POS · Varias sucursales', bitacora: true, duracion: true }, E.altaDetalle);
   Check('S1 la tabla desplaza dentro de su caja (cabe en la ventana, encabezado fijo); el paginador va fuera, despues',
     { desplaza: true, cabe: true, overflow: 'auto', fijo: 'sticky', pagerFuera: true, pagerDespues: true }, L.scroll);
   Check('S2 otra pagina vuelve arriba de la caja', { bajado: true, arriba: 0 }, L.scrollPag);

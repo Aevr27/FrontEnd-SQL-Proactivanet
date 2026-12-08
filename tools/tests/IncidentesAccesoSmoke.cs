@@ -232,24 +232,50 @@ public static class IncidentesAccesoSmoke
         {
             { "token", Guid.NewGuid().ToString() }, { "titulo", " Caida " }, { "severidad", "sev1" }, { "categoria", "red" },
             { "afectados", "[{\"tipo\":\"tienda\",\"clave\":\"t100\",\"descripcion\":\"Tienda 100\"},{\"tipo\":\"CEDIS\",\"descripcion\":\"CEDIS norte\"}]" },
-            { "inicio_impacto", "2026-01-01T08:30" }, { "restringido", "1" },
+            { "inicio_impacto", "2026-01-01T08:30" }, { "restringido", "1" }, { "aplicacion", " POS " },
         };
         var s = IncidentesContrato.Crear(Campos(ok));
         Check("V alta valida normaliza", "Caida/SEV1/RED/True/2/TIENDA:T100/2026-01-01T14:30:00",
               s.Titulo + "/" + s.Severidad + "/" + s.Categoria + "/" + s.Restringido + "/" + s.Afectados.Count + "/" + s.Afectados[0].Tipo + ":" + s.Afectados[0].Clave + "/" + s.InicioImpactoUtc.Value.ToString("s"));
         foreach (var cambio in new[] {
-            new[] { "token", "" }, new[] { "token", Guid.Empty.ToString() }, new[] { "token", "abc" }, new[] { "titulo", "   " },
+            new[] { "token", "" }, new[] { "token", Guid.Empty.ToString() }, new[] { "token", "abc" },
             new[] { "titulo", new string('x', 201) }, new[] { "severidad", "SEV" }, new[] { "categoria", "red-x" },
             new[] { "descripcion", new string('x', 4001) }, new[] { "impacto", new string('x', 1001) }, new[] { "inicio_impacto", "ayer" },
             new[] { "afectados", "{}" }, new[] { "afectados", "[1]" }, new[] { "afectados", "no json" },
             new[] { "afectados", "[{\"tipo\":\"PLANETA\",\"descripcion\":\"x\"}]" }, new[] { "afectados", "[{\"tipo\":\"TIENDA\"}]" },
             new[] { "afectados", "[{\"tipo\":\"TIENDA\",\"clave\":5,\"descripcion\":\"x\"}]" },
             new[] { "afectados", "[{\"tipo\":\"TIENDA\",\"clave\":\"a\",\"descripcion\":\"x\"},{\"tipo\":\"tienda\",\"clave\":\"A\",\"descripcion\":\"y\"}]" },
-            new[] { "afectados", "[" + string.Join(",", Enumerable.Repeat("{\"tipo\":\"OTRO\",\"descripcion\":\"x\"}", 201)) + "]" } })
+            new[] { "afectados", "[" + string.Join(",", Enumerable.Repeat("{\"tipo\":\"OTRO\",\"descripcion\":\"x\"}", 201)) + "]" },
+            // Campos del Excel (sql/59)
+            new[] { "aplicacion", " " }, new[] { "aplicacion", new string('x', 121) }, new[] { "inicio_impacto", "" },
+            new[] { "estado", "CERRADO" }, new[] { "estado", "RESUELTO" }, new[] { "fin_impacto", "2026-01-01T08:29" },
+            new[] { "tipo", "GRANDE" }, new[] { "bitacora", "SI" }, new[] { "sucursales", "-1" }, new[] { "sucursales", "5001" },
+            new[] { "sucursales", "1.5" }, new[] { "tickets_relacionados", "-2" }, new[] { "locucion_ivr", "2" },
+            new[] { "ocurrio", "ayer" }, new[] { "notifico", new string('x', 81) }, new[] { "resolutor", new string('x', 151) },
+            new[] { "ubicacion", new string('x', 201) }, new[] { "categoria_ruta", new string('x', 401) },
+            new[] { "ticket_padre", new string('x', 401) }, new[] { "ticket_problema", new string('x', 101) },
+            new[] { "otro_ticket", new string('x', 201) }, new[] { "solucion", new string('x', 4001) },
+            new[] { "bitacora_obs", new string('x', 4001) } })
         {
             var d = new Dictionary<string, string>(ok); d[cambio[0]] = cambio[1];
             Check("V alta con " + cambio[0] + " = '" + (cambio[1].Length > 24 ? cambio[1].Substring(0, 24) + "..." : cambio[1]) + "' = 400", 400, Estado(() => IncidentesContrato.Crear(Campos(d))));
         }
+        var sinTitulo = new Dictionary<string, string>(ok); sinTitulo["titulo"] = "  ";
+        Check("V alta sin titulo vale (el Excel no tiene; sql/59) y sin estado = ABIERTO sin fin", "null/ABIERTO/POS/False",
+              (IncidentesContrato.Crear(Campos(sinTitulo)).Titulo ?? "null") + "/" + s.Estado + "/" + s.Aplicacion + "/" + s.FinImpactoUtc.HasValue);
+        var completo = new Dictionary<string, string>(ok);
+        foreach (var kv in new[] { new[] { "estado", "resuelto" }, new[] { "tipo", "masivo" }, new[] { "fin_impacto", "2026-01-01T10:00" },
+                                   new[] { "ocurrio", "2026-01-01T08:10" }, new[] { "aviso_im", "2026-01-01T08:20" }, new[] { "bitacora", "revisar" },
+                                   new[] { "sucursales", "12" }, new[] { "tickets_relacionados", "0" }, new[] { "locucion_ivr", "1" },
+                                   new[] { "notifico", " Tienda " }, new[] { "bitacora_obs", " nota " } })
+            completo[kv[0]] = kv[1];
+        var sc = IncidentesContrato.Crear(Campos(completo));
+        Check("V alta completa normaliza (horas de Mexico a UTC)", "RESUELTO/MASIVO/REVISAR/12/0/True/Tienda/nota/2026-01-01T16:00:00/2026-01-01T14:10:00/2026-01-01T14:20:00/False",
+              sc.Estado + "/" + sc.Tipo + "/" + sc.BitacoraEstado + "/" + sc.CantidadSucursales + "/" + sc.TicketsRelacionados + "/" + sc.LocucionIvr + "/" +
+              sc.QuienNotifico + "/" + sc.BitacoraObservaciones + "/" + sc.FinImpactoUtc.Value.ToString("s") + "/" + sc.OcurrioUtc.Value.ToString("s") + "/" +
+              sc.AvisoImUtc.Value.ToString("s") + "/" + sc.WarRoomUtc.HasValue);
+        completo["fin_impacto"] = completo["inicio_impacto"];
+        Check("V fin = inicio (0 min) vale", 0, (int)(IncidentesContrato.Crear(Campos(completo)).FinImpactoUtc.Value - IncidentesContrato.Crear(Campos(completo)).InicioImpactoUtc.Value).TotalMinutes);
         Check("V cuenta normaliza", "SORIANA\\JPEREZ", IncidentesContrato.Cuenta(" soriana\\jperez "));
         foreach (var c in new[] { "", "jperez", "soriana\\", "\\jperez", "a\\b\\c", "soriana\\j perez", "jperez@soriana.com", new string('a', 250) + "\\" + new string('b', 10) })
             Check("V cuenta '" + (c.Length > 20 ? c.Substring(0, 20) + "..." : c) + "' = 400", 400, Estado(() => IncidentesContrato.Cuenta(c)));

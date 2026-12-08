@@ -83,6 +83,13 @@ check('historico sin fecha', [null, '1 registro sin fecha de inicio no aparece e
 check('duracion', ['—', '—', '0 min', '45 min', '1 h', '4 h 12 min', '1 d', '2 d 3 h', '2 h'],
   [V.duracionTexto(null), V.duracionTexto(-5), V.duracionTexto(0), V.duracionTexto(45.4), V.duracionTexto(60), V.duracionTexto(252),
    V.duracionTexto(1440), V.duracionTexto(3060), V.duracionTexto('119.6')]);
+check('minutos entre (como DuracionMin)', [120, 0, 1500, null, null, null],
+  [V.minutosEntre('2026-12-08T08:00', '2026-12-08T10:00'), V.minutosEntre('2026-12-08T08:00', '2026-12-08T08:00'),
+   V.minutosEntre('2026-12-07T23:00', '2026-12-09T00:00'), V.minutosEntre('2026-12-08T10:00', '2026-12-08T09:59'),
+   V.minutosEntre('', '2026-12-08T10:00'), V.minutosEntre('2026-12-08T10:00', 'x')]);
+check('titulo: el propio, o aplicacion · ubicacion, o "Sin título"', ['Caida', 'POS · Varias sucursales', 'POS', 'Sin título'],
+  [V.tituloIncidente({ Titulo: 'Caida', Aplicacion: 'POS' }), V.tituloIncidente({ Titulo: null, Aplicacion: 'POS', Ubicacion: 'Varias sucursales' }),
+   V.tituloIncidente({ Aplicacion: 'POS' }), V.tituloIncidente({})]);
 check('fuente de los KPIs: con Excel', 'Suma lo capturado en este módulo (0 activos) y el histórico del Excel (3 pendientes).',
   V.textoFuenteKpis({ Activos: 3, Capturados: { Activos: 0 }, Excel: { Activos: 3 } }));
 check('fuente de los KPIs: sin sql/58', 'Solo lo capturado en este módulo: la base todavía no da los indicadores del Excel.',

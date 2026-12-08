@@ -93,6 +93,26 @@
     return d + ' d' + (h ? ' ' + h + ' h' : '');
   }
 
+  // Minutos entre dos valores de <input type="datetime-local"> (misma zona),
+  // o null si falta alguno o el fin va antes. Es lo que guardara DuracionMin.
+  function minutosEntre(inicio, fin) {
+    var re = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/;
+    var a = re.exec(inicio || ''), b = re.exec(fin || '');
+    if (!a || !b) return null;
+    var ms = function (m) { return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]); };
+    var n = (ms(b) - ms(a)) / 60000;
+    return n < 0 ? null : n;
+  }
+
+  // Titulo de un incidente capturado; desde sql/59 el titulo es opcional y
+  // se muestra lo que el Excel usa para reconocerlo.
+  function tituloIncidente(i) {
+    i = i || {};
+    if (i.Titulo) return i.Titulo;
+    var partes = [i.Aplicacion, i.Ubicacion].filter(function (x) { return x; });
+    return partes.length ? partes.join(' · ') : 'Sin título';
+  }
+
   // De donde salen los KPIs (resumen.Excel / Capturados de incidentes_lista).
   function textoFuenteKpis(r) {
     r = r || {};
@@ -218,7 +238,8 @@
     fechaSinZona: fechaSinZona, horaSinZona: horaSinZona, errorPeriodo: errorPeriodo,
     periodoPorOmision: periodoPorOmision, consultaHistorico: consultaHistorico,
     paginasHistorico: paginasHistorico, textoSinFecha: textoSinFecha,
-    duracionTexto: duracionTexto, textoFuenteKpis: textoFuenteKpis,
+    duracionTexto: duracionTexto, textoFuenteKpis: textoFuenteKpis, minutosEntre: minutosEntre,
+    tituloIncidente: tituloIncidente,
   };
 
   // ============================================================ 2. tablero
@@ -313,6 +334,19 @@
     $('btn-nuevo').disabled = false;
   }
 
+  // Sugerencias del formulario (lo ya usado en el Excel); solo llegan a quien
+  // puede registrar y solo con sql/59. Una vez por carga de pagina.
+  var sugerenciasPuestas = false;
+  function ponerSugerencias(s) {
+    if (sugerenciasPuestas || !s) return;
+    sugerenciasPuestas = true;
+    [['APLICACION', 'sug-aplicacion'], ['CATEGORIA', 'sug-categoria'], ['NOTIFICO', 'sug-notifico'],
+     ['RESOLUTOR', 'sug-resolutor'], ['UBICACION', 'sug-ubicacion']].forEach(function (p) {
+      var dl = $(p[1]);
+      (s[p[0]] || []).forEach(function (v) { var o = document.createElement('option'); o.value = v; dl.appendChild(o); });
+    });
+  }
+
   function pintarResumen(r) {
     r = r || {};
     $('k-activos').textContent = entero(r.Activos);
@@ -348,7 +382,7 @@
       return '<tr tabindex="0" data-id="' + esc(i.IdIncidente) + '" class="' + (activo(i.Estado) ? 'inc-activo' : 'inc-inactivo') + '">' +
         '<td class="inc-folio">' + esc(i.Folio) + (i.Restringido ? ' <span class="inc-restr" title="Visibilidad restringida">Restringido</span>' : '') + '</td>' +
         '<td><span class="' + claseSeveridad(i.Severidad) + '">' + esc(i.Severidad) + ' · ' + esc(i.SeveridadNombre) + '</span></td>' +
-        '<td class="inc-titulo">' + esc(i.Titulo) + '</td>' +
+        '<td class="inc-titulo">' + esc(tituloIncidente(i)) + '</td>' +
         '<td>' + esc(i.CategoriaNombre) + '</td>' +
         '<td>' + esc(estadoTexto(i.Estado)) + '</td>' +
         '<td>' + esc(i.Responsable || NULO) + '</td>' +
@@ -371,6 +405,7 @@
       .then(function (r) {
         $('error').hidden = true;
         ponerCatalogos(r.datos.catalogos);
+        ponerSugerencias(r.datos.sugerencias);
         pintarResumen(r.datos.resumen);
         pintarLista(r.datos);
         cargadoUnaVez = true;
@@ -415,19 +450,43 @@
 
   function pintarDetalle(d) {
     var i = d.incidente;
-    $('det-titulo').textContent = i.Folio + ' · ' + i.Titulo;
+    $('det-titulo').textContent = i.Folio + ' · ' + tituloIncidente(i);
     var campos = [
       ['Severidad', '<span class="' + claseSeveridad(i.Severidad) + '">' + esc(i.Severidad) + ' · ' + esc(i.SeveridadNombre) + '</span>'],
       ['Estado', esc(estadoTexto(i.Estado))],
       ['Categoría', esc(i.CategoriaNombre)],
       ['Visibilidad', i.Restringido ? '<span class="inc-restr">Restringido</span>' : 'General'],
+      ['Tipo', esc(i.Tipo ? i.Tipo.charAt(0) + i.Tipo.slice(1).toLowerCase() : NULO)],
+      ['Aplicación', esc(i.Aplicacion || NULO)],
+      ['Categoría (Excel)', esc(i.CategoriaRuta || NULO)],
+      ['Quién notificó', esc(i.QuienNotifico || NULO)],
+      ['Resolutor', esc(i.Resolutor || NULO)],
+      ['Tienda / ubicación', esc(i.Ubicacion || NULO)],
+      ['Sucursales', esc(entero(i.CantidadSucursales))],
+      ['Hora en que pasó', esc(fechaHora(i.OcurrioUtc))],
+      ['Aviso al IM', esc(fechaHora(i.AvisoImUtc))],
+      ['War room', i.WarRoomUtc ? esc(fechaHora(i.WarRoomUtc)) : 'No hubo'],
       ['Inicio del impacto', esc(fechaHora(i.InicioImpactoUtc))],
+      ['Fin del impacto', esc(fechaHora(i.FinImpactoUtc))],
+      ['Duración', esc(duracionTexto(i.DuracionMin))],
+      ['Ticket(s) padre', esc(i.TicketPadre || NULO)],
+      ['Tickets relacionados', esc(entero(i.TicketsRelacionados))],
+      ['Ticket de problema', esc(i.TicketProblema || NULO)],
+      ['Otro ticket', esc(i.OtroTicket || NULO)],
+      ['Locución de IVR', i.LocucionIvr === true ? 'Sí' : i.LocucionIvr === false ? 'No' : NULO],
       ['Registrado', esc(fechaHora(i.CreadoUtc)) + ' por ' + esc(i.CreadoPor)],
       ['Última modificación', i.ModificadoUtc ? esc(fechaHora(i.ModificadoUtc)) + ' por ' + esc(i.ModificadoPor) : NULO],
     ];
     var html = '<dl class="inc-campos">' + campos.map(function (c) { return '<dt>' + c[0] + '</dt><dd>' + c[1] + '</dd>'; }).join('') + '</dl>';
     html += '<h4>Descripción</h4><p class="inc-texto">' + esc(i.Descripcion || NULO) + '</p>';
+    html += '<h4>Solución</h4><p class="inc-texto">' + esc(i.Solucion || NULO) + '</p>';
     html += '<h4>Impacto en el negocio</h4><p class="inc-texto">' + esc(i.ImpactoNegocio || NULO) + '</p>';
+    // Solo llega al equipo (sql/59 y el handler); a los demas, null.
+    if (d.bitacora) {
+      html += '<h4>Bitácora (equipo de Incidentes)</h4><dl class="inc-campos"><dt>Bitácora IM</dt><dd>' +
+        esc({ APLICA: 'Aplica', NA: 'N/A', REVISAR: 'Revisar', OK: 'OK' }[d.bitacora.Estado] || NULO) +
+        '</dd><dt>Observaciones</dt><dd><span class="inc-texto">' + esc(d.bitacora.Observaciones || NULO) + '</span></dd></dl>';
+    }
     html += '<div class="inc-det-cols"><div>' + lista('Afectados', d.afectados || [], function (a) {
       // Lo capturado ahora repite el codigo o el nombre del tipo en la descripcion.
       var repetida = !a.Descripcion || a.Descripcion === a.Clave || a.Descripcion === tipoAfectado(a.Tipo);
@@ -499,16 +558,30 @@
   function abrirAlta() {
     $('alta-ok').hidden = true;
     $('alta').hidden = false;
-    $('al-inicio').max = ahoraMexicoLocal(Date.now());
+    var tope = ahoraMexicoLocal(Date.now());
+    Array.prototype.forEach.call($('alta-form').querySelectorAll('[data-tope]'), function (el) { el.max = tope; });
+    sincronizarFin();
     if (!tokenAlta) tokenAlta = nuevoToken();
     $('alta').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    $('al-titulo').focus({ preventScroll: true });
+    $('al-aplicacion').focus({ preventScroll: true });
   }
 
   // Lo que form.reset() no conoce. Corre desde el evento reset: no llamar
   // reset() aqui.
+  // Fin obligatorio salvo "Pendiente" (D-09), y la duracion mientras se escribe.
+  function sincronizarFin() {
+    var pendiente = $('al-estado').value === 'ABIERTO';
+    $('al-fin').required = !pendiente;
+    $('al-fin-oblig').hidden = pendiente;
+    var n = minutosEntre($('al-inicio').value, $('al-fin').value);
+    $('al-duracion').textContent = n === null
+      ? ($('al-inicio').value && $('al-fin').value ? 'El fin va antes del inicio.' : '')
+      : 'Duración: ' + duracionTexto(n);
+  }
+
   function limpiarAlta() {
     if (raiz.Desplegable) Desplegable.repintar();
+    sincronizarFin();
     restrAutomatico = false;
     sincronizarRestringido();
     msgAlta('');
@@ -526,6 +599,13 @@
       token: tokenAlta,
       titulo: $('al-titulo').value, severidad: $('al-severidad').value, categoria: $('al-categoria').value,
       descripcion: $('al-desc').value, impacto: $('al-impacto').value, inicio_impacto: $('al-inicio').value,
+      estado: $('al-estado').value, tipo: $('al-tipo').value, aplicacion: $('al-aplicacion').value,
+      categoria_ruta: $('al-ruta').value, notifico: $('al-notifico').value, resolutor: $('al-resolutor').value,
+      ubicacion: $('al-ubicacion').value, sucursales: $('al-sucursales').value, ticket_padre: $('al-ticket').value,
+      tickets_relacionados: $('al-relacionados').value, ticket_problema: $('al-problema').value, otro_ticket: $('al-otro').value,
+      locucion_ivr: $('al-ivr').value, solucion: $('al-solucion').value, ocurrio: $('al-ocurrio').value,
+      aviso_im: $('al-aviso').value, war_room: $('al-wr').value, fin_impacto: $('al-fin').value,
+      bitacora: $('al-bitacora').value, bitacora_obs: $('al-bitacora-obs').value,
       restringido: $('al-restr').checked ? '1' : '0', afectados: afectadosJson(elegidos('al-afectados')),
     }).then(function (r) {
       var d = r.datos || {};
@@ -905,6 +985,10 @@
     // demas se ajusta despues, con los campos ya vacios.
     $('alta-form').addEventListener('reset', function () { setTimeout(limpiarAlta, 0); });
     $('al-categoria').addEventListener('change', sincronizarRestringido);
+    ['al-estado', 'al-inicio', 'al-fin'].forEach(function (id) {
+      $(id).addEventListener('change', sincronizarFin);
+      $(id).addEventListener('input', sincronizarFin);
+    });
     $('al-restr').addEventListener('change', function () { restrAutomatico = false; });
     var tipos = $('al-afectados');
     Object.keys(TIPOS_AFECTADO).forEach(function (k) { opcion(tipos, k, TIPOS_AFECTADO[k]); });
