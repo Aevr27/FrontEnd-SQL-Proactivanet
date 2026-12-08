@@ -138,7 +138,7 @@ header.top #inc-estado:empty { display: none; }
 #inc-hist-tabla .num { text-align: right; }
 #inc-hist-tabla td { vertical-align: top; }
 .inc-fecha { white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* Detalle expandido debajo de su fila: chevron que gira con aria-expanded,
+/* Fila elegida: chevron que gira con aria-expanded (su detalle va abajo, en #inc-hist-detalle),
    como la cola de Solicitudes de cambio (admin/iniciativas.css, .ini-sol-*);
    copiado porque esa hoja no se carga en esta pestaña. */
 #inc-hist-tabla .inc-chev-col { width: 28px; padding-left: 4px; padding-right: 0; }
@@ -154,9 +154,7 @@ header.top #inc-estado:empty { display: none; }
   stroke-linecap: round; stroke-linejoin: round; transition: transform .18s ease;
 }
 .inc-chev[aria-expanded="true"] .inc-chev-ico { transform: rotate(90deg); color: var(--accent-ink); }
-#inc-hist-tabla tr.inc-hist-fila.abierta > td { border-bottom-color: transparent; }
-#inc-hist-tabla tr.inc-hist-exp > td { padding: 0 6px 14px 34px; background: transparent; cursor: auto; }
-.inc-hist-exp-caja { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; }
+.inc-hist-exp-caja { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin-top: 14px; }
 .inc-hist-exp-caja h4.inc-hist-exp-tit { margin-top: 4px; }
 .inc-hist-exp-caja .inc-tabla-caja { margin-top: 4px; }
 .inc-error-detalle { color: var(--rojo); }

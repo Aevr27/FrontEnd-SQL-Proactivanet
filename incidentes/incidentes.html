@@ -293,13 +293,14 @@
           <tbody id="inc-hist-tbody"></tbody>
         </table>
       </div>
-      <!-- 100 por pagina; las corta el servidor. El detalle de un registro se
-           abre en una fila debajo del suyo (incidentes.js). -->
+      <!-- 100 por pagina; las corta el servidor. El detalle del registro
+           elegido va debajo del paginador, fuera del scroll de la tabla. -->
       <nav class="inc-hist-paginas" id="inc-hist-paginas" aria-label="Páginas del histórico" hidden>
         <button type="button" class="btn linea chico" id="inc-hist-ant">Anterior</button>
         <span class="inc-hist-pagina" id="inc-hist-pagina" aria-live="polite"></span>
         <button type="button" class="btn linea chico" id="inc-hist-sig">Siguiente</button>
       </nav>
+      <div class="inc-hist-exp-caja" id="inc-hist-detalle" role="region" aria-label="Detalle del registro" hidden></div>
       <div class="vacio" id="inc-hist-vacio" hidden></div>
       <p class="inc-nota" id="inc-hist-sinfecha" hidden></p>
     </section>

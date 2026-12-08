@@ -606,7 +606,6 @@
   var vistaHistorica = false, histPedida = false, histTurno = 0;
   var histConsulta = null, histPagina = 1, histInfo = null;
   var histAbierto = null, histDetTurno = 0;
-  var COLUMNAS_HISTORICO = 12;
 
   function ponerVista(historica) {
     vistaHistorica = historica;
@@ -721,7 +720,7 @@
       var id = esc(r.IncidenteId);
       return '<tr class="inc-hist-fila" data-id="' + id + '">' +
         '<td class="inc-chev-col"><button type="button" class="inc-chev" data-hist-exp="' + id + '" aria-expanded="false"' +
-          ' aria-controls="inc-hist-exp-' + id + '" aria-label="Ver detalle del registro ' + id + '">' + CHEVRON + '</button></td>' +
+          ' aria-controls="inc-hist-detalle" aria-label="Ver detalle del registro ' + id + '">' + CHEVRON + '</button></td>' +
         '<td class="inc-fecha">' + esc(fechaSinZona(r.FechaInicio)) + '</td>' +
         '<td class="inc-fecha">' + esc(fechaSinZona(r.FechaFin)) + '</td>' +
         '<td class="num">' + esc(entero(r.DuracionMin)) + '</td>' +
@@ -806,15 +805,16 @@
     return html;
   }
 
-  // Quita la fila expandida y devuelve su chevron a cerrado. Una respuesta
+  // Vacia y oculta el panel y devuelve el chevron a cerrado. Una respuesta
   // que llegue despues ya no encuentra su turno y se descarta.
   function cerrarDetalleHistorico() {
     histDetTurno++;
     histAbierto = null;
-    var tbody = $('hist-tbody');
-    var exp = tbody.querySelector('tr.inc-hist-exp');
-    if (exp) exp.parentNode.removeChild(exp);
-    Array.prototype.forEach.call(tbody.querySelectorAll('tr.inc-hist-fila.abierta'), function (tr) {
+    var det = $('hist-detalle');
+    det.hidden = true;
+    det.innerHTML = '';
+    det.removeAttribute('aria-busy');
+    Array.prototype.forEach.call($('hist-tbody').querySelectorAll('tr.inc-hist-fila.abierta'), function (tr) {
       tr.classList.remove('abierta');
       var b = tr.querySelector('[data-hist-exp]');
       if (b) { b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', 'Ver detalle del registro ' + tr.getAttribute('data-id')); }
@@ -832,18 +832,13 @@
     fila.classList.add('abierta');
     var b = fila.querySelector('[data-hist-exp]');
     if (b) { b.setAttribute('aria-expanded', 'true'); b.setAttribute('aria-label', 'Ocultar detalle del registro ' + id); }
-    var tr = document.createElement('tr'), td = document.createElement('td'), caja = document.createElement('div');
-    tr.className = 'inc-hist-exp';
-    td.colSpan = COLUMNAS_HISTORICO;
-    caja.id = 'inc-hist-exp-' + id;
-    caja.className = 'inc-hist-exp-caja';
-    caja.setAttribute('role', 'region');
+    var caja = $('hist-detalle');
     caja.setAttribute('aria-label', 'Detalle del registro ' + id);
     caja.setAttribute('aria-busy', 'true');
     caja.innerHTML = '<p class="inc-nota">Cargando…</p>';
-    td.appendChild(caja);
-    tr.appendChild(td);
-    fila.parentNode.insertBefore(tr, fila.nextSibling);
+    caja.hidden = false;
+    // Solo lo necesario para ver que el panel abrio; la tabla sigue a la mano.
+    caja.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     return pedir(API_HISTORICO_DETALLE + '?id=' + encodeURIComponent(id)).then(function (r) {
       if (turno !== histDetTurno) return;
       caja.innerHTML = htmlDetalleHistorico(r.datos || {});
@@ -921,10 +916,9 @@
     $('hist-reintentar').addEventListener('click', function () { cargarHistorico(histPagina); });
     $('hist-ant').addEventListener('click', function () { cambiarPaginaHistorico(-1); });
     $('hist-sig').addEventListener('click', function () { cambiarPaginaHistorico(1); });
-    // Clic en la fila o en su chevron (Enter / espacio llegan como clic al
-    // boton). Dentro del detalle expandido no pliega: se puede seleccionar texto.
+    // Clic en la fila o en su chevron (Enter / espacio llegan como clic al boton).
     $('hist-tbody').addEventListener('click', function (ev) {
-      if (!ev.target.closest || ev.target.closest('tr.inc-hist-exp')) return;
+      if (!ev.target.closest) return;
       var tr = ev.target.closest('tr.inc-hist-fila');
       if (tr) alternarDetalleHistorico(tr);
     });

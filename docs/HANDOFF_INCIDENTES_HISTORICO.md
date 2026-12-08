@@ -20,7 +20,7 @@ que pegó el usuario; **[no verificado]** = supuesto o pendiente de comprobar.
 > archivo se puede borrar.
 >
 > **2026-12-08, en `claude-branch` (sin commit):** páginas de 100 en SQL,
-> detalle expandible debajo de su fila y `BitacoraIM` / `Observaciones` solo
+> detalle en un panel bajo el paginador y `BitacoraIM` / `Observaciones` solo
 > para el equipo (D-12). Propuesta `sql/57` (§3.6), **no aplicada en QA**;
 > §3.1, §3.2 y la interfaz de §8 describen lo de sql/52 y lo que la
 > sustituye se marca ahí.
@@ -346,8 +346,9 @@ tarjeta propia:
   Si `SinFecha > 0`: nota "X registros sin fecha de inicio no aparecen en
   ningún periodo".
 - Detalle: panel propio (`inc-hist-detalle`), distinto del detalle en vivo
-  (los ids son de otra tabla). (Con sql/57: fila expandida debajo de la
-  suya, una a la vez, pedida al abrirla; la bitácora va en su propio grupo
+  (los ids son de otra tabla). (Con sql/57: la tabla tiene scroll propio;
+  el panel va debajo de Anterior / Siguiente, fuera de ese scroll; una fila
+  marcada a la vez, pedido al abrirla; la bitácora va en su propio grupo
   solo con `bitacora: true`.) Título "Histórico · <Tienda> · <fecha>".
   Campos agrupados (identificación, tiempos, clasificación, texto libre,
   procedencia "Excel: hoja <Hoja>, fila <Fila>"). Texto libre con

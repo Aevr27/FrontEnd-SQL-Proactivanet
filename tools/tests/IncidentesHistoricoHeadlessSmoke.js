@@ -7,9 +7,10 @@
 //          filtros de la ULTIMA busqueda (no lo escrito sin buscar); Buscar
 //          vuelve a la 1; limites de anterior / siguiente; ultima parcial;
 //          vacio; nunca se pide la lista sin pagina.
-//   X1-X7  detalle en una fila debajo de la suya, pedido solo al abrirlo; uno
-//          a la vez; el mismo clic lo pliega; clic dentro no; error; cambiar
-//          de pagina lo cierra y una respuesta tardia no lo revive; tickets.
+//   X1-X7  detalle en un panel debajo del paginador (fuera del scroll de la
+//          tabla), pedido solo al abrirlo; una fila marcada a la vez; el
+//          mismo clic lo cierra; clic dentro no; error; cambiar de pagina lo
+//          cierra y una respuesta tardia no lo revive; tickets.
 //   B1-B2  bitacora: la seccion solo si el servidor dice bitacora: true.
 //   S1-S2  la tabla tiene su propio scroll (encabezado fijo) y Anterior /
 //          Siguiente quedan fuera de el; otra pagina empieza arriba.
@@ -66,12 +67,14 @@ function sonda() {
   function filas() { return Array.prototype.map.call(document.querySelectorAll('#inc-hist-tbody tr.inc-hist-fila'), function (tr) { return Number(tr.getAttribute('data-id')); }); }
   function fila(id) { return document.querySelector('#inc-hist-tbody tr.inc-hist-fila[data-id="' + id + '"]'); }
   function chev(id) { return document.querySelector('#inc-hist-tbody [data-hist-exp="' + id + '"]'); }
-  function exp() { return document.querySelectorAll('#inc-hist-tbody tr.inc-hist-exp'); }
+  // El panel abierto, como lista de 0 o 1 elementos.
+  function exp() { var d = $('hist-detalle'); return d.hidden ? [] : [d]; }
   function ubicacion() {
-    var e = exp();
-    if (e.length !== 1) return { n: e.length };
-    var prev = e[0].previousElementSibling;
-    return { n: 1, despuesDe: prev ? Number(prev.getAttribute('data-id')) : null, colspan: e[0].firstElementChild.colSpan, columnas: prev ? prev.children.length : 0 };
+    var d = $('hist-detalle'), marcadas = document.querySelectorAll('#inc-hist-tbody tr.inc-hist-fila.abierta');
+    if (d.hidden) return { n: 0 };
+    return { n: 1, fila: marcadas.length === 1 ? Number(marcadas[0].getAttribute('data-id')) : marcadas.length,
+             fueraDeCaja: !$('hist-caja').contains(d), trasPaginador: !!($('hist-paginas').compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING),
+             filasEnTabla: document.querySelectorAll('#inc-hist-tbody tr').length };
   }
   function texto() { var e = exp(); return e.length ? e[0].textContent : ''; }
   function pager() { return { visible: !$('hist-paginas').hidden, pagina: $('hist-pagina').textContent, ant: $('hist-ant').disabled, sig: $('hist-sig').disabled }; }
@@ -88,11 +91,10 @@ function sonda() {
                          overflow: getComputedStyle(hc).overflowY, fijo: getComputedStyle(th).position,
                          pagerFuera: !hc.contains($('hist-paginas')), pagerDespues: hc.nextElementSibling !== null && !!(hc.compareDocumentPosition($('hist-paginas')) & Node.DOCUMENT_POSITION_FOLLOWING) });
       clic(fila(234).children[3]);
-      apunta('cargando', { ubic: ubicacion(), texto: texto(), busy: exp()[0] && exp()[0].querySelector('[aria-busy="true"]') !== null });
+      apunta('cargando', { ubic: ubicacion(), texto: texto(), busy: !!exp()[0] && exp()[0].getAttribute('aria-busy') === 'true' });
       await espera(150);
-      var caja = exp()[0] && exp()[0].querySelector('.inc-hist-exp-caja');
       apunta('expandir', { ubic: ubicacion(), detalles: window.__detalles.slice(), aria: chev(234).getAttribute('aria-expanded'),
-                           controla: chev(234).getAttribute('aria-controls') === (caja && caja.id),
+                           controla: chev(234).getAttribute('aria-controls') === 'inc-hist-detalle',
                            tiene: ['Tienda 234', 'Caida del POS 234', 'S2L-234', 'Tickets ligados'].filter(function (t) { return texto().indexOf(t) < 0; }),
                            tapado: texto().indexOf('password=****') >= 0, abierta: fila(234).classList.contains('abierta') });
       apunta('bitacora', { seccion: texto().indexOf('Bitácora (equipo de Incidentes)') >= 0, valor: texto().indexOf('Nota del equipo 234') >= 0,
@@ -157,15 +159,15 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('G1 ...100 filas (234..135), "Página 1 de 3 · 234 registros", anterior deshabilitado; ningun detalle pedido',
     { total: 'Página 1 de 3 · 234 registros', filas: 100, primera: 234, ultima: 135, pager: { visible: true, pagina: 'Página 1 de 3', ant: true, sig: false }, detalles: 0, chevrones: 100 },
     { total: i.total, filas: i.filas, primera: i.primera, ultima: i.ultima, pager: i.pager, detalles: i.detalles, chevrones: i.chevrones });
-  Check('X1 clic en la fila: fila expandida debajo, todas las columnas, "Cargando…" mientras llega',
-    { ubic: { n: 1, despuesDe: 234, colspan: 12, columnas: 12 }, texto: 'Cargando…', busy: true }, L.cargando);
+  Check('X1 clic en la fila: panel bajo el paginador, fuera del scroll; fila marcada; "Cargando…" mientras llega',
+    { ubic: { n: 1, fila: 234, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, texto: 'Cargando…', busy: true }, L.cargando);
   var x = L.expandir || {};
   Check('X1 ...detalle pedido una vez (bajo demanda), con tickets y texto tapado; chevron y fila abiertos',
-    { ubic: { n: 1, despuesDe: 234, colspan: 12, columnas: 12 }, detalles: [234], aria: 'true', controla: true, tiene: [], tapado: true, abierta: true }, x);
-  Check('X2 otra fila: una sola abierta, debajo de la 230', { ubic: { n: 1, despuesDe: 230, colspan: 12, columnas: 12 }, a234: 'false', a230: 'true', abiertas: 1 }, L.otra);
+    { ubic: { n: 1, fila: 234, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, detalles: [234], aria: 'true', controla: true, tiene: [], tapado: true, abierta: true }, x);
+  Check('X2 otra fila: un solo panel, ahora de la 230', { ubic: { n: 1, fila: 230, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, a234: 'false', a230: 'true', abiertas: 1 }, L.otra);
   Check('X3 clic dentro del detalle no lo pliega', 1, L.dentro);
   Check('X4 el mismo registro otra vez lo pliega, sin pedir de nuevo', { n: 0, aria: 'false', pedidos: 2 }, L.plegar);
-  Check('X5 error del servidor: dentro de la fila', { ubic: { n: 1, despuesDe: 150, colspan: 12, columnas: 12 }, msg: 'No se pudo cargar el registro: Error interno.' }, L.error);
+  Check('X5 error del servidor: dentro del panel', { ubic: { n: 1, fila: 150, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, msg: 'No se pudo cargar el registro: Error interno.' }, L.error);
   var p2 = L.pag2 || {};
   Check('G2 siguiente: pagina=2 con los mismos filtros', [true, true, (i.url || '').replace('pagina=1', 'pagina=2')], [P.test(p2.url || ''), /&pagina=2$/.test(p2.url || ''), p2.url]);
   Check('X6 cambiar de pagina cierra el detalle y la respuesta tardia (140) no lo revive',
