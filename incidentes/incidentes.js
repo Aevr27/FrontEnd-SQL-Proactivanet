@@ -111,17 +111,16 @@
     return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
   }
 
-  // Filas del formulario (tipo + codigo) -> el JSON de `afectados` de
-  // incidentes_guardar, o '' si no hay ninguna. Una fila sin codigo es la que
-  // se agrego y no se lleno: no se manda. La base exige descripcion
-  // (CK_IncidenteAfectado_Descripcion) y el formulario ya no la pide: va el
-  // mismo codigo ("0123", "Todas las tiendas").
-  function afectadosJson(filas) {
-    var salida = [];
-    (filas || []).forEach(function (f) {
-      var clave = String(f.clave || '').trim();
-      if (!clave) return;
-      salida.push({ tipo: f.tipo, clave: clave, descripcion: clave });
+  // Tipos elegidos en el selector -> el JSON de `afectados` de
+  // incidentes_guardar, o '' si no hay ninguno. Uno por tipo, sin clave: la
+  // tienda concreta va en Ubicacion. La base exige descripcion
+  // (CK_IncidenteAfectado_Descripcion): va el nombre del tipo.
+  function afectadosJson(tipos) {
+    var salida = [], vistos = {};
+    (tipos || []).forEach(function (t) {
+      if (!TIPOS_AFECTADO[t] || vistos[t]) return;
+      vistos[t] = true;
+      salida.push({ tipo: t, clave: null, descripcion: TIPOS_AFECTADO[t] });
     });
     return salida.length ? JSON.stringify(salida) : '';
   }
@@ -430,9 +429,10 @@
     html += '<h4>Descripción</h4><p class="inc-texto">' + esc(i.Descripcion || NULO) + '</p>';
     html += '<h4>Impacto en el negocio</h4><p class="inc-texto">' + esc(i.ImpactoNegocio || NULO) + '</p>';
     html += '<div class="inc-det-cols"><div>' + lista('Afectados', d.afectados || [], function (a) {
-      // Desde que el formulario solo pide codigo, la descripcion es el mismo codigo.
+      // Lo capturado ahora repite el codigo o el nombre del tipo en la descripcion.
+      var repetida = !a.Descripcion || a.Descripcion === a.Clave || a.Descripcion === tipoAfectado(a.Tipo);
       return '<strong>' + esc(tipoAfectado(a.Tipo)) + '</strong>' + (a.Clave ? ' ' + esc(a.Clave) : '') +
-        (a.Descripcion && a.Descripcion !== a.Clave ? ' — ' + esc(a.Descripcion) : '');
+        (repetida ? '' : ' — ' + esc(a.Descripcion));
     }, 'Sin afectados registrados.') + '</div><div>' + lista('Participantes', d.participantes || [], function (p) {
       return '<strong>' + esc(p.Rol === 'RESPONSABLE' ? 'Responsable' : 'Apoyo') + '</strong> ' + esc(p.Nombre || p.Usuario);
     }, 'Sin participantes asignados.') + '</div></div>';
@@ -480,28 +480,6 @@
     m.classList.toggle('inc-msg-error', !!error);
   }
 
-  function agregarAfectado() {
-    var caja = $('al-afectados');
-    if (caja.children.length >= 200) { msgAlta('Más de 200 afectados: usa uno agrupado (p. ej. una región).', true); return; }
-    var fila = document.createElement('div');
-    fila.className = 'inc-af-fila';
-    fila.innerHTML =
-      '<select data-nativo data-campo="tipo" aria-label="Tipo de afectado">' +
-        Object.keys(TIPOS_AFECTADO).map(function (k) { return '<option value="' + k + '">' + esc(TIPOS_AFECTADO[k]) + '</option>'; }).join('') +
-      '</select>' +
-      '<input data-campo="clave" maxlength="50" list="inc-af-sugeridos" placeholder="Código (p. ej. 0123 o Todas las tiendas)" aria-label="Código del afectado">' +
-      '<button type="button" class="btn linea chico" data-quitar>Quitar</button>';
-    caja.appendChild(fila);
-    fila.querySelector('[data-campo="clave"]').focus();
-  }
-
-  function leerAfectados() {
-    return Array.prototype.map.call($('al-afectados').children, function (fila) {
-      var v = function (n) { return fila.querySelector('[data-campo="' + n + '"]').value; };
-      return { tipo: v('tipo'), clave: v('clave') };
-    });
-  }
-
   // Seguridad siempre se guarda restringida (usp_Incidente_Crear): el control
   // lo muestra marcado y fijo para que no parezca que se puede elegir.
   function sincronizarRestringido() {
@@ -530,7 +508,7 @@
   // Lo que form.reset() no conoce. Corre desde el evento reset: no llamar
   // reset() aqui.
   function limpiarAlta() {
-    $('al-afectados').innerHTML = '';
+    if (raiz.Desplegable) Desplegable.repintar();
     restrAutomatico = false;
     sincronizarRestringido();
     msgAlta('');
@@ -548,7 +526,7 @@
       token: tokenAlta,
       titulo: $('al-titulo').value, severidad: $('al-severidad').value, categoria: $('al-categoria').value,
       descripcion: $('al-desc').value, impacto: $('al-impacto').value, inicio_impacto: $('al-inicio').value,
-      restringido: $('al-restr').checked ? '1' : '0', afectados: afectadosJson(leerAfectados()),
+      restringido: $('al-restr').checked ? '1' : '0', afectados: afectadosJson(elegidos('al-afectados')),
     }).then(function (r) {
       var d = r.datos || {};
       $('alta-form').reset();
@@ -928,11 +906,9 @@
     $('alta-form').addEventListener('reset', function () { setTimeout(limpiarAlta, 0); });
     $('al-categoria').addEventListener('change', sincronizarRestringido);
     $('al-restr').addEventListener('change', function () { restrAutomatico = false; });
-    $('al-agregar').addEventListener('click', agregarAfectado);
-    $('al-afectados').addEventListener('click', function (ev) {
-      var b = ev.target.closest && ev.target.closest('[data-quitar]');
-      if (b) b.closest('.inc-af-fila').remove();
-    });
+    var tipos = $('al-afectados');
+    Object.keys(TIPOS_AFECTADO).forEach(function (k) { opcion(tipos, k, TIPOS_AFECTADO[k]); });
+    if (raiz.Desplegable) raiz.Desplegable.montar($('alta-form'));
     $('roles-tbody').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-guardar]');
       if (b && !b.disabled) guardarRol(b.closest('tr'));

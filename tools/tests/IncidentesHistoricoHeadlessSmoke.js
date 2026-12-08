@@ -12,6 +12,7 @@
 //          mismo clic lo cierra; clic dentro no; error; cambiar de pagina lo
 //          cierra y una respuesta tardia no lo revive; tickets.
 //   B1-B2  bitacora: la seccion solo si el servidor dice bitacora: true.
+//   A1     alta: afectados = un selector multiple (desplegable del tablero).
 //   S1-S2  la tabla tiene su propio scroll (encabezado fijo) y Anterior /
 //          Siguiente quedan fuera de el; otra pagina empieza arriba.
 //
@@ -82,6 +83,8 @@ function sonda() {
   (async function () {
     try {
       await espera(1500);
+      var af = $('al-afectados');
+      apunta('afectados', { multiple: af.multiple, opciones: af.options.length, montado: af.hasAttribute('data-dd-montado') });
       clic($('vista-hist'));
       await espera(300);
       apunta('inicio', { url: window.__urls[0], total: $('hist-total').textContent, filas: filas().length, primera: filas()[0], ultima: filas()[99],
@@ -185,6 +188,7 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('G6 vacio: aviso, sin tabla ni paginador', { total: '0 registros', tabla: true, vacio: 'Ningún registro en ese periodo con esa búsqueda.', visible: false },
     { total: (L.vacio || {}).total, tabla: (L.vacio || {}).tabla, vacio: (L.vacio || {}).vacio, visible: ((L.vacio || {}).pager || {}).visible });
   Check('G6 toda consulta lleva pagina (nunca la lista de 500 de antes)', [], (L.urls || ['sin urls']).filter(function (u) { return !/&pagina=\d+$/.test(u); }));
+  Check('A1 alta: afectados es un selector multiple de los 8 tipos, con el desplegable del tablero', { multiple: true, opciones: 8, montado: true }, L.afectados);
   Check('S1 la tabla desplaza dentro de su caja (cabe en la ventana, encabezado fijo); el paginador va fuera, despues',
     { desplaza: true, cabe: true, overflow: 'auto', fijo: 'sticky', pagerFuera: true, pagerDespues: true }, L.scroll);
   Check('S2 otra pagina vuelve arriba de la caja', { bajado: true, arriba: 0 }, L.scrollPag);

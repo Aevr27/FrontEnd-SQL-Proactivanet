@@ -39,11 +39,10 @@ V.uuidDesdeBytes(entrada);
 check('uuid no altera los bytes de entrada', 0, entrada[6]);
 
 check('afectados sin filas', '', V.afectadosJson([]));
-check('afectados fila sin codigo no se manda', '', V.afectadosJson([{ tipo: 'TIENDA', clave: ' ' }]));
-check('afectados: codigo recortado y como descripcion (la base la exige)', '[{"tipo":"CEDIS","clave":"Todos los CEDIS","descripcion":"Todos los CEDIS"}]',
-  V.afectadosJson([{ tipo: 'CEDIS', clave: '  Todos los CEDIS ' }]));
-check('afectados: varios renglones, en orden; el vacio se salta', '[{"tipo":"TIENDA","clave":"0123","descripcion":"0123"},{"tipo":"SISTEMA","clave":"POS","descripcion":"POS"}]',
-  V.afectadosJson([{ tipo: 'TIENDA', clave: '0123' }, { tipo: 'CEDIS', clave: '' }, { tipo: 'SISTEMA', clave: 'POS' }]));
+check('afectados: un tipo, sin clave, con su nombre como descripcion (la base la exige)', '[{"tipo":"CEDIS","clave":null,"descripcion":"CEDIS"}]',
+  V.afectadosJson(['CEDIS']));
+check('afectados: varios tipos en orden; repetidos y desconocidos fuera', '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SISTEMA","clave":null,"descripcion":"Sistema"}]',
+  V.afectadosJson(['TIENDA', 'NADA', 'SISTEMA', 'TIENDA']));
 
 check('ahora Mexico (cruza dia hacia atras)', '2025-12-31T20:30', V.ahoraMexicoLocal(Date.parse('2026-01-01T02:30:45Z')));
 

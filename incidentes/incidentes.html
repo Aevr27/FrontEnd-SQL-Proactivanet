@@ -110,15 +110,8 @@
         </div>
         <fieldset class="inc-completo inc-afectados">
           <legend>Afectados</legend>
-          <p class="inc-nota">Tiendas, CEDIS, sistemas o servicios: un renglón por afectado, con su tipo y su código (número de tienda, nombre del sistema o algo como "Todas las tiendas"). Renglones sin código no se envían.</p>
-          <div id="inc-al-afectados"></div>
-          <datalist id="inc-af-sugeridos">
-            <option value="Todas las tiendas"></option>
-            <option value="Varias sucursales"></option>
-            <option value="Todos los CEDIS"></option>
-            <option value="Todos los City Club"></option>
-          </datalist>
-          <button type="button" class="btn linea chico" id="inc-al-agregar">Agregar afectado</button>
+          <label for="inc-al-afectados">Qué se afectó (elige varios)</label>
+          <select id="inc-al-afectados" multiple data-vacio="Ninguno"></select>
         </fieldset>
         <div class="inc-completo inc-form-acciones">
           <button class="btn" type="submit" id="inc-al-enviar">Registrar</button>
