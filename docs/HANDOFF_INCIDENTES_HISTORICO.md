@@ -21,7 +21,7 @@ que pegó el usuario; **[no verificado]** = supuesto o pendiente de comprobar.
 >
 > **2026-12-08, en `claude-branch` (sin commit):** páginas de 100 en SQL,
 > detalle en un panel bajo el paginador y `BitacoraIM` / `Observaciones` solo
-> para el equipo (D-12). Propuesta `sql/57` (§3.6), **no aplicada en QA**;
+> para el equipo (D-12). `sql/57` (§3.6) **aplicada 2026-12-08** (según el usuario);
 > §3.1, §3.2 y la interfaz de §8 describen lo de sql/52 y lo que la
 > sustituye se marca ahí.
 
@@ -157,7 +157,7 @@ otro. Corregirlo es un cambio de migración: proponerlo aparte, con
 aprobación explícita del usuario. Para las pruebas, aplicar en el orden real
 de QA (ver §14).
 
-### 3.6 sql/57: páginas y bitácora del equipo (propuesta, NO aplicada en QA)
+### 3.6 sql/57: páginas y bitácora del equipo (aplicada 2026-12-08)
 
 Archivos: `sql/57_incidentes_historico_pagina_bitacora.sql` y su rollback.
 `ALTER` de los dos procedimientos; 0 tablas, 0 datos, sin GRANT. La guarda
@@ -507,8 +507,8 @@ Ninguna prueba de LocalDB vale como validación en QA o producción.
 | Orden real en QA | 51 → 52 → 53 → 54 → 55 → 56 | fechas de creación y conversación |
 | Código de `incident-management` desplegado en el sitio de QA | **no verificado** | — |
 | `IncidentesHabilitado` en el Web.config de QA | **no verificado** | — |
-| Producción | nada aplicado ni desplegado | — |
-| sql/57 (páginas, bitácora del equipo) | **propuesta; no aplicada en QA** | LocalDB: `IncidentesHistoricoCentralSqlLocalDbSmoke` |
+| Producción | no hay ambiente aparte: `AZVMBDCENTRALQA` y la VM son lo que usan los usuarios (dicho por el usuario 2026-12-08) | — |
+| sql/57 (páginas, bitácora del equipo) | **aplicada 2026-12-08** según el usuario (salida no guardada); sitio nuevo desplegado y probado por el usuario | LocalDB: `IncidentesHistoricoCentralSqlLocalDbSmoke` |
 | Precondiciones de sql/57 en QA | **verificadas 2026-12-08** (solo lectura): huellas, `tvf_Acceso`, PK sobre `IncidenteId`, permisos, dueños | salida pegada por el usuario; ver §3.6 |
 | `IncidenteId` único en `crit.Incidente` | **verificado en QA 2026-12-08**: `PK_crit_Incidente`, 0 repetidos | misma salida |
 | Jobs de `msdb` que usen los procedimientos | **no verificado** (sin permiso de lectura en `msdb`) | — |

@@ -920,7 +920,7 @@ Cada fase con aprobación explícita antes de tocar la BD y una línea en
 
 > **Estado 2026-12-08:** implementado en `claude-branch` sin commit, junto
 > con la parte de D-12 que toca al histórico (bitácora y observaciones solo
-> para `COORDINADOR`/`ADMIN`). Propuesta `sql/57`, **no aplicada en QA**.
+> para `COORDINADOR`/`ADMIN`). `sql/57` aplicada el 2026-12-08 (según el usuario).
 > Lo que quedó está en `docs/HANDOFF_INCIDENTES_HISTORICO.md` §3.6; lo de
 > abajo es el diseño previo. Diferencias: el desempate del orden agrega
 > `Hoja, Fila` (único verificado) en vez de suponer `IncidenteId` único, y la

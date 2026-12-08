@@ -4,7 +4,9 @@
    equipo de Incidentes en el detalle.
                          ROLLBACK: 57_incidentes_historico_pagina_bitacora_rollback.sql
 
-   ESTADO: PROPUESTA PARA REVISION. NO EJECUTADA EN QA NI EN PRODUCCION.
+   ESTADO: APLICADA el 2026-12-08 en Tickets_Proactivanet (AZVMBDCENTRALQA),
+   que es la base que usa el sitio (no hay otro ambiente); segun el usuario,
+   salida no guardada.
    Solo se corrio en bases DESECHABLES de LocalDB (GestionAdminPrueba_*):
    tools/tests/IncidentesHistoricoCentralSqlLocalDbSmoke.cs.
 
