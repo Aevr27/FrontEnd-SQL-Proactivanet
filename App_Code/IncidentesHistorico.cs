@@ -127,22 +127,73 @@ public static class IncidentesHistorico
             cmd.Parameters.Add("@Hasta", SqlDbType.Date).Value = p.HastaExclusivo;
             cmd.Parameters.Add("@Texto", SqlDbType.NVarChar, 4000).Value = (object)p.Texto ?? DBNull.Value;
             cmd.Parameters.Add("@Pagina", SqlDbType.Int).Value = pagina;
-            // Solo los filtros con valores: asi una base sin sql/60 sigue
-            // respondiendo (sin filtros elegidos, que es lo unico que el
-            // sitio permite cuando la base no manda las opciones).
-            foreach (var c in CamposFiltro)
-            {
-                List<string> valores;
-                if (!p.Valores.TryGetValue(c[0], out valores) || valores.Count == 0) continue;
-                var tabla = new DataTable();
-                tabla.Columns.Add("Valor", typeof(string));
-                foreach (var v in valores) tabla.Rows.Add(v);
-                var par = cmd.Parameters.Add(c[1], SqlDbType.Structured);
-                par.TypeName = "inc.ValorTipo";
-                par.Value = tabla;
-            }
+            Filtros(cmd, p);
         }, Fila);
         return ArmarLista(sets);
+    }
+
+    // Solo los filtros con valores: asi una base sin sql/60 sigue
+    // respondiendo (sin filtros elegidos, que es lo unico que el sitio
+    // permite cuando la base no manda las opciones).
+    private static void Filtros(SqlCommand cmd, PeriodoHistorico p)
+    {
+        foreach (var c in CamposFiltro)
+        {
+            List<string> valores;
+            if (!p.Valores.TryGetValue(c[0], out valores) || valores.Count == 0) continue;
+            var tabla = new DataTable();
+            tabla.Columns.Add("Valor", typeof(string));
+            foreach (var v in valores) tabla.Rows.Add(v);
+            var par = cmd.Parameters.Add(c[1], SqlDbType.Structured);
+            par.TypeName = "inc.ValorTipo";
+            par.Value = tabla;
+        }
+    }
+
+    // Todo lo filtrado, para el Excel (sql/61): { registros, bitacora, total }.
+    // null = base sin sql/61 (2812). verBitacora lo decide el handler con el
+    // rol del servidor; la base tampoco la manda a los demas.
+    public static Dictionary<string, object> Exportar(string actor, PeriodoHistorico p, bool verBitacora)
+    {
+        List<List<Dictionary<string, object>>> sets;
+        try
+        {
+            sets = IncidentesQueries.Ejecutar("inc.usp_Historico_Exportar", delegate (SqlCommand cmd)
+            {
+                IncidentesQueries.Actor(cmd, actor);
+                cmd.Parameters.Add("@Desde", SqlDbType.Date).Value = p.Desde;
+                cmd.Parameters.Add("@Hasta", SqlDbType.Date).Value = p.HastaExclusivo;
+                cmd.Parameters.Add("@Texto", SqlDbType.NVarChar, 4000).Value = (object)p.Texto ?? DBNull.Value;
+                Filtros(cmd, p);
+            }, Fila);
+        }
+        catch (SqlException ex)
+        {
+            if (ex.Number == 2812) return null;
+            throw;
+        }
+        return ArmarExportacion(sets, verBitacora);
+    }
+
+    public static Dictionary<string, object> ArmarExportacion(List<List<Dictionary<string, object>>> sets, bool verBitacora)
+    {
+        var filas = sets.Count > 0 ? sets[0] : new List<Dictionary<string, object>>();
+        var bitacora = new Dictionary<int, Dictionary<string, object>>();
+        var entregada = verBitacora && sets.Count > 1;
+        if (entregada)
+            foreach (var b in sets[1]) bitacora[Convert.ToInt32(b["IncidenteId"], CultureInfo.InvariantCulture)] = b;
+        foreach (var f in filas)
+        {
+            Dictionary<string, object> b;
+            if (entregada)
+            {
+                bitacora.TryGetValue(Convert.ToInt32(f["IncidenteId"], CultureInfo.InvariantCulture), out b);
+                foreach (var campo in CamposBitacora) f[campo] = b == null ? null : b[campo];
+            }
+            else foreach (var campo in CamposBitacora) f.Remove(campo);
+            Proteger(f);
+        }
+        return new Dictionary<string, object> { { "registros", filas }, { "bitacora", entregada }, { "total", filas.Count } };
     }
 
     // { registro: {...}, tickets: [...], bitacora: bool }. Inexistente o

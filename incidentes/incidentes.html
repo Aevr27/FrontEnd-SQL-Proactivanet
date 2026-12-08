@@ -395,9 +395,21 @@
         </div>
         <div class="campo acciones">
           <button class="btn" type="submit">Buscar</button>
+          <button class="btn linea" type="button" id="inc-h-descargar">Descargar Excel</button>
         </div>
         <p class="inc-nota inc-completo" id="inc-h-texto-nota">Busca en tienda, ticket padre, aplicación, categoría y tipo. Periodo de hasta 400 días; las fechas son las del Excel, sin convertir. Las opciones de los filtros son las del periodo.</p>
       </form>
+      <!-- Confirmacion de la descarga: con los filtros del formulario. -->
+      <div class="inc-descarga" id="inc-h-confirmar" role="alertdialog" aria-labelledby="inc-h-conf-tit" aria-describedby="inc-h-conf-aviso" hidden>
+        <p class="inc-descarga-tit" id="inc-h-conf-tit"></p>
+        <ul class="inc-descarga-lista" id="inc-h-conf-lista"></ul>
+        <p class="inc-descarga-aviso" id="inc-h-conf-aviso" hidden></p>
+        <div class="inc-descarga-acciones">
+          <button class="btn" type="button" id="inc-h-conf-si">Descargar</button>
+          <button class="btn linea" type="button" id="inc-h-conf-no">Cerrar</button>
+          <span class="inc-nota" id="inc-h-conf-estado" role="status"></span>
+        </div>
+      </div>
       <div class="inc-aviso inc-aviso-error" id="inc-hist-error" role="alert" hidden>
         <span id="inc-hist-error-msg"></span>
         <button type="button" class="btn linea chico" id="inc-hist-reintentar">Reintentar</button>

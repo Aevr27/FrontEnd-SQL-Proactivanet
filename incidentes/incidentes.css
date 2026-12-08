@@ -131,6 +131,20 @@ header.top #inc-estado:empty { display: none; }
 .inc-hist-filtros .campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .inc-hist-filtros .inc-ancho { flex: 1 1 260px; }
 .inc-hist-filtros .inc-h-filtro { min-width: 150px; max-width: 220px; }
+.inc-hist-filtros .acciones { flex-direction: row; gap: 8px; }
+
+/* ---- Confirmacion de la descarga del historico ---- */
+.inc-descarga {
+  border: 1px solid var(--line); border-left: 4px solid var(--azul, #1f3864); border-radius: var(--radius);
+  padding: 10px 14px; margin-bottom: 10px; font-size: 12.5px; background: var(--card, #fff);
+}
+.inc-descarga[hidden] { display: none; }
+.inc-descarga.sin-filtros { border-left-color: #c77700; background: #fff8ec; }
+.inc-descarga-tit { margin: 0 0 6px; font-weight: 600; }
+.inc-descarga-lista { margin: 0 0 8px; padding-left: 18px; }
+.inc-descarga-aviso { margin: 0 0 8px; color: #8a4b00; font-weight: 600; }
+.inc-descarga-aviso[hidden] { display: none; }
+.inc-descarga-acciones { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .inc-hist-filtros .inc-completo { flex-basis: 100%; margin: 0; }
 .inc-hist-filtros input { padding: 6px 8px; border: 1px solid var(--ctrl-line, var(--line)); border-radius: 6px; font: inherit; }
 #inc-hist-error[hidden], #inc-hist-sinfecha[hidden] { display: none; }

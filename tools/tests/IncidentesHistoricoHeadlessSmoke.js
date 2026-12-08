@@ -12,6 +12,10 @@
 //          mismo clic lo cierra; clic dentro no; error; cambiar de pagina lo
 //          cierra y una respuesta tardia no lo revive; tickets.
 //   B1-B2  bitacora: la seccion solo si el servidor dice bitacora: true.
+//   D1-D6  descarga en Excel: confirmacion con los filtros del formulario,
+//          aviso sin filtros, el libro real (ExcelJS de analisis/vendor)
+//          leido de vuelta (la fecha vuelve como Date UTC: sin corrimiento
+//          de zona); bitacora solo con sesion de equipo.
 //   H1-H3  filtros del historico (sql/60): ocultos sin opciones de la base;
 //          con ellas, conteo por valor y el filtro elegido viaja en la URL.
 //   A1-A5  alta: afectados = un selector multiple (desplegable del tablero);
@@ -59,6 +63,11 @@ var ANTES = '<script>\n' +
   '               Estado: "Resuelto", TiendaNumero: i, TiendaNombre: "Tienda " + i, Aplicacion: "POS", Categoria: "Red", TicketPadreCodigo: "IM" + i, TicketsMA: 1 });\n' +
   '    return __resp(200, { registros: l, resumen: { Total: total, Pagina: p, Paginas: paginas, PorPagina: 100, SinFecha: 0 },\n' +
   '      opciones: __equipo ? { severidad: [{ Valor: "S1", N: 3 }], estado: [{ Valor: "Resuelto", N: 200 }, { Valor: "Pendiente", N: 34 }], tipo: [], aplicacion: [{ Valor: "POS", N: 234 }] } : null }); }\n' +
+  '  if (/incidentes_historico_exportar\\.ashx/.test(u)) { window.__exportar = u.split("?")[1];\n' +
+  '    var fx = { IncidenteId: 1, Tipo: "Masivo", Mes: null, HoraIncidente: "09:55:00", FechaInicio: "2026-03-10T10:00:00", FechaFin: "2026-03-10T12:30:00",\n' +
+  '      DuracionMin: 150, Severidad: "S1", Estado: "Resuelto", Aplicacion: "POS", Descripcion: "Caida; password=****" };\n' +
+  '    if (__equipo) { fx.BitacoraIM = "Revisar"; fx.Observaciones = "Nota"; }\n' +
+  '    return __resp(200, { registros: [fx, { IncidenteId: 2, Tipo: "Puntual", FechaInicio: "2026-03-11T08:00:00", Severidad: "S3", Estado: "Pendiente" }], bitacora: __equipo, total: 2 }); }\n' +
   '  if (/incidentes_historico_detalle\\.ashx/.test(u)) { var id = Number(/id=(\\d+)/.exec(u)[1]); window.__detalles.push(id);\n' +
   '    if (id === 150) return __resp(500, { error: "Error interno.", tipo: "Error" });\n' +
   '    var reg = { IncidenteId: id, TiendaNumero: id, TiendaNombre: "Tienda " + id, FechaInicio: "2026-03-10T10:00:00", Descripcion: "Caida del POS " + id,\n' +
@@ -153,6 +162,38 @@ function sonda() {
       apunta('vacio', { url: window.__urls[5], total: $('hist-total').textContent, tabla: $('hist-tabla').hidden,
                         vacio: !$('hist-vacio').hidden && $('hist-vacio').textContent, pager: pager() });
       apunta('urls', window.__urls.slice());
+      // ---- descarga en Excel: confirmacion con los filtros del formulario
+      var blobs = [];
+      var crear = URL.createObjectURL;
+      URL.createObjectURL = function (b) { blobs.push(b); return crear.call(URL, b); };
+      buscar('');
+      await espera(300);
+      clic($('h-descargar'));
+      var panel = $('h-confirmar');
+      var conf1 = { visible: !panel.hidden, tit: $('h-conf-tit').textContent, aviso: !$('h-conf-aviso').hidden && $('h-conf-aviso').textContent,
+                    boton: $('h-conf-si').textContent, clase: panel.classList.contains('sin-filtros'),
+                    lineas: Array.prototype.map.call($('h-conf-lista').children, function (li) { return li.textContent; }) };
+      clic($('h-conf-si'));
+      for (var w = 0; w < 50 && !blobs.length; w++) await espera(100);
+      await espera(100);
+      var libro = null;
+      if (blobs.length && window.ExcelJS) {
+        var wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(await blobs[0].arrayBuffer());
+        var hj = wb.getWorksheet('Incidentes'), fl = wb.getWorksheet('Filtros');
+        var cab = []; hj.getRow(1).eachCell(function (c) { cab.push(c.value); });
+        libro = { hojas: wb.worksheets.map(function (s) { return s.name; }), columnas: cab.length, primera: cab[0], ultima: cab[cab.length - 1],
+                  filas: hj.rowCount - 1, inicio: hj.getCell('G2').value, fmt: hj.getCell('G2').numFmt, dur: hj.getCell('I2').numFmt,
+                  mes: hj.getCell('C2').value, sev: hj.getCell('O2').fill && hj.getCell('O2').fill.fgColor.argb,
+                  filtro: !!hj.autoFilter, periodo: fl.getCell('B2').value, registros: fl.getCell('B8').value };
+      }
+      apunta('descarga', { conf1: conf1, url: window.__exportar, estado: $('h-conf-estado').textContent, libro: libro });
+      $('h-texto').value = 'zeta';
+      clic($('h-descargar'));
+      apunta('descarga2', { aviso: !$('h-conf-aviso').hidden, boton: $('h-conf-si').textContent, busqueda: $('h-conf-lista').lastChild.textContent });
+      clic($('h-conf-no'));
+      apunta('descarga3', $('h-confirmar').hidden);
+      $('h-texto').value = '';
       // ---- filtros del historico (sql/60): solo si la base manda opciones
       var visibles = Array.prototype.filter.call(document.querySelectorAll('.inc-h-filtro'), function (c) { return !c.hidden; }).length;
       var opcEstado = Array.prototype.map.call($('h-estado').options, function (o) { return o.text; });
@@ -246,6 +287,22 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('H2 con opciones: 4 filtros, con conteo, montados con el desplegable', [4, ['Resuelto (200)', 'Pendiente (34)'], true], [fh.visibles, fh.estado, fh.montado]);
   Check('H3 elegir y buscar: el filtro va en la URL, pagina 1, y sigue elegido', [true, true, true],
     [/&estado=Pendiente&/.test(fh.url || ''), /&pagina=1$/.test(fh.url || ''), fh.sigueElegido]);
+  var D = L.descarga || {}, c1 = D.conf1 || {}, lb = D.libro || {};
+  Check('D1 sin filtros: confirmacion con los filtros, aviso con el total y "Descargar todo"',
+    { visible: true, tit: 'Vas a descargar la información que corresponde a los filtros actuales:', clase: true, boton: 'Descargar todo',
+      aviso: 'Atención: no elegiste ningún filtro. Se descargará todo el histórico del periodo (234 registros). Si solo necesitas una parte, cancela y elige filtros.',
+      lineas: 6, ultima: 'Búsqueda: Sin búsqueda' },
+    { visible: c1.visible, tit: c1.tit, clase: c1.clase, boton: c1.boton, aviso: c1.aviso, lineas: (c1.lineas || []).length, ultima: (c1.lineas || [])[5] });
+  Check('D2 pide el exportador con los mismos filtros, sin pagina', [true, false], [/^desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2}$/.test(D.url || ''), /pagina/.test(D.url || '')]);
+  Check('D3 el libro: hojas, columnas de Masivo sin bitacora (LECTOR), fechas como en el Excel',
+    { hojas: ['Incidentes', 'Filtros'], columnas: 25, primera: 'Tipo', ultima: 'IM', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
+      mes: '03 MAR', sev: 'FFF4CCCC', filtro: true, registros: 2 },
+    { hojas: lb.hojas, columnas: lb.columnas, primera: lb.primera, ultima: lb.ultima, filas: lb.filas, inicio: lb.inicio, fmt: lb.fmt, dur: lb.dur,
+      mes: lb.mes, sev: lb.sev, filtro: lb.filtro, registros: lb.registros });
+  Check('D4 aviso de listo', 'Listo: se descargaron 2 registros.', D.estado);
+  Check('D5 con texto (sin buscar): cuenta como filtro, sin aviso; Cerrar oculta', [false, 'Descargar', 'Búsqueda: “zeta”', true],
+    [(L.descarga2 || {}).aviso, (L.descarga2 || {}).boton, (L.descarga2 || {}).busqueda, L.descarga3]);
+  Check('D6 equipo: el libro trae Bitacora IM y Observaciones', [27, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
   Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
   Check('A3 equipo: sugerencias del Excel en las listas; fin obligatorio con Resuelto', [2, 1, true], E.sugerencias);
   Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',

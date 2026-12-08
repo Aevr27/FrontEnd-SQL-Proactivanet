@@ -480,7 +480,9 @@ public static class IncidentesHttp
         r.ContentType = "application/json; charset=utf-8";
         r.Cache.SetCacheability(HttpCacheability.NoCache);
         r.TrySkipIisCustomErrors = true;
-        var json = new JavaScriptSerializer();
+        // El Excel del historico (hasta 5000 filas con texto libre) pasa del
+        // tope por omision de JavaScriptSerializer (2 MB).
+        var json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
         try
         {
             r.Write(json.Serialize(trabajo()));

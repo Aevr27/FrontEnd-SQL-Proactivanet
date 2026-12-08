@@ -49,6 +49,9 @@
 //      antes de paginar, sin mayusculas ni espacios; opciones del periodo;
 //      el sitio sin sql/60 sigue listando; el contrato sin @Pagina no cambia;
 //      60R vuelve exacto a 57 y las guardas se niegan.
+//   X  sql/61: descarga del historico con los mismos filtros, sin paginar,
+//      cronologica; bitacora solo al equipo; contraseñas tapadas; sin sql/61
+//      = null (el handler responde 501); 61R y sus guardas.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -577,7 +580,46 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
               IdsF(l = IncidentesHistorico.Listar(Lector, PeriodoF(), 1)) + "/" + (l["opciones"] == null));
         Check("F 60R otra vez se niega", true, Script(Rollback60).StartsWith("50000:Rollback 60: inc.usp_Historico_Listar no esta o no es el de sql/60"));
         Check("F 60 de nuevo", "sin error", Script(Migracion60));
+        Exportacion();
         Exec(Base, "DELETE crit.Incidente WHERE Hoja = N'FIL';");
+    }
+
+    const string Migracion61 = "61_incidentes_historico_exportar.sql";
+    const string Rollback61 = "61_incidentes_historico_exportar_rollback.sql";
+
+    // ---- X descarga del historico (sql/61), sobre las filas de F
+    static void Exportacion()
+    {
+        string json;
+        Exec(Base, "UPDATE crit.Incidente SET BitacoraIM = N'Revisar', Observaciones = N'NotaEquipo', Solucion = N'Se reinicio; password=Q9w8e7' WHERE IncidenteId = 9103;");
+        Dictionary<string, object> x = null;
+        Check("X sin sql/61 = null (501 en el handler)", "200/True", Http(() => x = IncidentesHistorico.Exportar(Coord, PeriodoF(), true), out json) + "/" + (x == null));
+        Check("X 61", "sin error", Script(Migracion61));
+        Check("X 61 otra vez se niega", true, Script(Migracion61).StartsWith("50000:Migracion 61: inc.usp_Historico_Exportar ya existe"));
+
+        Check("X todo el periodo, cronologico (al reves de la lista)", "200/9101,9102,9103,9104,9105/5",
+              Http(() => x = IncidentesHistorico.Exportar(Lector, PeriodoF(), false), out json) + "/" + IdsF(x) + "/" + x["total"]);
+        Check("X mismos filtros que la lista", IdsF(IncidentesHistorico.Listar(Lector, PeriodoF("estado", "Resuelto", "tipo", "Masivo"), 1)),
+              string.Join(",", IdsF(IncidentesHistorico.Exportar(Lector, PeriodoF("estado", "Resuelto", "tipo", "Masivo"), false)).Split(',').Reverse()));
+        var fila = ((List<Dictionary<string, object>>)x["registros"]).First(f => Convert.ToInt32(f["IncidenteId"]) == 9103);
+        Check("X LECTOR: sin bitacora (ni la llave), contraseña tapada", "False/False/False/True",
+              x["bitacora"] + "/" + fila.ContainsKey("BitacoraIM") + "/" + Convert.ToString(fila["Solucion"]).Contains("Q9w8e7") + "/" + fila.ContainsKey("Severidad"));
+        var e = IncidentesHistorico.Exportar(Coord, PeriodoF("aplicacion", "Intelexión"), true);
+        var fe = ((List<Dictionary<string, object>>)e["registros"])[0];
+        Check("X equipo: bitacora en su fila", "True/Revisar/NotaEquipo", e["bitacora"] + "/" + fe["BitacoraIM"] + "/" + fe["Observaciones"]);
+        var c = IncidentesHistorico.Exportar(Coord, PeriodoF(), false);
+        Check("X equipo pero el handler dice que no: sin bitacora", "False/False", c["bitacora"] + "/" + ((List<Dictionary<string, object>>)c["registros"])[0].ContainsKey("BitacoraIM"));
+        Check("X la base no manda la bitacora a un LECTOR aunque se pida", "False", IncidentesHistorico.Exportar(Lector, PeriodoF(), true)["bitacora"]);
+        Check("X sin rol = 403", true, Http(() => IncidentesHistorico.Exportar(Nadie, PeriodoF(), false), out json).StartsWith("403"));
+        Check("X periodo de 401 dias = 400", true, Http(() => IncidentesHistorico.Exportar(Lector, IncidentesHistorico.Periodo("2025-01-01", "2026-02-05", null), false), out json).StartsWith("400"));
+        Check("X la cuenta del sitio puede ejecutarlo", "ok",
+              ComoSitio("EXEC inc.usp_Historico_Exportar @Actor = N'" + Lector + "', @Desde = '2028-02-01', @Hasta = '2028-03-01';"));
+        Check("X la cuenta del sitio sigue sin leer crit directo", "229", ComoSitio("SELECT TOP (1) BitacoraIM FROM crit.Incidente;"));
+
+        Check("X 61R", "sin error", Script(Rollback61));
+        Check("X tras 61R: null otra vez", true, IncidentesHistorico.Exportar(Lector, PeriodoF(), false) == null);
+        Check("X 61R otra vez se niega", true, Script(Rollback61).StartsWith("50000:Rollback 61: inc.usp_Historico_Exportar no esta"));
+        Check("X 61 de nuevo", "sin error", Script(Migracion61));
     }
 
     const string Migracion59 = "59_incidentes_captura_excel.sql";

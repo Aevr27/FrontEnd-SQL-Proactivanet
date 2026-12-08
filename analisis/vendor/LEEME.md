@@ -9,5 +9,8 @@ Va copiado aquí y no desde un CDN porque el tablero corre en una VM sin
 salida a internet (igual que `assets/vendor/chart.umd.min.js`). Solo se
 carga al pulsar "Descargar Excel".
 
+También lo carga `incidentes/incidentes.js` (descarga del histórico de
+incidentes): no quitarlo ni moverlo sin cambiar esa ruta.
+
 Es la misma versión que usa la página de claude.ai
 (`analisis_servicio/`), así que los dos Excel salen iguales.

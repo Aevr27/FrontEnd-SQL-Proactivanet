@@ -211,6 +211,84 @@
     return p.join('&');
   }
 
+  // ------------------------------------------------- descarga del historico
+  // Columnas de la hoja "Masivo 2026" del Excel de incidentes criticos
+  // (docs/INCIDENTES_MODELO_OPERATIVO_EXCEL.md §2.2), sin Factor ni
+  // DuracionFact (casi vacias y sin columna en crit). [encabezado, campo,
+  // ancho, formato, solo equipo].
+  var COLUMNAS_EXCEL = [
+    ['Tipo', 'Tipo', 12], ['Quien notifico', 'QuienNotifico', 18], ['Mes', 'Mes', 9],
+    ['Hora en que paso el incidente', 'HoraIncidente', 13, 'hora'], ['Hora en que se aviso al IM', 'HoraAvisoIM', 13, 'hora'],
+    ['Hora en que se subieron a WR', 'HoraWR', 13, 'hora'], ['Fecha inicio', 'FechaInicio', 16, 'fecha'],
+    ['Fecha fin', 'FechaFin', 16, 'fecha'], ['Duración', 'DuracionMin', 11, 'duracion'], ['Tienda', 'Tienda', 28],
+    ['Cantidad de Sucursales', 'CantidadSucursales', 12], ['Tickets', 'TicketPadre', 22], ['Tickets Relacionados', 'TicketsRelacionados', 12],
+    ['Prioridad', 'Prioridad', 10], ['Severidad', 'Severidad', 10], ['Estado', 'Estado', 11], ['Resolutor', 'Resolutor', 22],
+    ['Aplicación', 'Aplicacion', 22], ['Categoria', 'Categoria', 34], ['Descripción', 'Descripcion', 50],
+    ['Solución', 'Solucion', 60], ['Locución de IVR', 'LocucionIVR', 11], ['Ticket Problema', 'TicketProblema', 18],
+    ['Otro Ticket', 'OtroTicket', 18], ['IM', 'IM', 16],
+    ['Bitacora IM', 'BitacoraIM', 12, null, true], ['Observaciones Bitacora', 'Observaciones', 30, null, true],
+  ];
+  var MESES_EXCEL = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  var ROTULOS_FILTRO = { severidad: ['Severidad', 'Todas'], estado: ['Estado', 'Todos'], tipo: ['Tipo', 'Todos'], aplicacion: ['Aplicación', 'Todas'] };
+
+  function diaTexto(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+  }
+
+  // Lo que dice la confirmacion y la hoja "Filtros" del libro. sinFiltros:
+  // solo el periodo (que siempre va), sin texto ni valores elegidos.
+  function resumenFiltrosHistorico(f) {
+    f = f || {};
+    var texto = String(f.texto || '').trim(), sinFiltros = !texto;
+    var lineas = [['Periodo', 'Del ' + diaTexto(f.desde) + ' al ' + diaTexto(f.hasta)]];
+    FILTROS_HISTORICO.forEach(function (k) {
+      var v = f[k] || [];
+      if (v.length) sinFiltros = false;
+      lineas.push([ROTULOS_FILTRO[k][0], v.length ? v.join(', ') : ROTULOS_FILTRO[k][1]]);
+    });
+    lineas.push(['Búsqueda', texto ? '“' + texto + '”' : 'Sin búsqueda']);
+    return { lineas: lineas, sinFiltros: sinFiltros };
+  }
+
+  function nombreArchivoHistorico(f) {
+    return 'incidentes_criticos_' + (f.desde || '') + '_a_' + (f.hasta || '') + '.xlsx';
+  }
+
+  // Fechas y horas del Excel van como numero de serie (dias desde
+  // 1899-12-30) y no como Date: un Date se correria a la zona del navegador
+  // y las fechas de crit no tienen zona (se guardan tal como en el libro).
+  var EPOCA_EXCEL = Date.UTC(1899, 11, 30);
+  function serialFecha(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(iso || '');
+    if (!m) return null;
+    return (Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - EPOCA_EXCEL) / DIA_MS;
+  }
+  function serialHora(hms) {
+    var m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(hms || '');
+    return m ? (+m[1] * 3600 + +m[2] * 60 + +(m[3] || 0)) / 86400 : null;
+  }
+
+  // Valores de una fila del libro, en el orden de las columnas dadas.
+  function filaExcelHistorico(r, columnas) {
+    return columnas.map(function (c) {
+      var v = r[c[1]];
+      if (c[1] === 'Mes' && !v) {
+        var m = /^\d{4}-(\d{2})/.exec(r.FechaInicio || '');
+        return m ? m[1] + ' ' + MESES_EXCEL[+m[1] - 1] : null;
+      }
+      if (v === null || v === undefined || v === '') return null;
+      if (c[3] === 'fecha') return serialFecha(v);
+      if (c[3] === 'hora') return serialHora(v);
+      if (c[3] === 'duracion') return Number(v) / 1440;
+      return v;
+    });
+  }
+
+  function columnasExcel(conBitacora) {
+    return COLUMNAS_EXCEL.filter(function (c) { return !c[4] || conBitacora; });
+  }
+
   // Del resumen del servidor (Total, Pagina, Paginas): lo que dice la
   // cabecera y si hay anterior / siguiente. La pagina es la que el servidor
   // devolvio (si se pidio una despues de la ultima, manda la ultima).
@@ -244,7 +322,9 @@
     periodoPorOmision: periodoPorOmision, consultaHistorico: consultaHistorico,
     paginasHistorico: paginasHistorico, textoSinFecha: textoSinFecha,
     duracionTexto: duracionTexto, textoFuenteKpis: textoFuenteKpis, minutosEntre: minutosEntre,
-    tituloIncidente: tituloIncidente,
+    tituloIncidente: tituloIncidente, resumenFiltrosHistorico: resumenFiltrosHistorico,
+    nombreArchivoHistorico: nombreArchivoHistorico, serialFecha: serialFecha, serialHora: serialHora,
+    filaExcelHistorico: filaExcelHistorico, columnasExcel: columnasExcel,
   };
 
   // ============================================================ 2. tablero
@@ -262,6 +342,14 @@
   var API_GUARDAR = ruta('incidentes_guardar.ashx');
   var API_HISTORICO = ruta('incidentes_historico.ashx');
   var API_HISTORICO_DETALLE = ruta('incidentes_historico_detalle.ashx');
+  var API_HISTORICO_EXPORTAR = ruta('incidentes_historico_exportar.ashx');
+  // ExcelJS 4.4 del modulo Analisis (analisis/vendor/LEEME.md): la VM no
+  // tiene salida a CDN. Se carga solo al descargar.
+  var EXCELJS_URL = (function () {
+    var yo = document.currentScript && document.currentScript.src;
+    try { return new URL('../analisis/vendor/exceljs.min.js', yo).href; }
+    catch (e) { return 'analisis/vendor/exceljs.min.js'; }
+  })();
 
   var PREFIJO = 'inc-';
   function $(id) { return document.getElementById(PREFIJO + id); }
@@ -751,6 +839,128 @@
 
   function histEstado(texto) { $('hist-estado').textContent = texto || ''; }
 
+  // ------------------------------------------------ descarga en Excel
+  // Primero se confirma en la pagina (no con confirm(): bloquearia el
+  // refresco y no se puede estilizar) con los filtros tal como estan en el
+  // formulario al pulsar; eso es lo que se descarga.
+  var excelListo = null, descargaPendiente = null, descargando = false;
+  function cargarExcelJS() {
+    return excelListo || (excelListo = new Promise(function (ok, mal) {
+      if (raiz.ExcelJS) return ok(raiz.ExcelJS);
+      var s = document.createElement('script');
+      s.src = EXCELJS_URL;
+      s.onload = function () { raiz.ExcelJS ? ok(raiz.ExcelJS) : mal(new Error('ExcelJS no se inicio.')); };
+      s.onerror = function () { mal(new Error('No se pudo cargar el generador de Excel.')); };
+      document.head.appendChild(s);
+    }).catch(function (e) { excelListo = null; throw e; }));
+  }
+
+  function igualesFiltros(a, b) { return !!a && !!b && consultaHistorico(a) === consultaHistorico(b); }
+
+  function confirmarDescarga() {
+    if (descargando) return;
+    var f = filtrosHistorico(), panel = $('h-confirmar');
+    var invalido = errorPeriodo(f.desde, f.hasta);
+    $('h-conf-estado').textContent = '';
+    if (invalido) {
+      descargaPendiente = null;
+      panel.hidden = false;
+      panel.classList.remove('sin-filtros');
+      $('h-conf-tit').textContent = 'No se puede descargar: ' + invalido;
+      $('h-conf-lista').innerHTML = '';
+      $('h-conf-aviso').hidden = true;
+      $('h-conf-si').hidden = true;
+      return;
+    }
+    var res = resumenFiltrosHistorico(f);
+    descargaPendiente = f;
+    $('h-conf-tit').textContent = 'Vas a descargar la información que corresponde a los filtros actuales:';
+    $('h-conf-lista').innerHTML = res.lineas.map(function (l) {
+      return '<li><strong>' + esc(l[0]) + ':</strong> ' + esc(l[1]) + '</li>';
+    }).join('');
+    // El total solo se conoce si la tabla muestra justo esa consulta.
+    var total = igualesFiltros(f, histConsulta) && histInfo ? histInfo.total : null;
+    $('h-conf-aviso').hidden = !res.sinFiltros;
+    $('h-conf-aviso').textContent = res.sinFiltros
+      ? 'Atención: no elegiste ningún filtro. Se descargará todo el histórico del periodo' +
+        (total !== null ? ' (' + entero(total) + ' registros)' : '') + '. Si solo necesitas una parte, cancela y elige filtros.'
+      : '';
+    panel.classList.toggle('sin-filtros', res.sinFiltros);
+    $('h-conf-si').hidden = false;
+    $('h-conf-si').textContent = res.sinFiltros ? 'Descargar todo' : 'Descargar';
+    panel.hidden = false;
+    $('h-conf-si').focus();
+  }
+
+  function cerrarConfirmacion() {
+    descargaPendiente = null;
+    $('h-confirmar').hidden = true;
+  }
+
+  function descargarHistorico() {
+    var f = descargaPendiente;
+    if (!f || descargando) return Promise.resolve(null);
+    descargando = true;
+    $('h-conf-si').disabled = true;
+    $('h-conf-estado').textContent = 'Preparando el Excel…';
+    return Promise.all([pedir(API_HISTORICO_EXPORTAR + '?' + consultaHistorico(f)), cargarExcelJS()])
+      .then(function (r) { return armarLibro(r[1], r[0].datos || {}, f); })
+      .then(function (n) {
+        $('h-conf-estado').textContent = 'Listo: se descargaron ' + entero(n) + (n === 1 ? ' registro.' : ' registros.');
+        descargaPendiente = null;
+        $('h-conf-si').hidden = true;
+      }, function (err) {
+        $('h-conf-estado').textContent = err.estado === 403 ? 'Tu cuenta no tiene acceso al histórico de incidentes.'
+          : 'No se pudo descargar: ' + err.message;
+      })
+      .then(function () { descargando = false; $('h-conf-si').disabled = false; });
+  }
+
+  var RELLENO_SEVERIDAD = { S1: 'FFF4CCCC', S2: 'FFFCE4CC', S3: 'FFFFF6CC' };
+  function armarLibro(ExcelJS, d, f) {
+    var filas = d.registros || [];
+    var columnas = columnasExcel(!!d.bitacora);
+    var libro = new ExcelJS.Workbook();
+    libro.created = new Date();
+    var hoja = libro.addWorksheet('Incidentes', { views: [{ state: 'frozen', ySplit: 1 }] });
+    hoja.columns = columnas.map(function (c) {
+      var fmt = c[3] === 'fecha' ? 'm/d/yy h:mm' : c[3] === 'hora' ? 'h:mm' : c[3] === 'duracion' ? '[h]:mm:ss' : undefined;
+      return { header: c[0], width: c[2], style: fmt ? { numFmt: fmt } : {} };
+    });
+    filas.forEach(function (r) { hoja.addRow(filaExcelHistorico(r, columnas)); });
+    var cab = hoja.getRow(1);
+    cab.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cab.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3864' } };
+    cab.alignment = { vertical: 'middle', wrapText: true };
+    cab.height = 32;
+    hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columnas.length } };
+    var colSev = columnas.map(function (c) { return c[1]; }).indexOf('Severidad') + 1;
+    if (colSev > 0) hoja.getColumn(colSev).eachCell(function (celda, n) {
+      var argb = n > 1 && RELLENO_SEVERIDAD[String(celda.value || '').trim().toUpperCase()];
+      if (argb) celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb } };
+    });
+
+    var info = libro.addWorksheet('Filtros');
+    info.columns = [{ header: 'Filtro', width: 16 }, { header: 'Valor', width: 60 }];
+    info.getRow(1).font = { bold: true };
+    resumenFiltrosHistorico(f).lineas.forEach(function (l) { info.addRow(l); });
+    info.addRow(['Registros', filas.length]);
+    info.addRow(['Generado', ahoraMexicoLocal(Date.now()).replace('T', ' ') + ' (hora de México)']);
+    info.addRow(['Nota', 'Contraseñas y claves en texto libre van tapadas.' + (d.bitacora ? '' : ' Sin Bitácora IM: es solo del equipo de Incidentes.')]);
+
+    return libro.xlsx.writeBuffer().then(function (buf) {
+      var url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = nombreArchivoHistorico(f);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      return filas.length;
+    });
+  }
+
   // Con error no se dejan a la vista los resultados de la consulta anterior:
   // parecerian la respuesta a la que fallo.
   function histError(texto) {
@@ -1033,6 +1243,9 @@
     $('vista-hist').addEventListener('click', function () { ponerVista(true); });
     $('vistas').addEventListener('keydown', teclaVistas);
     $('hist-form').addEventListener('submit', function (ev) { ev.preventDefault(); buscarHistorico(); });
+    $('h-descargar').addEventListener('click', confirmarDescarga);
+    $('h-conf-si').addEventListener('click', descargarHistorico);
+    $('h-conf-no').addEventListener('click', cerrarConfirmacion);
     // Reintentar repite la ultima consulta (misma pagina); sin una, busca.
     $('hist-reintentar').addEventListener('click', function () { cargarHistorico(histPagina); });
     $('hist-ant').addEventListener('click', function () { cambiarPaginaHistorico(-1); });
