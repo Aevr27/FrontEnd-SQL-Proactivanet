@@ -155,17 +155,29 @@
     return { desde: d.getUTCFullYear() + '-' + dos(d.getUTCMonth() + 1) + '-' + dos(d.getUTCDate()), hasta: hoy };
   }
 
-  function consultaHistorico(f) {
+  // pagina: la que se pide (1 si falta); la corta el servidor (sql/57).
+  function consultaHistorico(f, pagina) {
     var p = ['desde=' + encodeURIComponent(f.desde || ''), 'hasta=' + encodeURIComponent(f.hasta || '')];
     var t = String(f.texto || '').trim();
     if (t) p.push('texto=' + encodeURIComponent(t));
+    if (pagina !== undefined) p.push('pagina=' + (Math.floor(Number(pagina)) >= 1 ? Math.floor(Number(pagina)) : 1));
     return p.join('&');
   }
 
-  function textoTotalHistorico(mostrados, total) {
-    total = Number(total) || 0;
-    if (total > mostrados) return 'Se muestran ' + mostrados + ' de ' + total + '; acota el periodo o la búsqueda.';
-    return total + (total === 1 ? ' registro' : ' registros');
+  // Del resumen del servidor (Total, Pagina, Paginas): lo que dice la
+  // cabecera y si hay anterior / siguiente. La pagina es la que el servidor
+  // devolvio (si se pidio una despues de la ultima, manda la ultima).
+  function paginasHistorico(resumen) {
+    var r = resumen || {};
+    var total = Math.max(0, Math.floor(Number(r.Total)) || 0);
+    var paginas = Math.max(0, Math.floor(Number(r.Paginas)) || 0);
+    var pagina = Math.max(1, Math.floor(Number(r.Pagina)) || 1);
+    var registros = total + (total === 1 ? ' registro' : ' registros');
+    return {
+      pagina: pagina, paginas: paginas, total: total,
+      anterior: pagina > 1, siguiente: pagina < paginas,
+      texto: paginas > 0 ? 'Página ' + pagina + ' de ' + paginas + ' · ' + registros : registros,
+    };
   }
 
   function textoSinFecha(n) {
@@ -183,7 +195,7 @@
     uuidDesdeBytes: uuidDesdeBytes, afectadosJson: afectadosJson, ahoraMexicoLocal: ahoraMexicoLocal,
     fechaSinZona: fechaSinZona, horaSinZona: horaSinZona, errorPeriodo: errorPeriodo,
     periodoPorOmision: periodoPorOmision, consultaHistorico: consultaHistorico,
-    textoTotalHistorico: textoTotalHistorico, textoSinFecha: textoSinFecha,
+    paginasHistorico: paginasHistorico, textoSinFecha: textoSinFecha,
   };
 
   // ============================================================ 2. tablero
@@ -587,7 +599,14 @@
   // vivo sin borrarla ni recargarla; la primera consulta se hace al abrirla,
   // no al entrar a la pestaña. No tiene refresco automatico: el Excel no
   // cambia mientras se mira.
-  var vistaHistorica = false, histPedida = false, histTurno = 0, histDetalleAbierto = null;
+  // Paginas de 100 que corta el servidor. histConsulta = los filtros de la
+  // ultima busqueda (no lo que este escrito en el formulario sin buscar):
+  // anterior / siguiente los conservan; Buscar vuelve a la pagina 1.
+  // Detalle: uno a la vez, en una fila debajo de la suya, pedido al abrirlo.
+  var vistaHistorica = false, histPedida = false, histTurno = 0;
+  var histConsulta = null, histPagina = 1, histInfo = null;
+  var histAbierto = null, histDetTurno = 0;
+  var COLUMNAS_HISTORICO = 12;
 
   function ponerVista(historica) {
     vistaHistorica = historica;
@@ -606,7 +625,7 @@
       var p = periodoPorOmision(Date.now());
       $('h-desde').value = p.desde;
       $('h-hasta').value = p.hasta;
-      cargarHistorico();
+      buscarHistorico();
     }
   }
 
@@ -622,21 +641,43 @@
     $('hist-error').hidden = !texto;
     $('hist-error-msg').textContent = texto || '';
     if (!texto) return;
+    cerrarDetalleHistorico();
     $('hist-tabla').hidden = true;
     $('hist-tbody').innerHTML = '';
     $('hist-vacio').hidden = true;
     $('hist-sinfecha').hidden = true;
+    $('hist-paginas').hidden = true;
     $('hist-total').textContent = '';
   }
 
-  function cargarHistorico() {
+  // Buscar (o abrir la vista): filtros nuevos, pagina 1.
+  function buscarHistorico() {
     var f = filtrosHistorico();
     var invalido = errorPeriodo(f.desde, f.hasta);
-    if (invalido) { histError(invalido); return Promise.resolve(null); }
-    var turno = ++histTurno;
+    // Sin consulta valida, Reintentar vuelve a leer el formulario.
+    if (invalido) { histConsulta = null; histError(invalido); return Promise.resolve(null); }
+    histConsulta = f;
+    return cargarHistorico(1);
+  }
+
+  // delta -1 / +1 sobre la pagina que mostro el servidor, con los mismos filtros.
+  function cambiarPaginaHistorico(delta) {
+    if (!histConsulta || !histInfo) return;
+    var p = histInfo.pagina + delta;
+    if (p < 1 || p > histInfo.paginas) return;
+    cargarHistorico(p);
+  }
+
+  function cargarHistorico(pagina) {
+    if (!histConsulta) return buscarHistorico();
+    var f = histConsulta, turno = ++histTurno;
+    histPagina = pagina || histPagina || 1;
+    cerrarDetalleHistorico();
     histError(null);
     histEstado('Cargando…');
-    return pedir(API_HISTORICO + '?' + consultaHistorico(f)).then(function (r) {
+    $('hist-ant').disabled = true;
+    $('hist-sig').disabled = true;
+    return pedir(API_HISTORICO + '?' + consultaHistorico(f, histPagina)).then(function (r) {
       if (turno !== histTurno) return;
       histEstado('');
       pintarHistorico(r.datos || {}, !!String(f.texto || '').trim());
@@ -656,10 +697,18 @@
     return partes.length ? partes.join(' · ') : (r.Tienda || NULO);
   }
 
+  var CHEVRON = '<svg class="inc-chev-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg>';
+
   function pintarHistorico(d, conTexto) {
     var filas = d.registros || [];
     var resumen = d.resumen || {};
-    $('hist-total').textContent = textoTotalHistorico(filas.length, resumen.Total != null ? resumen.Total : filas.length);
+    var info = histInfo = paginasHistorico(resumen);
+    histPagina = info.pagina;
+    $('hist-total').textContent = info.texto;
+    $('hist-paginas').hidden = info.paginas <= 1;
+    $('hist-pagina').textContent = info.paginas > 0 ? 'Página ' + info.pagina + ' de ' + info.paginas : '';
+    $('hist-ant').disabled = !info.anterior;
+    $('hist-sig').disabled = !info.siguiente;
     $('hist-tabla').hidden = filas.length === 0;
     var vacio = $('hist-vacio');
     vacio.hidden = filas.length > 0;
@@ -668,7 +717,10 @@
     $('hist-sinfecha').hidden = !sinFecha;
     $('hist-sinfecha').textContent = sinFecha || '';
     $('hist-tbody').innerHTML = filas.map(function (r) {
-      return '<tr tabindex="0" data-id="' + esc(r.IncidenteId) + '">' +
+      var id = esc(r.IncidenteId);
+      return '<tr class="inc-hist-fila" data-id="' + id + '">' +
+        '<td class="inc-chev-col"><button type="button" class="inc-chev" data-hist-exp="' + id + '" aria-expanded="false"' +
+          ' aria-controls="inc-hist-exp-' + id + '" aria-label="Ver detalle del registro ' + id + '">' + CHEVRON + '</button></td>' +
         '<td class="inc-fecha">' + esc(fechaSinZona(r.FechaInicio)) + '</td>' +
         '<td class="inc-fecha">' + esc(fechaSinZona(r.FechaFin)) + '</td>' +
         '<td class="num">' + esc(entero(r.DuracionMin)) + '</td>' +
@@ -700,9 +752,10 @@
       ['Detecto', 'Detectó'], ['QuienNotifico', 'Quién notificó'], ['SeRealizoCambio', '¿Se realizó cambio?'],
       ['LocucionIVR', 'Locución IVR'], ['Nivel2', 'Nivel 2'], ['Nivel3', 'Nivel 3'],
       ['C1', 'C1'], ['C2', 'C2'], ['C3', 'C3'], ['C4', 'C4']]],
-    ['Texto libre', [['Descripcion', 'Descripción', 'texto'], ['Solucion', 'Solución', 'texto'],
-      ['Observaciones', 'Observaciones', 'texto'], ['BitacoraIM', 'Bitácora IM', 'texto'], ['Avisos', 'Avisos', 'texto']]],
+    ['Texto libre', [['Descripcion', 'Descripción', 'texto'], ['Solucion', 'Solución', 'texto'], ['Avisos', 'Avisos', 'texto']]],
   ];
+  // Solo llega si el servidor dice bitacora: true (equipo de Incidentes).
+  var GRUPO_BITACORA = ['Bitácora (equipo de Incidentes)', [['BitacoraIM', 'Bitácora IM', 'texto'], ['Observaciones', 'Observaciones', 'texto']]];
 
   function enLista(lista, clave) { return !!lista && lista.indexOf(clave) >= 0; }
 
@@ -719,14 +772,18 @@
     return html;
   }
 
-  function pintarDetalleHistorico(d) {
+  function htmlGrupoHistorico(r, g) {
+    return '<h4>' + esc(g[0]) + '</h4><dl class="inc-campos">' + g[1].map(function (c) {
+      return '<dt>' + esc(c[1]) + '</dt><dd>' + valorHistorico(r, c) + '</dd>';
+    }).join('') + '</dl>';
+  }
+
+  function htmlDetalleHistorico(d) {
     var r = d.registro || {};
-    $('hd-titulo').innerHTML = '<span class="inc-hist-rotulo">Histórico</span> ' + esc(tiendaTexto(r)) + ' · ' + esc(fechaSinZona(r.FechaInicio));
-    var html = GRUPOS_HISTORICO.map(function (g) {
-      return '<h4>' + esc(g[0]) + '</h4><dl class="inc-campos">' + g[1].map(function (c) {
-        return '<dt>' + esc(c[1]) + '</dt><dd>' + valorHistorico(r, c) + '</dd>';
-      }).join('') + '</dl>';
-    }).join('');
+    var html = '<h4 class="inc-hist-exp-tit"><span class="inc-hist-rotulo">Histórico</span> ' + esc(tiendaTexto(r)) + ' · ' + esc(fechaSinZona(r.FechaInicio)) + '</h4>';
+    html += GRUPOS_HISTORICO.map(function (g) { return htmlGrupoHistorico(r, g); }).join('');
+    html += d.bitacora === true ? htmlGrupoHistorico(r, GRUPO_BITACORA)
+      : '<p class="inc-nota">La bitácora IM y las observaciones solo las ve el equipo de Incidentes.</p>';
     html += '<h4>Procedencia</h4><dl class="inc-campos">' +
       '<dt>Origen</dt><dd>' + esc('Excel: hoja ' + (r.Hoja || NULO) + ', fila ' + (r.Fila != null ? r.Fila : NULO)) + '</dd>' +
       '<dt>Fuente</dt><dd>' + esc(r.Fuente || NULO) + '</dd>' +
@@ -745,22 +802,55 @@
         }).join('') + '</tbody></table></div>'
       : '<p class="inc-nota">Sin tickets ligados a este registro.</p>';
     html += '<p class="inc-nota">Solo se listan los tickets ligados al registro en el Excel; puede haber otros que no se ligaron.</p>';
-    $('hd-cuerpo').innerHTML = html;
+    return html;
   }
 
-  function abrirDetalleHistorico(id) {
-    histDetalleAbierto = id;
-    var caja = $('hist-detalle');
-    caja.hidden = false;
-    $('hd-titulo').textContent = 'Histórico';
-    $('hd-cuerpo').innerHTML = '<p class="inc-nota">Cargando…</p>';
-    caja.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // Quita la fila expandida y devuelve su chevron a cerrado. Una respuesta
+  // que llegue despues ya no encuentra su turno y se descarta.
+  function cerrarDetalleHistorico() {
+    histDetTurno++;
+    histAbierto = null;
+    var tbody = $('hist-tbody');
+    var exp = tbody.querySelector('tr.inc-hist-exp');
+    if (exp) exp.parentNode.removeChild(exp);
+    Array.prototype.forEach.call(tbody.querySelectorAll('tr.inc-hist-fila.abierta'), function (tr) {
+      tr.classList.remove('abierta');
+      var b = tr.querySelector('[data-hist-exp]');
+      if (b) { b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', 'Ver detalle del registro ' + tr.getAttribute('data-id')); }
+    });
+  }
+
+  // La misma fila la pliega; otra la reemplaza.
+  function alternarDetalleHistorico(fila) {
+    var id = fila.getAttribute('data-id');
+    var mismo = histAbierto === id;
+    cerrarDetalleHistorico();
+    if (mismo) return null;
+    histAbierto = id;
+    var turno = histDetTurno;
+    fila.classList.add('abierta');
+    var b = fila.querySelector('[data-hist-exp]');
+    if (b) { b.setAttribute('aria-expanded', 'true'); b.setAttribute('aria-label', 'Ocultar detalle del registro ' + id); }
+    var tr = document.createElement('tr'), td = document.createElement('td'), caja = document.createElement('div');
+    tr.className = 'inc-hist-exp';
+    td.colSpan = COLUMNAS_HISTORICO;
+    caja.id = 'inc-hist-exp-' + id;
+    caja.className = 'inc-hist-exp-caja';
+    caja.setAttribute('role', 'region');
+    caja.setAttribute('aria-label', 'Detalle del registro ' + id);
+    caja.setAttribute('aria-busy', 'true');
+    caja.innerHTML = '<p class="inc-nota">Cargando…</p>';
+    td.appendChild(caja);
+    tr.appendChild(td);
+    fila.parentNode.insertBefore(tr, fila.nextSibling);
     return pedir(API_HISTORICO_DETALLE + '?id=' + encodeURIComponent(id)).then(function (r) {
-      if (histDetalleAbierto !== id) return;
-      pintarDetalleHistorico(r.datos || {});
+      if (turno !== histDetTurno) return;
+      caja.innerHTML = htmlDetalleHistorico(r.datos || {});
+      caja.removeAttribute('aria-busy');
     }, function (err) {
-      if (histDetalleAbierto !== id) return;
-      $('hd-cuerpo').innerHTML = '<p class="inc-nota">' + esc(
+      if (turno !== histDetTurno) return;
+      caja.removeAttribute('aria-busy');
+      caja.innerHTML = '<p class="inc-nota inc-error-detalle">' + esc(
         err.estado === 404 ? 'El registro ya no existe en el histórico.'
           : err.estado === 403 ? 'Tu cuenta no tiene acceso al histórico de incidentes.'
             : 'No se pudo cargar el registro: ' + err.message) + '</p>';
@@ -825,17 +915,18 @@
     $('vista-vivo').addEventListener('click', function () { ponerVista(false); });
     $('vista-hist').addEventListener('click', function () { ponerVista(true); });
     $('vistas').addEventListener('keydown', teclaVistas);
-    $('hist-form').addEventListener('submit', function (ev) { ev.preventDefault(); cargarHistorico(); });
-    $('hist-reintentar').addEventListener('click', cargarHistorico);
-    var abrirHist = function (ev) {
-      var tr = ev.target.closest && ev.target.closest('tr[data-id]');
-      if (tr) abrirDetalleHistorico(Number(tr.getAttribute('data-id')));
-    };
-    $('hist-tbody').addEventListener('click', abrirHist);
-    $('hist-tbody').addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrirHist(ev); }
+    $('hist-form').addEventListener('submit', function (ev) { ev.preventDefault(); buscarHistorico(); });
+    // Reintentar repite la ultima consulta (misma pagina); sin una, busca.
+    $('hist-reintentar').addEventListener('click', function () { cargarHistorico(histPagina); });
+    $('hist-ant').addEventListener('click', function () { cambiarPaginaHistorico(-1); });
+    $('hist-sig').addEventListener('click', function () { cambiarPaginaHistorico(1); });
+    // Clic en la fila o en su chevron (Enter / espacio llegan como clic al
+    // boton). Dentro del detalle expandido no pliega: se puede seleccionar texto.
+    $('hist-tbody').addEventListener('click', function (ev) {
+      if (!ev.target.closest || ev.target.closest('tr.inc-hist-exp')) return;
+      var tr = ev.target.closest('tr.inc-hist-fila');
+      if (tr) alternarDetalleHistorico(tr);
     });
-    $('hd-cerrar').addEventListener('click', function () { histDetalleAbierto = null; $('hist-detalle').hidden = true; });
   }
 
   var arrancado = false;

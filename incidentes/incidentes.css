@@ -133,13 +133,37 @@ header.top #inc-estado:empty { display: none; }
 .inc-hist-filtros input { padding: 6px 8px; border: 1px solid var(--ctrl-line, var(--line)); border-radius: 6px; font: inherit; }
 #inc-hist-error[hidden], #inc-hist-sinfecha[hidden] { display: none; }
 #inc-hist-estado:empty { display: none; }
-#inc-hist-tabla tbody tr { cursor: pointer; }
-#inc-hist-tabla tbody tr:hover, #inc-hist-tabla tbody tr:focus { background: var(--g-50); outline: none; }
-#inc-hist-tabla tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#inc-hist-tabla tbody tr.inc-hist-fila { cursor: pointer; }
+#inc-hist-tabla tbody tr.inc-hist-fila:hover, #inc-hist-tabla tbody tr.inc-hist-fila.abierta { background: var(--g-50); }
 #inc-hist-tabla .num { text-align: right; }
 #inc-hist-tabla td { vertical-align: top; }
 .inc-fecha { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.inc-hist-detalle .inc-tabla-caja { margin-top: 4px; }
+/* Detalle expandido debajo de su fila: chevron que gira con aria-expanded,
+   como la cola de Solicitudes de cambio (admin/iniciativas.css, .ini-sol-*);
+   copiado porque esa hoja no se carga en esta pestaña. */
+#inc-hist-tabla .inc-chev-col { width: 28px; padding-left: 4px; padding-right: 0; }
+.inc-chev {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-xs, 4px);
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.inc-chev:hover { background: var(--g-50); color: var(--accent-ink); }
+.inc-chev:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.inc-chev-ico {
+  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; transition: transform .18s ease;
+}
+.inc-chev[aria-expanded="true"] .inc-chev-ico { transform: rotate(90deg); color: var(--accent-ink); }
+#inc-hist-tabla tr.inc-hist-fila.abierta > td { border-bottom-color: transparent; }
+#inc-hist-tabla tr.inc-hist-exp > td { padding: 0 6px 14px 34px; background: transparent; cursor: auto; }
+.inc-hist-exp-caja { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; }
+.inc-hist-exp-caja h4.inc-hist-exp-tit { margin-top: 4px; }
+.inc-hist-exp-caja .inc-tabla-caja { margin-top: 4px; }
+.inc-error-detalle { color: var(--rojo); }
+.inc-hist-paginas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.inc-hist-paginas[hidden] { display: none; }
+.inc-hist-pagina { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.inc-hist-paginas button[disabled] { opacity: .45; cursor: default; }
 .inc-no-revisado { font-style: italic; color: var(--rojo); }
 /* .btn fija display: sin esto hidden no esconde Actualizar en la vista historica. */
 #inc-btn-actualizar[hidden], #inc-estado[hidden] { display: none; }

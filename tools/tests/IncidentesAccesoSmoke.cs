@@ -192,6 +192,9 @@ public static class IncidentesAccesoSmoke
         Check("H historico hasta < desde = 400", 400, Correr(new IncidentesHistoricoLista(), Lector, "GET", "desde=2026-02-01&hasta=2026-01-01", true, out cuerpo));
         Check("H historico 401 dias = 400", 400, Correr(new IncidentesHistoricoLista(), Lector, "GET", "desde=2025-01-01&hasta=2026-02-05", true, out cuerpo));
         Check("H historico texto de 101 = 400", 400, Correr(new IncidentesHistoricoLista(), Lector, "GET", "desde=2026-01-01&hasta=2026-01-31&texto=" + new string('a', 101), true, out cuerpo));
+        foreach (var mala in new[] { "0", "-2", "x", "100001" })
+            Check("H historico pagina=" + mala + " = 400 antes de la base", 400,
+                  Correr(new IncidentesHistoricoLista(), Lector, "GET", "desde=2026-01-01&hasta=2026-01-31&pagina=" + mala, true, out cuerpo));
         Check("H historico POST = 405", 405, Correr(new IncidentesHistoricoLista(), Lector, "POST", "", true, out cuerpo));
         Check("H historico POST de otro sitio = 403", 403, Correr(new IncidentesHistoricoLista(), Lector, "POST", "", false, out cuerpo));
         Check("H historico detalle POST = 405", 405, Correr(new IncidentesHistoricoDetalle(), Lector, "POST", "id=1", true, out cuerpo));
@@ -205,8 +208,8 @@ public static class IncidentesAccesoSmoke
         // ---- P matriz de permisos
         var esperado = new Dictionary<string, string>
         {
-            { "LECTOR", "ver" }, { "RESPONDEDOR", "ver,actualizar" }, { "COORDINADOR", "ver,crear,actualizar,asignar" },
-            { "ADMIN", "ver,crear,actualizar,asignar,administrarRoles" }, { "", "" }, { "ADM", "" }, { "lector", "" },
+            { "LECTOR", "ver" }, { "RESPONDEDOR", "ver,actualizar" }, { "COORDINADOR", "ver,crear,actualizar,asignar,verBitacoraHistorica" },
+            { "ADMIN", "ver,crear,actualizar,asignar,administrarRoles,verBitacoraHistorica" }, { "", "" }, { "ADM", "" }, { "lector", "" },
         };
         foreach (var par in esperado)
         {

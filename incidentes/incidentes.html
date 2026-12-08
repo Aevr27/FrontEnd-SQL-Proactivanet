@@ -274,6 +274,7 @@
         <table id="inc-hist-tabla" hidden>
           <thead>
             <tr>
+              <th scope="col" class="inc-chev-col" aria-label="Detalle"></th>
               <th scope="col">Fecha inicio</th>
               <th scope="col">Fecha fin</th>
               <th scope="col" class="num">Duración (min)</th>
@@ -290,17 +291,15 @@
           <tbody id="inc-hist-tbody"></tbody>
         </table>
       </div>
+      <!-- 100 por pagina; las corta el servidor. El detalle de un registro se
+           abre en una fila debajo del suyo (incidentes.js). -->
+      <nav class="inc-hist-paginas" id="inc-hist-paginas" aria-label="Páginas del histórico" hidden>
+        <button type="button" class="btn linea chico" id="inc-hist-ant">Anterior</button>
+        <span class="inc-hist-pagina" id="inc-hist-pagina" aria-live="polite"></span>
+        <button type="button" class="btn linea chico" id="inc-hist-sig">Siguiente</button>
+      </nav>
       <div class="vacio" id="inc-hist-vacio" hidden></div>
       <p class="inc-nota" id="inc-hist-sinfecha" hidden></p>
-    </section>
-
-    <!-- Distinto del detalle en vivo: los ids son de otra tabla (crit). -->
-    <section class="card inc-detalle inc-hist-detalle" id="inc-hist-detalle" aria-labelledby="inc-hd-titulo" hidden>
-      <div class="inc-cab">
-        <h3 id="inc-hd-titulo">Histórico</h3>
-        <button type="button" class="btn linea chico" id="inc-hd-cerrar">Cerrar</button>
-      </div>
-      <div id="inc-hd-cuerpo"></div>
     </section>
     </div>
 

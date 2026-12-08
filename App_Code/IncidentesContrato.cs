@@ -40,6 +40,11 @@ public enum AccionIncidentes
     Actualizar,
     Asignar,
     AdministrarRoles,
+    // BitacoraIM y Observaciones del historico (crit): solo el equipo, los
+    // roles que registran incidentes. inc.usp_Historico_Detalle (sql/57)
+    // aplica la misma regla con @Actor; el sitio la repite por si la base
+    // aun no tiene sql/57.
+    VerBitacoraHistorica,
 }
 
 public static class PermisosIncidentes
@@ -53,7 +58,8 @@ public static class PermisosIncidentes
             case AccionIncidentes.Ver: return true;
             case AccionIncidentes.Actualizar: return rol != RolIncidentes.Lector;
             case AccionIncidentes.Crear:
-            case AccionIncidentes.Asignar: return rol == RolIncidentes.Coordinador || rol == RolIncidentes.Admin;
+            case AccionIncidentes.Asignar:
+            case AccionIncidentes.VerBitacoraHistorica: return rol == RolIncidentes.Coordinador || rol == RolIncidentes.Admin;
             case AccionIncidentes.AdministrarRoles: return rol == RolIncidentes.Admin;
             default: return false;
         }

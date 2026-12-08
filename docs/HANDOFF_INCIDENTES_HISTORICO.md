@@ -18,6 +18,12 @@ que pegó el usuario; **[no verificado]** = supuesto o pendiente de comprobar.
 > (50 000 caracteres, recortado con aviso) es una decisión nueva, porque
 > los largos reales no están verificados. Cuando se cierre §3.5 y §11, este
 > archivo se puede borrar.
+>
+> **2026-12-08, en `claude-branch` (sin commit):** páginas de 100 en SQL,
+> detalle expandible debajo de su fila y `BitacoraIM` / `Observaciones` solo
+> para el equipo (D-12). Propuesta `sql/57` (§3.6), **no aplicada en QA**;
+> §3.1, §3.2 y la interfaz de §8 describen lo de sql/52 y lo que la
+> sustituye se marca ahí.
 
 ---
 
@@ -150,6 +156,34 @@ antes que 56). Importa para un ambiente nuevo (producción) si el orden es
 otro. Corregirlo es un cambio de migración: proponerlo aparte, con
 aprobación explícita del usuario. Para las pruebas, aplicar en el orden real
 de QA (ver §14).
+
+### 3.6 sql/57: páginas y bitácora del equipo (propuesta, NO aplicada en QA)
+
+Archivos: `sql/57_incidentes_historico_pagina_bitacora.sql` y su rollback.
+`ALTER` de los dos procedimientos; 0 tablas, 0 datos, sin GRANT. La guarda
+exige el texto de sql/52 (huella SHA2_256 sin espacios) y el índice
+`UX_crit_Incidente_HojaFila` único y sin filtro.
+
+- `usp_Historico_Listar @Pagina int = NULL`. Con valor: 100 por página,
+  `OFFSET/FETCH` después de filtrar; `< 1` = `51642` (400); más allá de la
+  última = la última. Resumen: `Total` (del filtro activo), `Pagina`,
+  `Paginas`, `PorPagina`, `SinFecha`. Sin `@Pagina`: el contrato de §3.1
+  (TOP 500, `Maximo`), solo para que el sitio anterior siga listando entre
+  la migración y el despliegue; el sitio nuevo siempre manda `@Pagina`.
+- Orden en los dos modos: `FechaInicio DESC, IncidenteId DESC, Hoja, Fila`.
+  Que `IncidenteId` sea único **no está verificado en QA**; `(Hoja, Fila)`
+  sí es único, así que la tupla no se repite y las páginas no repiten ni
+  pierden filas mientras los datos no cambien.
+- `usp_Historico_Detalle`: `BitacoraIM` y `Observaciones` salen del
+  resultado 1 y van en un **resultado 3** que solo existe si
+  `inc.tvf_Acceso(@Actor)` da `COORDINADOR` o `ADMIN` (el ADM global es
+  `ADMIN`). Son los roles que registran incidentes
+  (`PermisosIncidentes`: `Crear`); `LECTOR` y `RESPONDEDOR` no lo reciben.
+- El sitio (`IncidentesHistorico.ArmarDetalle`) además quita los dos campos
+  si la acción `VerBitacoraHistorica` no se cumple con el rol del request;
+  `bitacora: true` en la respuesta solo si de verdad se entregan.
+- Despliegue: **primero 57**, después el sitio (contra sql/52 el sitio nuevo
+  no lista: 8145). Rollback: 57R deja el texto de sql/52.
 
 ## 4. Objetos de base y esquemas verificados
 
@@ -288,10 +322,14 @@ tarjeta propia:
 - Tabla: Fecha inicio, Fecha fin, Duración (min), Tipo, Severidad, Estado,
   Tienda (número y nombre), Aplicación, Categoría, Ticket padre, Tickets.
   Total: "Se muestran N de T; acota el periodo o la búsqueda" si T > N.
+  (Con sql/57: "Página p de n · T registros", Anterior / Siguiente con los
+  filtros de la última búsqueda; Buscar vuelve a la página 1.)
   Si `SinFecha > 0`: nota "X registros sin fecha de inicio no aparecen en
   ningún periodo".
 - Detalle: panel propio (`inc-hist-detalle`), distinto del detalle en vivo
-  (los ids son de otra tabla). Título "Histórico · <Tienda> · <fecha>".
+  (los ids son de otra tabla). (Con sql/57: fila expandida debajo de la
+  suya, una a la vez, pedida al abrirla; la bitácora va en su propio grupo
+  solo con `bitacora: true`.) Título "Histórico · <Tienda> · <fecha>".
   Campos agrupados (identificación, tiempos, clasificación, texto libre,
   procedencia "Excel: hoja <Hoja>, fila <Fila>"). Texto libre con
   `textContent`/`Escape.escapar`, saltos de línea preservados. Campos en
@@ -450,6 +488,8 @@ Ninguna prueba de LocalDB vale como validación en QA o producción.
 | Código de `incident-management` desplegado en el sitio de QA | **no verificado** | — |
 | `IncidentesHabilitado` en el Web.config de QA | **no verificado** | — |
 | Producción | nada aplicado ni desplegado | — |
+| sql/57 (páginas, bitácora del equipo) | **propuesta; no aplicada en QA** | LocalDB: `IncidentesHistoricoCentralSqlLocalDbSmoke` |
+| `IncidenteId` único en `crit.Incidente` | **no verificado** (el orden de sql/57 no depende de ello) | — |
 
 Comprobación en QA (solo lectura, la corre el usuario):
 
@@ -460,4 +500,19 @@ SELECT HAS_PERMS_BY_NAME(N'inc.usp_Historico_Listar', N'OBJECT', N'EXECUTE'),
        HAS_PERMS_BY_NAME(N'inc.usp_Historico_Detalle', N'OBJECT', N'EXECUTE');
 REVERT;
 EXEC inc.usp_Historico_Listar @Actor = N'SORIANA\T_ANDRESVR', @Desde = '2025-12-07', @Hasta = '2026-12-08';
+```
+
+Antes de sql/57 (solo lectura): huellas que su guarda espera, el índice del
+desempate y si `IncidenteId` se repite.
+
+```sql
+SELECT h.Objeto, Igual = CASE WHEN HASHBYTES('SHA2_256', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto))),
+         CHARINDEX(h.Cabecera, CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto)))), 2147483647),
+         NCHAR(13), N''), NCHAR(10), N''), NCHAR(9), N''), N' ', N'')) = h.Huella THEN 1 ELSE 0 END
+FROM (VALUES (N'inc.usp_Historico_Listar', N'PROCEDURE inc.usp_Historico_Listar', 0xE465484DFD4A384A14C527880730423647BE2E51100888D3DEE92AA414821EEC),
+             (N'inc.usp_Historico_Detalle', N'PROCEDURE inc.usp_Historico_Detalle', 0xFCB5FCEA990AB353F4486FEB34AB2BDBBE897E160A7C6D2A1D2A79CA431CC89F)) AS h (Objeto, Cabecera, Huella);
+SELECT x.name, x.is_unique, x.is_primary_key, x.has_filter, Columna = COL_NAME(c.object_id, c.column_id), c.key_ordinal
+FROM sys.indexes AS x JOIN sys.index_columns AS c ON c.object_id = x.object_id AND c.index_id = x.index_id
+WHERE x.object_id = OBJECT_ID(N'crit.Incidente') ORDER BY x.name, c.key_ordinal;
+SELECT Repetidos = COUNT(*) - COUNT(DISTINCT IncidenteId) FROM crit.Incidente;
 ```

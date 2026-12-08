@@ -4,9 +4,10 @@
 // final). Nunca toca la VM, QA ni Tickets_Proactivanet.
 //
 // Las migraciones se aplican en el orden real de QA: 51 -> 51P -> 52 -> 53
-// -> 54 -> 55 -> 56. IncidentesHistoricoSqlLocalDbSmoke prueba 52 sola con
-// los roles viejos de sql/51; esta, el acceso como esta hoy en QA. (52
-// aplicada DESPUES de 56 no es este caso: ver la postcondicion de sql/52.)
+// -> 54 -> 55 -> 56, y despues la propuesta 57 (paginas y bitacora del
+// equipo; NO aplicada en QA). IncidentesHistoricoSqlLocalDbSmoke prueba 52
+// sola con los roles viejos de sql/51; esta, el acceso como esta hoy en QA.
+// (52 aplicada DESPUES de 56 no es este caso: ver la postcondicion de sql/52.)
 //
 // crit.Incidente / crit.TicketMA con las columnas que dio
 // diag_crit_historico.sql en QA; la cuenta del sitio (PROACTIVANETAD) es
@@ -21,12 +22,21 @@
 //   C  la clase del sitio (IncidentesHistorico) contra la base: hasta
 //      incluido, fechas sin Z, contraseñas tapadas en el JSON, errores a HTTP.
 //   S  separacion: el resumen en vivo no cambia ni cuenta el historico.
+//   G  paginas de 100 en la base (sql/57): filtros antes de paginar, ultima
+//      incompleta, vacia, fuera de rango, sin repetidos ni faltantes con
+//      empates de FechaInicio; sin @Pagina, el contrato de sql/52.
+//   B  bitacora (BitacoraIM, Observaciones) solo para el equipo: base,
+//      clase y handler de punta a punta; parametros del navegador no
+//      cuentan; rol que no se puede leer = 403 sin datos.
+//   R  57R devuelve sql/52 tal cual y 57 se vuelve a aplicar; solo lectura.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
 //       /r:System.Web.dll /r:System.Web.Extensions.dll /r:System.Configuration.dll App_Code\*.cs
+//   (los .ashx sin su primera linea, <%@ WebHandler %>, como h_historico.cs y h_historico_detalle.cs)
 //   csc /nologo /out:IncidentesHistoricoCentralSqlLocalDbSmoke.exe /r:adm.dll /r:System.dll /r:System.Data.dll ^
-//       /r:System.Web.Extensions.dll tools\tests\IncidentesHistoricoCentralSqlLocalDbSmoke.cs
+//       /r:System.Web.dll /r:System.Web.Extensions.dll tools\tests\IncidentesHistoricoCentralSqlLocalDbSmoke.cs ^
+//       h_historico.cs h_historico_detalle.cs
 //   IncidentesHistoricoCentralSqlLocalDbSmoke.exe
 using System;
 using System.Collections.Generic;
@@ -35,8 +45,16 @@ using System.Data.SqlClient;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Security.Principal;
 using System.Text.RegularExpressions;
+using System.Web;
 using System.Web.Script.Serialization;
+
+sealed class AutorizacionQueFalla : IFuenteAutorizacion
+{
+    public AutorizacionCuenta De(string cuenta) { throw new InvalidOperationException("sin base"); }
+}
 
 public static class IncidentesHistoricoCentralSqlLocalDbSmoke
 {
@@ -46,6 +64,7 @@ public static class IncidentesHistoricoCentralSqlLocalDbSmoke
     const string Gestor = @"SORIANA\T_MOD";          // INICIATIVAS.GESTOR (siembra 53 + 55)
     const string Lector = @"SORIANA\T_LECTOR";
     const string Coord = @"SORIANA\T_COORD";
+    const string Resp = @"SORIANA\T_RESP";
     const string Glpi = @"SORIANA\T_GLPI";
     const string Baja = @"SORIANA\T_BAJA";
     const string Nadie = @"SORIANA\T_NADIE";
@@ -177,6 +196,10 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
             Fila(cn, 7, "2026-03-01T00:00:00", false, "Primer segundo", null);
             for (var i = 0; i < 510; i++)
                 Fila(cn, 1000 + i, new DateTime(2025, 6, 1).AddMinutes(i * 60).ToString("s", CultureInfo.InvariantCulture), false, "Masiva " + i, null);
+            // 250 con la MISMA FechaInicio: el orden entre paginas depende del desempate.
+            for (var i = 0; i < 250; i++)
+                Fila(cn, 5000 + i, "2024-01-15T10:00:00", false, "Empate " + i, null);
+            Exec(cn, "UPDATE crit.Incidente SET BitacoraIM = N'Revisar', Observaciones = N'NotaPrivadaXYZ; clave: Zx9q' WHERE IncidenteId = 1;");
             Exec(cn, "INSERT crit.TicketMA (CodigoTicket, FechaRegistro, Tienda, IncidenteId, Motivo, MotivoTienda, SinContacto, CargaId) VALUES " +
                      "(N'S2L-1', '2026-03-10T10:05:00', 123, 1, 'servidor', 'servidor', 0, 1), " +
                      "(N'S2L-2', '2026-03-10T10:07:00', 123, 1, 'servidor', 'servidor', 1, 1), " +
@@ -334,9 +357,14 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         // ---- M migraciones en el orden de QA
         Preparar();
         foreach (var m in new[] { "51_incidentes.sql", "51_incidentes_permisos.sql", "52_incidentes_historico.sql", "53_autorizacion_central.sql",
-                                  "54_incidentes_autorizacion_central.sql", "55_rol_gestor_iniciativas.sql", "56_incidentes_quitar_roles_viejos.sql" })
+                                  "54_incidentes_autorizacion_central.sql", "55_rol_gestor_iniciativas.sql", "56_incidentes_quitar_roles_viejos.sql",
+                                  Migracion57 })
             Check("M " + m, "sin error", Script(m));
-        Check("M inc con 17 objetos tras 56 (como QA)", "17", Uno("SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U','P','IF')"));
+        Check("M inc con 17 objetos tras 56 y 57 (57 no agrega)", "17", Uno("SELECT COUNT(*) FROM sys.objects WHERE schema_id = SCHEMA_ID(N'inc') AND type IN ('U','P','IF')"));
+        Check("M 57 otra vez: la guarda se niega (ya no es sql/52)", true, Script(Migracion57).StartsWith("50000:Migracion 57: 2 de los 2"));
+        Check("M 57 no tiene DML sobre tablas", false, Regex.IsMatch(Uno("SELECT OBJECT_DEFINITION(OBJECT_ID(N'inc.usp_Historico_Listar')) + OBJECT_DEFINITION(OBJECT_ID(N'inc.usp_Historico_Detalle'))"),
+                                                                    @"\b(INSERT|UPDATE|DELETE|MERGE|TRUNCATE)\b", RegexOptions.IgnoreCase));
+        var critAntes = Uno("SELECT CONVERT(varchar(20), COUNT(*)) + '/' + CONVERT(varchar(20), CHECKSUM_AGG(BINARY_CHECKSUM(IncidenteId, FechaInicio, BitacoraIM, Observaciones, Descripcion, Anulado))) FROM crit.Incidente");
         Check("M siguen los dos procedimientos del historico", "2", Uno("SELECT COUNT(*) FROM sys.procedures WHERE schema_id = SCHEMA_ID(N'inc') AND name LIKE N'usp[_]Historico[_]%'"));
         Exec(Base, "DENY SELECT ON SCHEMA::crit TO [PROACTIVANETAD];");
 
@@ -348,6 +376,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         }
         Check("prep LECTOR", "ok", Asignar(Global, Lector, new[] { "INCIDENTES" }, new[] { "INCIDENTES.LECTOR" }));
         Check("prep COORDINADOR", "ok", Asignar(Global, Coord, new[] { "INCIDENTES" }, new[] { "INCIDENTES.COORDINADOR" }));
+        Check("prep RESPONDEDOR", "ok", Asignar(Global, Resp, new[] { "INCIDENTES" }, new[] { "INCIDENTES.RESPONDEDOR" }));
         Check("prep GLPI.OPERADOR", "ok", Asignar(Global, Glpi, new[] { "GLPI" }, new[] { "GLPI.OPERADOR" }));
         Check("prep baja: alta", "ok", Asignar(Global, Baja, new[] { "INCIDENTES" }, new[] { "INCIDENTES.LECTOR" }));
         Check("prep baja: quitar", "ok", Asignar(Global, Baja, new[] { "INCIDENTES" }, new string[0]));
@@ -377,7 +406,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Listar(Lector, "2026-03-01", "2026-04-01", "Abc123");
         Check("L no busca en el texto libre", "", Ids());
         Listar(Lector, "2025-06-01", "2025-07-01", null);
-        Check("L tope 500, Total real", "500/510", Resultado.Tables[0].Rows.Count + "/" + Resultado.Tables[1].Rows[0]["Total"]);
+        Check("L sin @Pagina: contrato de sql/52 (tope 500, Total real)", "500/510/500", Resultado.Tables[0].Rows.Count + "/" + Resultado.Tables[1].Rows[0]["Total"] + "/" + Resultado.Tables[1].Rows[0]["Maximo"]);
         Check("D tickets ligados", "ok/2", Detalle(Lector, 1) + "/" + Resultado.Tables[1].Rows.Count);
         Check("D anulado = 51620", "51620", Detalle(Lector, 2));
         Check("D inexistente = 51620", "51620", Detalle(Lector, 99999));
@@ -386,12 +415,12 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         var vivoAntes = ResumenVivo();
         string json;
         Dictionary<string, object> lista = null;
-        Check("C lista", "200", Http(() => lista = IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", null)), out json));
+        Check("C lista", "200", Http(() => lista = IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", null), 1), out json));
         Check("C hasta incluido (31 mar 23:59:59 si, 1 abr no)", "6,1,7", Ids((List<Dictionary<string, object>>)lista["registros"]));
         Check("C fecha sin Z", true, json.Contains("\"FechaInicio\":\"2026-03-31T23:59:59\""));
         Check("C ninguna fecha con Z", false, Regex.IsMatch(json, "\\d{2}:\\d{2}:\\d{2}Z"));
-        Check("C busqueda", "1", Ids((List<Dictionary<string, object>>)IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", " monterrey "))["registros"]));
-        Check("C detalle", "200", Http(() => IncidentesHistorico.Detalle(Lector, 1), out json));
+        Check("C busqueda", "1", Ids((List<Dictionary<string, object>>)IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", " monterrey "), 1)["registros"]));
+        Check("C detalle", "200", Http(() => IncidentesHistorico.Detalle(Lector, 1, false), out json));
         json = Regex.Unescape(json);
         Check("C contraseñas tapadas en el JSON", false, json.Contains("Abc123") || json.Contains("Q9w8e7"));
         Check("C etiqueta conservada", true, json.Contains("contraseña: ****") && json.Contains("password=****"));
@@ -400,14 +429,166 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("C bit como booleano", true, json.Contains("\"RespaldoFallo\":true"));
         Check("C hora (time) como hh:mm:ss", true, json.Contains("\"HoraIncidente\":\"10:00:00\""));
         Check("C fechas del detalle sin Z", true, json.Contains("\"FechaInicio\":\"2026-03-10T10:00:00\"") && json.Contains("\"CreadoEn\":\"2026-12-01T08:00:00\""));
-        Check("C sin rol = 403", "403/SinPermiso", Http(() => IncidentesHistorico.Detalle(Gestor, 1), out json));
-        Check("C sin rol en la lista = 403", "403/SinPermiso", Http(() => IncidentesHistorico.Listar(IniAdmin, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", null)), out json));
-        Check("C anulado = 404", "404/NoEncontrado", Http(() => IncidentesHistorico.Detalle(Lector, 2), out json));
-        Check("C 400 dias incluidos llega a la base y pasa", "200", Http(() => IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2025-02-25", "2026-03-31", null)), out json));
+        Check("C sin rol = 403", "403/SinPermiso", Http(() => IncidentesHistorico.Detalle(Gestor, 1, true), out json));
+        Check("C sin rol en la lista = 403", "403/SinPermiso", Http(() => IncidentesHistorico.Listar(IniAdmin, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", null), 1), out json));
+        Check("C anulado = 404", "404/NoEncontrado", Http(() => IncidentesHistorico.Detalle(Lector, 2, false), out json));
+        Check("C 400 dias incluidos llega a la base y pasa", "200", Http(() => IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2025-02-25", "2026-03-31", null), 1), out json));
+
+        Paginas();
+        Bitacora();
+        Handlers();
 
         // ---- S separacion
         Check("S el resumen en vivo no cambio", vivoAntes, ResumenVivo());
         Check("S el en vivo no cuenta el historico", "0/0/0/0/0", ResumenVivo());
-        Check("S crit intacto", "517", Uno("SELECT COUNT(*) FROM crit.Incidente"));
+        Check("S crit intacto (filas y contenido)", critAntes, Uno("SELECT CONVERT(varchar(20), COUNT(*)) + '/' + CONVERT(varchar(20), CHECKSUM_AGG(BINARY_CHECKSUM(IncidenteId, FechaInicio, BitacoraIM, Observaciones, Descripcion, Anulado))) FROM crit.Incidente"));
+        Check("S crit: 767 filas", "767", Uno("SELECT COUNT(*) FROM crit.Incidente"));
+
+        // ---- R rollback y reaplicar
+        Check("R 57R", "sin error", Script("57_incidentes_historico_pagina_bitacora_rollback.sql"));
+        Check("R tras 57R: sin @Pagina", "0", Uno("SELECT COUNT(*) FROM sys.parameters WHERE object_id = OBJECT_ID(N'inc.usp_Historico_Listar') AND name = N'@Pagina'"));
+        Check("R tras 57R: el detalle vuelve a dar la bitacora a todos (sql/52)", "ok/True", Detalle(Lector, 1) + "/" + Resultado.Tables[0].Columns.Contains("BitacoraIM"));
+        Check("R tras 57R: el sitio la sigue quitando a LECTOR", false, Json(IncidentesHistorico.Detalle(Lector, 1, false)).Contains("NotaPrivadaXYZ"));
+        Check("R tras 57R: el sitio nuevo no lista (falla cerrado, 8145)", "sql 8145", Http(() => IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", null), 1), out json));
+        Check("R 57R otra vez se niega", true, Script("57_incidentes_historico_pagina_bitacora_rollback.sql").StartsWith("50000:Rollback 57: 2 de los 2"));
+        Check("R 57 de nuevo", "sin error", Script(Migracion57));
+        Check("R 57 de nuevo: paginas", "ok/100", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 1) + "/" + Resultado.Tables[0].Rows.Count);
+    }
+
+    const string Migracion57 = "57_incidentes_historico_pagina_bitacora.sql";
+
+    static string ListarPagina(string actor, string desde, string hasta, string texto, int? pagina)
+    {
+        return Llamar("inc.usp_Historico_Listar", delegate (SqlCommand c)
+        {
+            c.Parameters.Add("@Actor", SqlDbType.NVarChar, 4000).Value = actor;
+            c.Parameters.Add("@Desde", SqlDbType.Date).Value = DateTime.Parse(desde, CultureInfo.InvariantCulture);
+            c.Parameters.Add("@Hasta", SqlDbType.Date).Value = DateTime.Parse(hasta, CultureInfo.InvariantCulture);
+            c.Parameters.Add("@Texto", SqlDbType.NVarChar, 4000).Value = (object)texto ?? DBNull.Value;
+            c.Parameters.Add("@Pagina", SqlDbType.Int).Value = (object)pagina ?? DBNull.Value;
+        });
+    }
+    static string Resumen()
+    {
+        var r = Resultado.Tables[1].Rows[0];
+        return r["Total"] + "/" + r["Pagina"] + "/" + r["Paginas"] + "/" + r["PorPagina"];
+    }
+    static string Json(object o) { return Regex.Unescape(new JavaScriptSerializer().Serialize(o)); }
+
+    // ---- G paginas (sql/57)
+    static void Paginas()
+    {
+        Check("G pagina 1: 100 filas", "ok/100/510/1/6/100", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 1) + "/" + Resultado.Tables[0].Rows.Count + "/" + Resumen());
+        var p1 = Ids();
+        Check("G pagina 1 empieza por la mas reciente", true, p1.StartsWith("1509,1508,"));
+        ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 2);
+        Check("G pagina 2: las siguientes 100", true, Ids().StartsWith("1409,") && Resultado.Tables[0].Rows.Count == 100);
+        Check("G ultima pagina incompleta (10)", "ok/10/510/6/6/100", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 6) + "/" + Resultado.Tables[0].Rows.Count + "/" + Resumen());
+        Check("G ultima: las 10 mas viejas", "1009,1008,1007,1006,1005,1004,1003,1002,1001,1000", Ids());
+        Check("G despues de la ultima = la ultima", "ok/10/510/6/6/100", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 999) + "/" + Resultado.Tables[0].Rows.Count + "/" + Resumen());
+        Check("G pagina 0 = 51642", "51642", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 0));
+        Check("G pagina negativa = 51642", "51642", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, -3));
+        Check("G pagina enorme no desborda", "ok/6", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, int.MaxValue) + "/" + Resultado.Tables[1].Rows[0]["Pagina"]);
+        Check("G vacio: 0 filas, pagina 1 de 0", "ok/0/0/1/0/100", ListarPagina(Lector, "2020-01-01", "2020-02-01", null, 1) + "/" + Resultado.Tables[0].Rows.Count + "/" + Resumen());
+        Check("G sin rol = 51601 (antes de paginar)", "51601", ListarPagina(Gestor, "2025-06-01", "2025-07-01", null, 1));
+        // Filtro antes de paginar: "Masiva 50" casa 11 filas (50, 500..509).
+        Check("G total del filtro activo", "ok/11/11/1/1/100", ListarPagina(Lector, "2025-06-01", "2025-07-01", "Masiva 50", 1) + "/" + Resultado.Tables[0].Rows.Count + "/" + Resumen());
+        Check("G el filtro no se pierde en la pagina 2 (no hay)", "ok/11/1/1", ListarPagina(Lector, "2025-06-01", "2025-07-01", "Masiva 50", 2) + "/" + Resultado.Tables[1].Rows[0]["Total"] + "/" + Resultado.Tables[1].Rows[0]["Pagina"] + "/" + Resultado.Tables[1].Rows[0]["Paginas"]);
+        Check("G anulados no cuentan en el total", "ok/3", ListarPagina(Lector, "2026-03-01", "2026-04-01", null, 1) + "/" + Resultado.Tables[1].Rows[0]["Total"]);
+        Check("G SinFecha sigue en el resumen", "1", Resultado.Tables[1].Rows[0]["SinFecha"]);
+        Check("G columnas de la lista iguales a sql/52 (sin Hoja/Fila)", "False/False/True", Resultado.Tables[0].Columns.Contains("Hoja") + "/" + Resultado.Tables[0].Columns.Contains("Fila") + "/" + Resultado.Tables[0].Columns.Contains("TicketsMA"));
+
+        // 250 empates exactos de FechaInicio: tres paginas sin repetidos ni faltantes, y el mismo orden dos veces.
+        var vistos = new List<string>();
+        for (var p = 1; p <= 3; p++)
+        {
+            ListarPagina(Lector, "2024-01-15", "2024-01-16", null, p);
+            vistos.AddRange(Ids().Split(','));
+        }
+        Check("G empates: 250 en 3 paginas", "250/250", vistos.Count + "/" + vistos.Distinct().Count());
+        var otraVez = new List<string>();
+        for (var p = 1; p <= 3; p++) { ListarPagina(Lector, "2024-01-15", "2024-01-16", null, p); otraVez.AddRange(Ids().Split(',')); }
+        Check("G empates: mismo orden en otra lectura", string.Join(",", vistos), string.Join(",", otraVez));
+
+        // La clase del sitio: siempre pide pagina.
+        string json;
+        Dictionary<string, object> lista = null;
+        Check("G clase: pagina 2", "200", Http(() => lista = IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2025-06-01", "2025-06-30", null), 2), out json));
+        var res = (Dictionary<string, object>)lista["resumen"];
+        Check("G clase: 100 registros y resumen", "100/510/2/6/100", ((List<Dictionary<string, object>>)lista["registros"]).Count + "/" + res["Total"] + "/" + res["Pagina"] + "/" + res["Paginas"] + "/" + res["PorPagina"]);
+        Check("G clase: nunca el tope de 500", false, res.ContainsKey("Maximo"));
+    }
+
+    // ---- B bitacora del equipo (D-12)
+    static void Bitacora()
+    {
+        Check("B base: LECTOR no recibe el resultado de bitacora", "ok/2/False/False", Detalle(Lector, 1) + "/" + Resultado.Tables.Count + "/" +
+              Resultado.Tables[0].Columns.Contains("BitacoraIM") + "/" + Resultado.Tables[0].Columns.Contains("Observaciones"));
+        Check("B base: RESPONDEDOR tampoco", "ok/2", Detalle(Resp, 1) + "/" + Resultado.Tables.Count);
+        foreach (var q in new[] { Coord, Global })
+            Check("B base: " + q + " recibe bitacora y observaciones", "ok/3/Revisar/NotaPrivadaXYZ; clave: Zx9q", Detalle(q, 1) + "/" + Resultado.Tables.Count + "/" +
+                  Resultado.Tables[2].Rows[0]["BitacoraIM"] + "/" + Resultado.Tables[2].Rows[0]["Observaciones"]);
+        Check("B base: el resto del detalle igual para LECTOR (tickets)", "ok/2", Detalle(Lector, 1) + "/" + Resultado.Tables[1].Rows.Count);
+        Check("B base: sin rol sigue en 51601", "51601", Detalle(Nadie, 1));
+
+        Dictionary<string, object> d = null;
+        string json;
+        Check("B clase equipo", "200", Http(() => d = IncidentesHistorico.Detalle(Coord, 1, true), out json));
+        json = Regex.Unescape(json);
+        Check("B clase equipo: los dos campos y bitacora = true", true, json.Contains("\"BitacoraIM\":\"Revisar\"") && json.Contains("NotaPrivadaXYZ") && json.Contains("\"bitacora\":true"));
+        Check("B clase equipo: la contraseña de Observaciones tapada", true, json.Contains("clave: ****") && !json.Contains("Zx9q"));
+        Check("B clase LECTOR", "200", Http(() => d = IncidentesHistorico.Detalle(Lector, 1, false), out json));
+        json = Regex.Unescape(json);
+        Check("B clase LECTOR: sin los campos ni sus valores", false, json.Contains("BitacoraIM") || json.Contains("Observaciones") || json.Contains("NotaPrivadaXYZ"));
+        Check("B clase LECTOR: bitacora = false y el resto visible", true, json.Contains("\"bitacora\":false") && json.Contains("\"Solucion\"") && json.Contains("S2L-1"));
+        // El sitio cree que es equipo pero la base no (rol cambiado): gana el "no".
+        Check("B clase: equipo para el sitio, LECTOR para la base", "200", Http(() => d = IncidentesHistorico.Detalle(Lector, 1, true), out json));
+        Check("B ... sin valores y bitacora = false", true, !Regex.Unescape(json).Contains("NotaPrivadaXYZ") && json.Contains("\"bitacora\":false"));
+    }
+
+    // ---- B por el handler, de punta a punta: identidad de IIS, rol del modelo central.
+    static void Handlers()
+    {
+        AccesoIncidentes.LeerAjuste = delegate (string clave) { return "true"; };
+        string cuerpo;
+        Check("B handler LECTOR = 200", 200, Correr(new IncidentesHistoricoDetalle(), Lector, "id=1", out cuerpo));
+        cuerpo = Regex.Unescape(cuerpo);
+        Check("B handler LECTOR: sin bitacora ni observaciones", false, cuerpo.Contains("NotaPrivadaXYZ") || cuerpo.Contains("\"BitacoraIM\"") || cuerpo.Contains("\"Observaciones\""));
+        Check("B handler LECTOR: el resto del detalle", true, cuerpo.Contains("S2L-1") && cuerpo.Contains("contraseña: ****") && !cuerpo.Contains("Abc123"));
+        Correr(new IncidentesHistoricoDetalle(), Lector, "id=1&bitacora=1&verBitacora=true&rol=ADMIN&equipo=1", out cuerpo);
+        Check("B handler LECTOR con parametros inventados: igual", false, Regex.Unescape(cuerpo).Contains("NotaPrivadaXYZ"));
+        Correr(new IncidentesHistoricoDetalle(), Resp, "id=1", out cuerpo);
+        Check("B handler RESPONDEDOR: sin bitacora", false, Regex.Unescape(cuerpo).Contains("NotaPrivadaXYZ"));
+        foreach (var q in new[] { Coord, Global })
+        {
+            Check("B handler " + q + " = 200", 200, Correr(new IncidentesHistoricoDetalle(), q, "id=1", out cuerpo));
+            cuerpo = Regex.Unescape(cuerpo);
+            Check("B handler " + q + ": bitacora y observaciones (tapadas)", true, cuerpo.Contains("\"BitacoraIM\":\"Revisar\"") && cuerpo.Contains("NotaPrivadaXYZ; clave: ****") && cuerpo.Contains("\"bitacora\":true"));
+        }
+        Check("B handler sin rol = 403", 403, Correr(new IncidentesHistoricoDetalle(), Nadie, "id=1", out cuerpo));
+        Check("B handler sin rol: sin datos", false, cuerpo.Contains("registro") || cuerpo.Contains("NotaPrivadaXYZ"));
+        var fuente = AccesoModulo.Fuente;
+        AccesoModulo.Fuente = new AutorizacionQueFalla();
+        Check("B handler: rol que no se puede leer = 403 (equipo incluido)", 403, Correr(new IncidentesHistoricoDetalle(), Coord, "id=1", out cuerpo));
+        Check("B handler: ... sin datos", false, cuerpo.Contains("registro") || cuerpo.Contains("NotaPrivadaXYZ"));
+        AccesoModulo.Fuente = fuente;
+
+        Check("G handler pagina 2", 200, Correr(new IncidentesHistoricoLista(), Lector, "desde=2025-06-01&hasta=2025-06-30&pagina=2", out cuerpo));
+        Check("G handler: resumen de la pagina", true, cuerpo.Contains("\"Pagina\":2") && cuerpo.Contains("\"Paginas\":6") && cuerpo.Contains("\"Total\":510"));
+        Check("G handler sin pagina = la 1", true, Correr(new IncidentesHistoricoLista(), Lector, "desde=2025-06-01&hasta=2025-06-30", out cuerpo) == 200 && cuerpo.Contains("\"Pagina\":1"));
+        foreach (var mala in new[] { "0", "-1", "x", "1.5", "100001", "2147483648" })
+            Check("G handler pagina=" + mala + " = 400", 400, Correr(new IncidentesHistoricoLista(), Lector, "desde=2025-06-01&hasta=2025-06-30&pagina=" + mala, out cuerpo));
+    }
+
+    static int Correr(IHttpHandler h, string cuenta, string query, out string cuerpo)
+    {
+        var sw = new StringWriter();
+        var ctx = new HttpContext(new HttpRequest("x", "http://localhost/handlers/x.ashx", query), new HttpResponse(sw));
+        ctx.User = new GenericPrincipal(new GenericIdentity(cuenta, "Negotiate"), new string[0]);
+        HttpContext.Current = ctx;
+        h.ProcessRequest(ctx);
+        cuerpo = sw.ToString();
+        HttpContext.Current = null;
+        return ctx.Response.StatusCode;
     }
 }

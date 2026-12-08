@@ -6,6 +6,10 @@
 //   T  tapado: contraseñas sembradas en el texto del Excel no llegan al JSON;
 //      tiempo agotado = null + SinRevisar; otro error = 500 sin datos;
 //      textos enormes se recortan despues de tapar y se avisa.
+//   B  bitacora (BitacoraIM, Observaciones): solo con verBitacora; con la
+//      base en sql/52 (campos en el registro) o en sql/57 (tercer resultado);
+//      si el sitio o la base dicen que no, no sale.
+//   G  pagina: falta = 1; 0, negativos, basura y > MaxPagina = 400.
 //
 // Compilar y correr desde la raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -83,7 +87,7 @@ public static class IncidentesHistoricoSmoke
                             "BitacoraIM", "pwd: P4ss", "CausaIM", "secreto: S3cr3t", "OrigenDetalle", "clave temporal: Llave77",
                             "FechaInicio", "2026-03-10T10:00:00", "TicketsRelacionados", "S2L-1, S2L-2");
         var ticket = Fila("CodigoTicket", "S2L-1", "Motivo", "contraseña M0tivo9", "SinContacto", false);
-        var detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { registro }, new[] { ticket }));
+        var detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { registro }, new[] { ticket }), true);
         var json = Json(detalle);
         foreach (var s in secretos) Check("T " + s + " no llega al JSON", false, json.Contains(s));
         Check("T la etiqueta se conserva", true, json.Contains("contraseña: ****"));
@@ -102,7 +106,7 @@ public static class IncidentesHistoricoSmoke
             if (fila.ContainsKey("Descripcion")) { fila["Descripcion"] = null; r.Add("Descripcion"); }
             return r;
         };
-        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("IncidenteId", 1, "Descripcion", "contraseña: Abc123", "Solucion", "ok") }, new Dictionary<string, object>[0]));
+        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("IncidenteId", 1, "Descripcion", "contraseña: Abc123", "Solucion", "ok") }, new Dictionary<string, object>[0]), false);
         Check("T no revisado = null", "null", Registro(detalle)["Descripcion"] ?? "null");
         Check("T no revisado = nombrado", "Descripcion", string.Join(",", (List<string>)Registro(detalle)["SinRevisar"]));
         Check("T no revisado: el original no esta en el JSON", false, Json(detalle).Contains("Abc123"));
@@ -110,7 +114,7 @@ public static class IncidentesHistoricoSmoke
         // Cualquier otro error del tapado: 500 sin datos.
         IncidentesHistorico.Tapar = delegate (IDictionary<string, object> fila) { throw new InvalidOperationException("fallo del motor"); };
         string cuerpo;
-        var estado = Responder(() => IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("Descripcion", "contraseña: Abc123") }, new Dictionary<string, object>[0])), out cuerpo);
+        var estado = Responder(() => IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("Descripcion", "contraseña: Abc123") }, new Dictionary<string, object>[0]), false), out cuerpo);
         Check("T error del tapado = 500", 500, estado);
         Check("T error del tapado: sin datos ni el texto", false, cuerpo.Contains("Abc123") || cuerpo.Contains("Descripcion") || cuerpo.Contains("fallo del motor"));
         IncidentesHistorico.Tapar = OcultarClaves.Proteger;
@@ -118,15 +122,42 @@ public static class IncidentesHistoricoSmoke
         // Recorte: despues de tapar (la contraseña al final del texto no se
         // salva por quedar fuera del corte, ni una al inicio por el corte).
         var largo = "contraseña: Abc123 " + new string('x', IncidentesHistorico.MaxTextoCampo + 10);
-        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("Descripcion", largo, "Solucion", "corto") }, new Dictionary<string, object>[0]));
+        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("Descripcion", largo, "Solucion", "corto") }, new Dictionary<string, object>[0]), false);
         Check("T recorte al tope", IncidentesHistorico.MaxTextoCampo, ((string)Registro(detalle)["Descripcion"]).Length);
         Check("T recorte nombrado", "Descripcion", string.Join(",", (List<string>)Registro(detalle)["Recortados"]));
         Check("T recorte despues de tapar", true, ((string)Registro(detalle)["Descripcion"]).StartsWith("contraseña: ****"));
         var tres = new string('<', IncidentesHistorico.MaxTextoCampo);
-        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("Descripcion", tres, "Solucion", tres, "Observaciones", tres) }, new Dictionary<string, object>[0]));
+        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("Descripcion", tres, "Solucion", tres, "Observaciones", tres) }, new Dictionary<string, object>[0]), true);
         Check("T tres campos al tope, todo escapado: cabe en el JSON por omision", 200, Responder(() => detalle, out cuerpo));
 
-        Check("T detalle vacio = 404", 404, Estado(() => IncidentesHistorico.ArmarDetalle(Sets(new Dictionary<string, object>[0], new Dictionary<string, object>[0]))));
+        Check("T detalle vacio = 404", 404, Estado(() => IncidentesHistorico.ArmarDetalle(Sets(new Dictionary<string, object>[0], new Dictionary<string, object>[0]), false)));
+
+        // ---- B bitacora
+        Func<Dictionary<string, object>> conCampos = () => Fila("IncidenteId", 1, "Solucion", "ok", "BitacoraIM", "Revisar", "Observaciones", "NotaPrivada clave: Kk11");
+        var privado = Fila("BitacoraIM", "Aplica", "Observaciones", "Otra nota; password=Pp22");
+        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { conCampos() }, new Dictionary<string, object>[0]), false);
+        json = Json(detalle);
+        Check("B base en sql/52, no equipo: el sitio quita los dos campos", false, json.Contains("BitacoraIM") || json.Contains("Observaciones") || json.Contains("NotaPrivada"));
+        Check("B ... bitacora = false y el resto sigue", true, json.Contains("\"bitacora\":false") && json.Contains("\"Solucion\":\"ok\""));
+        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { conCampos() }, new Dictionary<string, object>[0]), true);
+        json = Json(detalle);
+        Check("B base en sql/52, equipo: los dos campos, tapados", true, json.Contains("\"BitacoraIM\":\"Revisar\"") && json.Contains("NotaPrivada clave: ****") && !json.Contains("Kk11") && json.Contains("\"bitacora\":true"));
+        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("IncidenteId", 1, "Solucion", "ok") }, new Dictionary<string, object>[0], new[] { privado }), true);
+        json = Json(detalle);
+        Check("B sql/57, equipo: el tercer resultado entra al registro, tapado", true, json.Contains("\"BitacoraIM\":\"Aplica\"") && json.Contains("password=****") && !json.Contains("Pp22") && json.Contains("\"bitacora\":true"));
+        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("IncidenteId", 1, "Solucion", "ok") }, new Dictionary<string, object>[0], new[] { Fila("BitacoraIM", "Aplica", "Observaciones", "Otra nota") }), false);
+        json = Json(detalle);
+        Check("B sql/57 manda la bitacora pero el sitio dice que no: no sale", false, json.Contains("Aplica") || json.Contains("Otra nota"));
+        detalle = IncidentesHistorico.ArmarDetalle(Sets(new[] { Fila("IncidenteId", 1, "Solucion", "ok") }, new Dictionary<string, object>[0]), true);
+        json = Json(detalle);
+        Check("B sql/57 dice que no (sin tercer resultado) y el sitio que si: bitacora = false", true, json.Contains("\"bitacora\":false") && !json.Contains("BitacoraIM"));
+
+        // ---- G pagina
+        Check("G pagina falta = 1", "1/1/1", IncidentesHistorico.Pagina(null) + "/" + IncidentesHistorico.Pagina("") + "/" + IncidentesHistorico.Pagina("  "));
+        Check("G pagina valida", "3/" + IncidentesHistorico.MaxPagina, IncidentesHistorico.Pagina(" 3 ") + "/" + IncidentesHistorico.Pagina(IncidentesHistorico.MaxPagina.ToString()));
+        foreach (var mala in new[] { "0", "-1", "x", "1.5", "+2", "1e2", "2147483648", (IncidentesHistorico.MaxPagina + 1).ToString() })
+            Check("G pagina '" + mala + "' = 400", 400, Estado(() => IncidentesHistorico.Pagina(mala)));
+        Check("G tamaño fijo 100", 100, IncidentesHistorico.PorPagina);
 
         Console.WriteLine(fallos == 0 ? "OK " + pasados : fallos + " FALLOS de " + (fallos + pasados));
         return fallos == 0 ? 0 : 1;

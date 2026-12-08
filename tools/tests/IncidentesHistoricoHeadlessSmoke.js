@@ -1,0 +1,181 @@
+// tools/tests/IncidentesHistoricoHeadlessSmoke.js - pestaña Histórico de
+// Incidentes en un Chrome de verdad (tools/tests/BancoHeadless.js; no escribe
+// en disco), con la pagina REAL incidentes/incidentes.html y un fetch de
+// mentira para la sesion y los dos handlers del historico.
+//
+//   G1-G6  paginas que corta el servidor: cada consulta lleva pagina=n y los
+//          filtros de la ULTIMA busqueda (no lo escrito sin buscar); Buscar
+//          vuelve a la 1; limites de anterior / siguiente; ultima parcial;
+//          vacio; nunca se pide la lista sin pagina.
+//   X1-X7  detalle en una fila debajo de la suya, pedido solo al abrirlo; uno
+//          a la vez; el mismo clic lo pliega; clic dentro no; error; cambiar
+//          de pagina lo cierra y una respuesta tardia no lo revive; tickets.
+//   B1-B2  bitacora: la seccion solo si el servidor dice bitacora: true.
+//
+//   node tools\tests\IncidentesHistoricoHeadlessSmoke.js   # sale 0 si todo paso
+//
+// Sin Chrome instalado dice SKIP y sale 0. Otra ruta: CHROME=<ruta>.
+'use strict';
+var Banco = require('./BancoHeadless');
+
+var fallos = 0;
+function Check(caso, esperado, obtenido) {
+  var e = JSON.stringify(esperado), o = JSON.stringify(obtenido);
+  var ok = e === o;
+  if (!ok) fallos++;
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + caso + (ok ? '' : '  esperado=' + e + '  obtenido=' + o));
+}
+if (!Banco.CHROME) { console.log('SKIP  sin Chrome/Edge (CHROME=<ruta> para indicar otro)'); process.exit(0); }
+
+// 234 registros sin texto (3 paginas: 100, 100, 34), 7 con "zeta", 0 con
+// otro texto. Ids del mas reciente (234) al mas viejo (1). El detalle 150
+// falla; el 140 tarda (para probar la respuesta que llega tarde).
+var ANTES = '<script>\n' +
+  'window.__urls = []; window.__detalles = [];\n' +
+  'var __equipo = /equipo=1/.test(location.search);\n' +
+  'function __resp(estado, j, ms) { return new Promise(function (r) { setTimeout(function () { r({ ok: estado < 400, status: estado,\n' +
+  '  text: function () { return Promise.resolve(JSON.stringify(j)); }, json: function () { return Promise.resolve(j); } }); }, ms || 10); }); }\n' +
+  'window.fetch = function (u) { u = String(u && u.url || u);\n' +
+  '  if (/incidentes_sesion\\.ashx/.test(u)) return __resp(200, { rol: "LECTOR", permisos: { ver: true } });\n' +
+  '  if (/incidentes_historico\\.ashx/.test(u)) { window.__urls.push(u.split("?")[1]);\n' +
+  '    var t = decodeURIComponent((/texto=([^&]*)/.exec(u) || [])[1] || ""), total = t ? (t === "zeta" ? 7 : 0) : 234;\n' +
+  '    var paginas = Math.ceil(total / 100), p = Math.min(Number((/pagina=(\\d+)/.exec(u) || [])[1]), Math.max(paginas, 1)), l = [];\n' +
+  '    for (var i = total - (p - 1) * 100; i > Math.max(0, total - p * 100); i--)\n' +
+  '      l.push({ IncidenteId: i, FechaInicio: "2026-03-10T10:00:00", FechaFin: null, DuracionMin: 30, Tipo: "Caida", Severidad: "S2",\n' +
+  '               Estado: "Resuelto", TiendaNumero: i, TiendaNombre: "Tienda " + i, Aplicacion: "POS", Categoria: "Red", TicketPadreCodigo: "IM" + i, TicketsMA: 1 });\n' +
+  '    return __resp(200, { registros: l, resumen: { Total: total, Pagina: p, Paginas: paginas, PorPagina: 100, SinFecha: 0 } }); }\n' +
+  '  if (/incidentes_historico_detalle\\.ashx/.test(u)) { var id = Number(/id=(\\d+)/.exec(u)[1]); window.__detalles.push(id);\n' +
+  '    if (id === 150) return __resp(500, { error: "Error interno.", tipo: "Error" });\n' +
+  '    var reg = { IncidenteId: id, TiendaNumero: id, TiendaNombre: "Tienda " + id, FechaInicio: "2026-03-10T10:00:00", Descripcion: "Caida del POS " + id,\n' +
+  '                Solucion: "Se reinicio; password=****", Hoja: "2026", Fila: id };\n' +
+  '    if (__equipo) { reg.BitacoraIM = "Revisar"; reg.Observaciones = "Nota del equipo " + id; }\n' +
+  '    return __resp(200, { registro: reg, bitacora: __equipo, tickets: [{ CodigoTicket: "S2L-" + id, FechaRegistro: "2026-03-10T10:05:00", Tienda: id, Motivo: "servidor", SinContacto: false }] },\n' +
+  '                  id === 140 ? 400 : 10); }\n' +
+  '  return __resp(500, { error: "sin datos en la prueba", tipo: "Error" }); };\n' +
+  'Element.prototype.scrollIntoView = function () {};\n' +
+  '</script>\n';
+
+function sonda() {
+  var R = [];
+  function espera(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function apunta(caso, v) { R.push([caso, v]); }
+  function $(id) { return document.getElementById('inc-' + id); }
+  function clic(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+  function filas() { return Array.prototype.map.call(document.querySelectorAll('#inc-hist-tbody tr.inc-hist-fila'), function (tr) { return Number(tr.getAttribute('data-id')); }); }
+  function fila(id) { return document.querySelector('#inc-hist-tbody tr.inc-hist-fila[data-id="' + id + '"]'); }
+  function chev(id) { return document.querySelector('#inc-hist-tbody [data-hist-exp="' + id + '"]'); }
+  function exp() { return document.querySelectorAll('#inc-hist-tbody tr.inc-hist-exp'); }
+  function ubicacion() {
+    var e = exp();
+    if (e.length !== 1) return { n: e.length };
+    var prev = e[0].previousElementSibling;
+    return { n: 1, despuesDe: prev ? Number(prev.getAttribute('data-id')) : null, colspan: e[0].firstElementChild.colSpan, columnas: prev ? prev.children.length : 0 };
+  }
+  function texto() { var e = exp(); return e.length ? e[0].textContent : ''; }
+  function pager() { return { visible: !$('hist-paginas').hidden, pagina: $('hist-pagina').textContent, ant: $('hist-ant').disabled, sig: $('hist-sig').disabled }; }
+  function buscar(t) { $('h-texto').value = t; $('hist-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }
+  (async function () {
+    try {
+      await espera(1500);
+      clic($('vista-hist'));
+      await espera(300);
+      apunta('inicio', { url: window.__urls[0], total: $('hist-total').textContent, filas: filas().length, primera: filas()[0], ultima: filas()[99],
+                         pager: pager(), detalles: window.__detalles.length, chevrones: document.querySelectorAll('#inc-hist-tbody .inc-chev').length });
+      clic(fila(234).children[3]);
+      apunta('cargando', { ubic: ubicacion(), texto: texto(), busy: exp()[0] && exp()[0].querySelector('[aria-busy="true"]') !== null });
+      await espera(150);
+      var caja = exp()[0] && exp()[0].querySelector('.inc-hist-exp-caja');
+      apunta('expandir', { ubic: ubicacion(), detalles: window.__detalles.slice(), aria: chev(234).getAttribute('aria-expanded'),
+                           controla: chev(234).getAttribute('aria-controls') === (caja && caja.id),
+                           tiene: ['Tienda 234', 'Caida del POS 234', 'S2L-234', 'Tickets ligados'].filter(function (t) { return texto().indexOf(t) < 0; }),
+                           tapado: texto().indexOf('password=****') >= 0, abierta: fila(234).classList.contains('abierta') });
+      apunta('bitacora', { seccion: texto().indexOf('Bitácora (equipo de Incidentes)') >= 0, valor: texto().indexOf('Nota del equipo 234') >= 0,
+                           aviso: texto().indexOf('solo las ve el equipo de Incidentes') >= 0 });
+      clic(chev(230));
+      await espera(150);
+      apunta('otra', { ubic: ubicacion(), a234: chev(234).getAttribute('aria-expanded'), a230: chev(230).getAttribute('aria-expanded'),
+                       abiertas: document.querySelectorAll('#inc-hist-tbody tr.inc-hist-fila.abierta').length });
+      clic(exp()[0].querySelector('dd'));
+      await espera(50);
+      apunta('dentro', exp().length);
+      clic(fila(230).children[2]);
+      await espera(50);
+      apunta('plegar', { n: exp().length, aria: chev(230).getAttribute('aria-expanded'), pedidos: window.__detalles.length });
+      clic(chev(150));
+      await espera(150);
+      apunta('error', { ubic: ubicacion(), msg: texto() });
+      // La respuesta del 140 tarda 400 ms; antes de que llegue, otra pagina.
+      clic(chev(140));
+      await espera(50);
+      clic($('hist-sig'));
+      await espera(600);
+      apunta('pag2', { url: window.__urls[1], total: $('hist-total').textContent, primera: filas()[0], n: filas().length, exp: exp().length,
+                       pager: pager(), aria: document.querySelectorAll('#inc-hist-tbody [aria-expanded="true"]').length });
+      // Escrito sin buscar: siguiente conserva los filtros de la busqueda.
+      $('h-texto').value = 'sin buscar';
+      clic($('hist-sig'));
+      await espera(300);
+      apunta('pag3', { url: window.__urls[2], filas: filas().length, primera: filas()[0], ultima: filas()[filas().length - 1], pager: pager() });
+      clic($('hist-ant'));
+      await espera(300);
+      apunta('volver', { url: window.__urls[3], pager: pager() });
+      clic(chev(100)); await espera(150);
+      buscar('zeta');
+      await espera(300);
+      apunta('filtro', { url: window.__urls[4], total: $('hist-total').textContent, filas: filas(), exp: exp().length, pager: pager() });
+      buscar('nada');
+      await espera(300);
+      apunta('vacio', { url: window.__urls[5], total: $('hist-total').textContent, tabla: $('hist-tabla').hidden,
+                        vacio: !$('hist-vacio').hidden && $('hist-vacio').textContent, pager: pager() });
+      apunta('urls', window.__urls.slice());
+    } catch (e) { apunta('error-sonda', String(e && e.stack || e)); }
+    var pre = document.createElement('pre'); pre.id = '__res';
+    pre.textContent = JSON.stringify({ r: R }); document.body.appendChild(pre);
+  })();
+}
+
+var paginas = { '/incidentes/__hist.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sonda) };
+
+Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1']).then(function (res) {
+  var L = Banco.mapa(res[0]), E = Banco.mapa(res[1]);
+  [['lector', res[0], L], ['equipo', res[1], E]].forEach(function (x) {
+    if (!x[1]) console.log('ERROR sin resultado de la sonda (' + x[0] + ')');
+    if (x[2]['error-sonda']) console.log('ERROR en la sonda (' + x[0] + '): ' + x[2]['error-sonda']);
+  });
+  var P = /^desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2}/;
+  var i = L.inicio || {};
+  Check('G1 al abrir: pagina=1 con el periodo', [true, true], [P.test(i.url || ''), /&pagina=1$/.test(i.url || '')]);
+  Check('G1 ...100 filas (234..135), "Página 1 de 3 · 234 registros", anterior deshabilitado; ningun detalle pedido',
+    { total: 'Página 1 de 3 · 234 registros', filas: 100, primera: 234, ultima: 135, pager: { visible: true, pagina: 'Página 1 de 3', ant: true, sig: false }, detalles: 0, chevrones: 100 },
+    { total: i.total, filas: i.filas, primera: i.primera, ultima: i.ultima, pager: i.pager, detalles: i.detalles, chevrones: i.chevrones });
+  Check('X1 clic en la fila: fila expandida debajo, todas las columnas, "Cargando…" mientras llega',
+    { ubic: { n: 1, despuesDe: 234, colspan: 12, columnas: 12 }, texto: 'Cargando…', busy: true }, L.cargando);
+  var x = L.expandir || {};
+  Check('X1 ...detalle pedido una vez (bajo demanda), con tickets y texto tapado; chevron y fila abiertos',
+    { ubic: { n: 1, despuesDe: 234, colspan: 12, columnas: 12 }, detalles: [234], aria: 'true', controla: true, tiene: [], tapado: true, abierta: true }, x);
+  Check('X2 otra fila: una sola abierta, debajo de la 230', { ubic: { n: 1, despuesDe: 230, colspan: 12, columnas: 12 }, a234: 'false', a230: 'true', abiertas: 1 }, L.otra);
+  Check('X3 clic dentro del detalle no lo pliega', 1, L.dentro);
+  Check('X4 el mismo registro otra vez lo pliega, sin pedir de nuevo', { n: 0, aria: 'false', pedidos: 2 }, L.plegar);
+  Check('X5 error del servidor: dentro de la fila', { ubic: { n: 1, despuesDe: 150, colspan: 12, columnas: 12 }, msg: 'No se pudo cargar el registro: Error interno.' }, L.error);
+  var p2 = L.pag2 || {};
+  Check('G2 siguiente: pagina=2 con los mismos filtros', [true, true, (i.url || '').replace('pagina=1', 'pagina=2')], [P.test(p2.url || ''), /&pagina=2$/.test(p2.url || ''), p2.url]);
+  Check('X6 cambiar de pagina cierra el detalle y la respuesta tardia (140) no lo revive',
+    { total: 'Página 2 de 3 · 234 registros', primera: 134, n: 100, exp: 0, pager: { visible: true, pagina: 'Página 2 de 3', ant: false, sig: false }, aria: 0 },
+    { total: p2.total, primera: p2.primera, n: p2.n, exp: p2.exp, pager: p2.pager, aria: p2.aria });
+  var p3 = L.pag3 || {};
+  Check('G3 lo escrito sin buscar no cuenta: pagina=3 con los filtros de la busqueda', (i.url || '').replace('pagina=1', 'pagina=3'), p3.url);
+  Check('G3 ultima pagina parcial (34), siguiente deshabilitado',
+    { filas: 34, primera: 34, ultima: 1, pager: { visible: true, pagina: 'Página 3 de 3', ant: false, sig: true } }, { filas: p3.filas, primera: p3.primera, ultima: p3.ultima, pager: p3.pager });
+  Check('G4 anterior: pagina=2', [(i.url || '').replace('pagina=1', 'pagina=2'), 'Página 2 de 3'], [(L.volver || {}).url, ((L.volver || {}).pager || {}).pagina]);
+  var f = L.filtro || {};
+  Check('G5 buscar: pagina 1 con el texto, cierra el detalle', [true, true, 'Página 1 de 1 · 7 registros', [7, 6, 5, 4, 3, 2, 1], 0],
+    [/texto=zeta/.test(f.url || ''), /&pagina=1$/.test(f.url || ''), f.total, f.filas, f.exp]);
+  Check('G5 una sola pagina: sin paginador', false, (f.pager || {}).visible);
+  Check('G6 vacio: aviso, sin tabla ni paginador', { total: '0 registros', tabla: true, vacio: 'Ningún registro en ese periodo con esa búsqueda.', visible: false },
+    { total: (L.vacio || {}).total, tabla: (L.vacio || {}).tabla, vacio: (L.vacio || {}).vacio, visible: ((L.vacio || {}).pager || {}).visible });
+  Check('G6 toda consulta lleva pagina (nunca la lista de 500 de antes)', [], (L.urls || ['sin urls']).filter(function (u) { return !/&pagina=\d+$/.test(u); }));
+  Check('B1 LECTOR (bitacora: false): sin seccion de bitacora, con el aviso', { seccion: false, valor: false, aviso: true }, L.bitacora);
+  Check('B2 equipo (bitacora: true): seccion con sus valores, sin el aviso', { seccion: true, valor: true, aviso: false }, E.bitacora);
+  console.log(fallos ? fallos + ' FALLO(S)' : 'TODO PASO');
+  process.exit(fallos ? 1 : 0);
+});

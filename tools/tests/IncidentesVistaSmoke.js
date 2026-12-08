@@ -1,7 +1,7 @@
 // Prueba de lo puro de incidentes/incidentes.js (IncidentesVista): fechas en
 // hora de Mexico sin importar la zona de esta maquina, consulta de filtros,
 // clases de severidad, aviso critico y lo del historico (fechas sin zona,
-// periodo, textos). Correr: node tools/tests/IncidentesVistaSmoke.js
+// periodo, paginas, textos). Correr: node tools/tests/IncidentesVistaSmoke.js
 'use strict';
 const path = require('path');
 require(path.join(__dirname, '..', '..', 'incidentes', 'incidentes.js'));
@@ -66,8 +66,18 @@ check('historico fecha faltante o imposible', ['Elige las dos fechas del periodo
 check('historico periodo por omision: 365 dias hasta hoy en Mexico', { desde: '2025-01-01', hasta: '2025-12-31' },
   V.periodoPorOmision(Date.parse('2026-01-01T02:30:00Z')));
 check('historico periodo por omision es valido', null, (function (p) { return V.errorPeriodo(p.desde, p.hasta); })(V.periodoPorOmision(Date.parse('2024-03-01T12:00:00Z'))));
-check('historico total con tope', 'Se muestran 500 de 812; acota el periodo o la búsqueda.', V.textoTotalHistorico(500, 812));
-check('historico total', ['1 registro', '0 registros', '7 registros'], [V.textoTotalHistorico(1, 1), V.textoTotalHistorico(0, 0), V.textoTotalHistorico(7, '7')]);
+check('historico consulta con pagina', 'desde=2026-01-01&hasta=2026-01-31&texto=x&pagina=3', V.consultaHistorico({ desde: '2026-01-01', hasta: '2026-01-31', texto: 'x' }, 3));
+check('historico consulta: pagina rara = 1', ['pagina=1', 'pagina=1', 'pagina=1', 'pagina=2'],
+  [0, -4, 'x', 2.7].map(function (p) { return V.consultaHistorico({ desde: 'a', hasta: 'b' }, p).split('&').pop(); }));
+check('historico paginas: medio', { pagina: 2, paginas: 8, total: 734, anterior: true, siguiente: true, texto: 'Página 2 de 8 · 734 registros' },
+  V.paginasHistorico({ Total: 734, Pagina: 2, Paginas: 8, PorPagina: 100 }));
+check('historico paginas: primera y ultima', [[false, true], [true, false]],
+  [V.paginasHistorico({ Total: 734, Pagina: 1, Paginas: 8 }), V.paginasHistorico({ Total: 734, Pagina: 8, Paginas: 8 })].map(function (i) { return [i.anterior, i.siguiente]; }));
+check('historico paginas: una sola', { anterior: false, siguiente: false, texto: 'Página 1 de 1 · 1 registro' },
+  (function (i) { return { anterior: i.anterior, siguiente: i.siguiente, texto: i.texto }; })(V.paginasHistorico({ Total: 1, Pagina: 1, Paginas: 1 })));
+check('historico paginas: vacio', { anterior: false, siguiente: false, texto: '0 registros' },
+  (function (i) { return { anterior: i.anterior, siguiente: i.siguiente, texto: i.texto }; })(V.paginasHistorico({ Total: 0, Pagina: 1, Paginas: 0 })));
+check('historico paginas: sin resumen', '0 registros', V.paginasHistorico(null).texto);
 check('historico sin fecha', [null, '1 registro sin fecha de inicio no aparece en ningún periodo.', '3 registros sin fecha de inicio no aparecen en ningún periodo.'],
   [V.textoSinFecha(0), V.textoSinFecha(1), V.textoSinFecha(3)]);
 

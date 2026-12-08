@@ -12,6 +12,11 @@
 //     cerrado: lo que no se pudo revisar sale null y nombrado en SinRevisar;
 //     nunca se devuelve el original como respaldo.
 //
+// BitacoraIM y Observaciones: solo para el equipo (AccionIncidentes.
+// VerBitacoraHistorica). La base no las manda a los demas (sql/57) y aqui se
+// quitan de todos modos si quien pide no es equipo: con la base aun en
+// sql/52 o con un rol que cambio entre la puerta y la consulta, gana el "no".
+//
 // La base revalida acceso, periodo y texto (THROW 516xx); los limites de aqui
 // son los de sql/52 para responder 400 antes de abrir conexion.
 
@@ -32,7 +37,12 @@ public static class IncidentesHistorico
 {
     public const int MaxDias = 400;
     public const int MaxTexto = 100;
-    public const int MaxFilas = 500;
+    // Paginas de 100 calculadas en la base (sql/57); el tamaño no lo elige
+    // el navegador. MaxPagina solo descarta basura: la base lleva una pagina
+    // mas alla de la ultima a la ultima.
+    public const int PorPagina = 100;
+    public const int MaxPagina = 100000;
+    public static readonly string[] CamposBitacora = { "BitacoraIM", "Observaciones" };
     // Descripcion, Solucion y Observaciones pueden ser nvarchar(max) (largos
     // reales no verificados). JavaScriptSerializer corta en ~2M caracteres y
     // escapa < > & ' como \uXXXX (6 por 1): 3 campos de este tope caben con
@@ -59,6 +69,16 @@ public static class IncidentesHistorico
         return new PeriodoHistorico { Desde = d, HastaExclusivo = fin, Texto = string.IsNullOrEmpty(t) ? null : t };
     }
 
+    // Sin valor = la primera. Entero de 1 a MaxPagina; lo demas, 400.
+    public static int Pagina(string crudo)
+    {
+        if (string.IsNullOrWhiteSpace(crudo)) return 1;
+        int n;
+        if (!int.TryParse(crudo.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out n) || n < 1 || n > MaxPagina)
+            throw IncidentesError.Invalida("Pagina no valida.");
+        return n;
+    }
+
     private static DateTime Dia(string crudo, string nombre)
     {
         DateTime dia;
@@ -68,8 +88,9 @@ public static class IncidentesHistorico
         return dia;
     }
 
-    // { registros: [...], resumen: { Total, Maximo, SinFecha } }
-    public static Dictionary<string, object> Listar(string actor, PeriodoHistorico p)
+    // { registros: [... hasta 100], resumen: { Total, Pagina, Paginas, PorPagina, SinFecha } }.
+    // Siempre con @Pagina: sin ella la base usa el contrato de sql/52 (500).
+    public static Dictionary<string, object> Listar(string actor, PeriodoHistorico p, int pagina)
     {
         var sets = IncidentesQueries.Ejecutar("inc.usp_Historico_Listar", delegate (SqlCommand cmd)
         {
@@ -77,21 +98,22 @@ public static class IncidentesHistorico
             cmd.Parameters.Add("@Desde", SqlDbType.Date).Value = p.Desde;
             cmd.Parameters.Add("@Hasta", SqlDbType.Date).Value = p.HastaExclusivo;
             cmd.Parameters.Add("@Texto", SqlDbType.NVarChar, 4000).Value = (object)p.Texto ?? DBNull.Value;
-            cmd.Parameters.Add("@Maximo", SqlDbType.Int).Value = MaxFilas;
+            cmd.Parameters.Add("@Pagina", SqlDbType.Int).Value = pagina;
         }, Fila);
         return ArmarLista(sets);
     }
 
-    // { registro: {...}, tickets: [...] }. Inexistente o anulado: la base
-    // lanza 51620 (404).
-    public static Dictionary<string, object> Detalle(string actor, int incidenteId)
+    // { registro: {...}, tickets: [...], bitacora: bool }. Inexistente o
+    // anulado: la base lanza 51620 (404). verBitacora: lo decide el handler
+    // con el rol del servidor, nunca con algo del navegador.
+    public static Dictionary<string, object> Detalle(string actor, int incidenteId, bool verBitacora)
     {
         var sets = IncidentesQueries.Ejecutar("inc.usp_Historico_Detalle", delegate (SqlCommand cmd)
         {
             IncidentesQueries.Actor(cmd, actor);
             cmd.Parameters.Add("@IncidenteId", SqlDbType.Int).Value = incidenteId;
         }, Fila);
-        return ArmarDetalle(sets);
+        return ArmarDetalle(sets, verBitacora);
     }
 
     public static Dictionary<string, object> ArmarLista(List<List<Dictionary<string, object>>> sets)
@@ -105,14 +127,26 @@ public static class IncidentesHistorico
         };
     }
 
-    public static Dictionary<string, object> ArmarDetalle(List<List<Dictionary<string, object>>> sets)
+    // sets: registro, tickets y, solo para el equipo, la bitacora (sql/57).
+    // bitacora = true solo si de verdad se entregan los dos campos: la
+    // interfaz no muestra "vacio" donde en realidad no hubo permiso.
+    public static Dictionary<string, object> ArmarDetalle(List<List<Dictionary<string, object>>> sets, bool verBitacora)
     {
         if (sets.Count == 0 || sets[0].Count == 0) throw new IncidentesError(404, "NoEncontrado", "El registro no existe.");
         var registro = sets[0][0];
         var tickets = sets.Count > 1 ? sets[1] : new List<Dictionary<string, object>>();
+        if (verBitacora && sets.Count > 2 && sets[2].Count > 0)
+            foreach (var campo in CamposBitacora)
+                if (sets[2][0].ContainsKey(campo)) registro[campo] = sets[2][0][campo];
+        var entregada = verBitacora;
+        foreach (var campo in CamposBitacora)
+        {
+            if (!verBitacora) registro.Remove(campo);
+            else if (!registro.ContainsKey(campo)) entregada = false;
+        }
         Proteger(registro);
         foreach (var t in tickets) Proteger(t);
-        return new Dictionary<string, object> { { "registro", registro }, { "tickets", tickets } };
+        return new Dictionary<string, object> { { "registro", registro }, { "tickets", tickets }, { "bitacora", entregada } };
     }
 
     // Tapa toda la fila (tambien la lista: Tienda, Categoria... vienen del
