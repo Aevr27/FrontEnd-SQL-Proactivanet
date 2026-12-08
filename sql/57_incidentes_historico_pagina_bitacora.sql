@@ -26,11 +26,28 @@
          entre esta migracion y el despliegue; el sitio nuevo siempre manda
          @Pagina. Quitarlo es otra migracion, cuando ya no haya sitio viejo.
        - Orden estable en los dos modos: FechaInicio DESC, IncidenteId DESC
-         y al final Hoja, Fila. Que IncidenteId sea unico NO esta verificado
-         en QA; (Hoja, Fila) si: UX_crit_Incidente_HojaFila, unico y sin
-         filtro, asi que la tupla completa no se repite y ninguna fila sale
-         en dos paginas ni se pierde mientras los datos no cambien. La
-         guarda se niega si ese indice no esta asi.
+         (y Hoja, Fila al final, sin efecto). Lo garantiza que IncidenteId
+         sea unico y que la lista lea una sola tabla (crit.Incidente, sin
+         JOIN; TicketsMA es un COUNT escalar): una fila por incidente, asi
+         que ninguna sale en dos paginas ni se pierde mientras los datos no
+         cambien. La guarda se niega si crit.Incidente no tiene un indice
+         unico, habilitado y sin filtro cuya unica columna clave sea
+         IncidenteId. (Hoja, Fila) no sirve: en QA su indice unico tiene
+         filtro. El comentario de usp_Historico_Detalle que dice "no
+         verificado" es anterior a esta evidencia; no se toca para no
+         cambiar el texto de los procedimientos.
+
+   EVIDENCIA
+     Verificado en QA el 2026-12-08 (consultas de solo lectura que corrio el
+     usuario en Tickets_Proactivanet, AZVMBDCENTRALQA):
+       - PK_crit_Incidente: PRIMARY KEY, unica, sin filtro, sobre IncidenteId;
+         0 IncidenteId repetidos en 2918 filas.
+       - UX_crit_Incidente_HojaFila: unico pero CON filtro (has_filter = 1).
+       - Huellas de los 2 procedimientos de sql/52 = las de esta guarda;
+         inc.tvf_Acceso con Rol; GRANT EXECUTE sobre inc a PROACTIVANETAD;
+         inc y crit de dbo.
+     Solo probado en LocalDB (no en QA): la migracion, su rollback, la
+     reaplicacion, la guarda con el indice filtrado y sin la clave unica.
 
    PERMISOS: sin GRANT nuevo (el EXECUTE de sql/51P cubre el esquema).
    0 tablas, 0 datos; no toca crit, dbo, adm ni roles.
@@ -41,6 +58,8 @@
    REQUISITOS
      - sql/52 aplicada tal cual (huella de sus 2 definiciones).
      - inc.tvf_Acceso con su columna Rol (sql/51 o sql/54).
+     - crit.Incidente con indice unico, habilitado y sin filtro cuya unica
+       columna clave es IncidenteId (en QA: PK_crit_Incidente).
    ORDEN DE DESPLIEGUE: esta migracion ANTES del sitio que pide paginas (el
    sitio nuevo manda @Pagina; contra la version de sql/52 falla con 8145).
    Rollback: 57R deja las definiciones de sql/52; el sitio nuevo deja de
@@ -70,24 +89,26 @@ DECLARE @distintas int = (SELECT COUNT(*) FROM @huellas AS h
                           WHERE ISNULL(HASHBYTES('SHA2_256', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto))),
                                        NULLIF(CHARINDEX(h.Cabecera, CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto)))), 0), 2147483647),
                                        NCHAR(13), N''), NCHAR(10), N''), NCHAR(9), N''), N' ', N'')), 0x) <> h.Huella);
--- El orden estable depende de este indice tal cual: unico, sin filtro, (Hoja, Fila).
+-- El orden estable depende de que IncidenteId sea unico en TODA la tabla:
+-- un indice unico (PK, UNIQUE o indice unico), habilitado, sin filtro y con
+-- IncidenteId como su unica columna clave (las incluidas no cuentan).
 DECLARE @indice int = (SELECT COUNT(*) FROM sys.indexes AS x
-                       WHERE x.object_id = OBJECT_ID(N'crit.Incidente', N'U') AND x.name = N'UX_crit_Incidente_HojaFila'
-                         AND x.is_unique = 1 AND x.has_filter = 0 AND x.is_disabled = 0
-                         AND (SELECT COUNT(*) FROM sys.index_columns AS c WHERE c.object_id = x.object_id AND c.index_id = x.index_id AND c.is_included_column = 0) = 2
-                         AND EXISTS (SELECT 1 FROM sys.index_columns AS c WHERE c.object_id = x.object_id AND c.index_id = x.index_id
-                                     AND c.key_ordinal = 1 AND COL_NAME(c.object_id, c.column_id) = N'Hoja')
-                         AND EXISTS (SELECT 1 FROM sys.index_columns AS c WHERE c.object_id = x.object_id AND c.index_id = x.index_id
-                                     AND c.key_ordinal = 2 AND COL_NAME(c.object_id, c.column_id) = N'Fila'));
+                       WHERE x.object_id = OBJECT_ID(N'crit.Incidente', N'U')
+                         AND x.is_unique = 1 AND x.has_filter = 0 AND x.is_disabled = 0 AND x.is_hypothetical = 0
+                         AND (SELECT COUNT(*) FROM sys.index_columns AS c
+                              WHERE c.object_id = x.object_id AND c.index_id = x.index_id AND c.key_ordinal > 0) = 1
+                         AND EXISTS (SELECT 1 FROM sys.index_columns AS c
+                                     WHERE c.object_id = x.object_id AND c.index_id = x.index_id
+                                       AND c.key_ordinal = 1 AND COL_NAME(c.object_id, c.column_id) = N'IncidenteId'));
 DECLARE @rol int = (SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.tvf_Acceso', N'IF') AND name = N'Rol');
-IF @distintas > 0 OR @indice <> 1 OR @rol <> 1
+IF @distintas > 0 OR @indice < 1 OR @rol <> 1
 BEGIN
     ROLLBACK;
     EXEC sys.sp_set_session_context N'aprobar_migracion', NULL;
     IF @distintas > 0
         RAISERROR (N'Migracion 57: %d de los 2 procedimientos del historico no son los de sql/52 (faltan o cambiaron). No se toca nada.', 16, 1, @distintas);
-    ELSE IF @indice <> 1
-        RAISERROR (N'Migracion 57: crit.Incidente no tiene UX_crit_Incidente_HojaFila unico y sin filtro sobre (Hoja, Fila); el orden de las paginas no seria estable. No se toca nada.', 16, 1);
+    ELSE IF @indice < 1
+        RAISERROR (N'Migracion 57: crit.Incidente no tiene un indice unico, habilitado y sin filtro sobre solo IncidenteId; el orden de las paginas no seria estable. No se toca nada.', 16, 1);
     ELSE
         RAISERROR (N'Migracion 57: inc.tvf_Acceso no existe o no devuelve Rol. No se toca nada.', 16, 1);
     SET NOEXEC ON;

@@ -24,11 +24,17 @@
 //   S  separacion: el resumen en vivo no cambia ni cuenta el historico.
 //   G  paginas de 100 en la base (sql/57): filtros antes de paginar, ultima
 //      incompleta, vacia, fuera de rango, sin repetidos ni faltantes con
-//      empates de FechaInicio; sin @Pagina, el contrato de sql/52.
+//      empates de FechaInicio; una fila por incidente (sin JOIN; un
+//      incidente con varios tickets sale una vez); el orden es exactamente
+//      FechaInicio DESC, IncidenteId DESC; sin @Pagina, el contrato de sql/52.
 //   B  bitacora (BitacoraIM, Observaciones) solo para el equipo: base,
 //      clase y handler de punta a punta; parametros del navegador no
 //      cuentan; rol que no se puede leer = 403 sin datos.
 //   R  57R devuelve sql/52 tal cual y 57 se vuelve a aplicar; solo lectura.
+//   K  guarda de la clave: (Hoja, Fila) con filtro, como en QA, no estorba
+//      si IncidenteId tiene indice unico valido; sin el (sin PK, con filtro,
+//      compuesto, deshabilitado o no unico) 57 se niega y no cambia nada;
+//      un indice unico no PK con columnas incluidas tambien vale.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -356,6 +362,14 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
     {
         // ---- M migraciones en el orden de QA
         Preparar();
+        // QA (2026-12-08): UX_crit_Incidente_HojaFila es unico pero con filtro
+        // (has_filter = 1; el texto del filtro no se vio). La PK sobre
+        // IncidenteId es la que sostiene el orden de sql/57.
+        Exec(Base, "DROP INDEX UX_crit_Incidente_HojaFila ON crit.Incidente; " +
+                   "CREATE UNIQUE INDEX UX_crit_Incidente_HojaFila ON crit.Incidente (Hoja, Fila) WHERE Hoja IS NOT NULL AND Fila IS NOT NULL;");
+        Check("M (Hoja, Fila) unico con filtro y PK en IncidenteId, como QA", "1/1",
+              Uno("SELECT CONVERT(varchar(5), (SELECT has_filter FROM sys.indexes WHERE object_id = OBJECT_ID(N'crit.Incidente') AND name = N'UX_crit_Incidente_HojaFila')) + '/' + " +
+                  "CONVERT(varchar(5), (SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID(N'crit.Incidente') AND is_primary_key = 1))"));
         foreach (var m in new[] { "51_incidentes.sql", "51_incidentes_permisos.sql", "52_incidentes_historico.sql", "53_autorizacion_central.sql",
                                   "54_incidentes_autorizacion_central.sql", "55_rol_gestor_iniciativas.sql", "56_incidentes_quitar_roles_viejos.sql",
                                   Migracion57 })
@@ -451,11 +465,60 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("R tras 57R: el sitio la sigue quitando a LECTOR", false, Json(IncidentesHistorico.Detalle(Lector, 1, false)).Contains("NotaPrivadaXYZ"));
         Check("R tras 57R: el sitio nuevo no lista (falla cerrado, 8145)", "sql 8145", Http(() => IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", null), 1), out json));
         Check("R 57R otra vez se niega", true, Script("57_incidentes_historico_pagina_bitacora_rollback.sql").StartsWith("50000:Rollback 57: 2 de los 2"));
+        Clave();
         Check("R 57 de nuevo", "sin error", Script(Migracion57));
         Check("R 57 de nuevo: paginas", "ok/100", ListarPagina(Lector, "2025-06-01", "2025-07-01", null, 1) + "/" + Resultado.Tables[0].Rows.Count);
     }
 
     const string Migracion57 = "57_incidentes_historico_pagina_bitacora.sql";
+
+    // "@Pagina/huellas iguales a sql/52": "0/2" = los procedimientos siguen como los deja sql/52.
+    static string Estado52()
+    {
+        return Uno(@"SELECT CONVERT(varchar(5), (SELECT COUNT(*) FROM sys.parameters WHERE object_id = OBJECT_ID(N'inc.usp_Historico_Listar') AND name = N'@Pagina')) + '/' +
+            CONVERT(varchar(5), (SELECT COUNT(*) FROM (VALUES
+              (N'inc.usp_Historico_Listar', N'PROCEDURE inc.usp_Historico_Listar', 0xE465484DFD4A384A14C527880730423647BE2E51100888D3DEE92AA414821EEC),
+              (N'inc.usp_Historico_Detalle', N'PROCEDURE inc.usp_Historico_Detalle', 0xFCB5FCEA990AB353F4486FEB34AB2BDBBE897E160A7C6D2A1D2A79CA431CC89F)) AS h (Objeto, Cabecera, Huella)
+            WHERE HASHBYTES('SHA2_256', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto))),
+                  CHARINDEX(h.Cabecera, CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto)))), 2147483647),
+                  NCHAR(13), N''), NCHAR(10), N''), NCHAR(9), N''), N' ', N'')) = h.Huella))");
+    }
+
+    // ---- K guarda de la clave unica (se corre con la base en sql/52, tras 57R)
+    static void Clave()
+    {
+        const string Niega = "50000:Migracion 57: crit.Incidente no tiene un indice unico";
+        Check("K punto de partida: sql/52", "0/2", Estado52());
+        Exec(Base, "ALTER TABLE crit.Incidente DROP CONSTRAINT PK_crit_Incidente;");
+        var casos = new[] {
+            new[] { "sin ninguna clave sobre IncidenteId", "" },
+            new[] { "unico CON filtro", "CREATE UNIQUE INDEX UX_k ON crit.Incidente (IncidenteId) WHERE IncidenteId > 0;" },
+            new[] { "unico compuesto (IncidenteId, Fila)", "CREATE UNIQUE INDEX UX_k ON crit.Incidente (IncidenteId, Fila);" },
+            new[] { "unico deshabilitado", "CREATE UNIQUE INDEX UX_k ON crit.Incidente (IncidenteId); ALTER INDEX UX_k ON crit.Incidente DISABLE;" },
+            new[] { "no unico", "CREATE INDEX UX_k ON crit.Incidente (IncidenteId);" },
+            new[] { "unico sobre (Hoja, Fila) sin filtro y nada sobre IncidenteId", "CREATE UNIQUE INDEX UX_k ON crit.Incidente (Hoja, Fila);" },
+        };
+        foreach (var c in casos)
+        {
+            if (c[1].Length > 0) Exec(Base, c[1]);
+            var r = Script(Migracion57);
+            Check("K " + c[0] + ": 57 se niega", true, r.StartsWith(Niega));
+            Check("K " + c[0] + ": no cambio nada", "0/2", Estado52());
+            if (c[1].Length > 0) Exec(Base, "DROP INDEX UX_k ON crit.Incidente;");
+        }
+        Exec(Base, "CREATE UNIQUE NONCLUSTERED INDEX UX_k ON crit.Incidente (IncidenteId) INCLUDE (Hoja, Fila);");
+        Check("K unico no PK con columnas incluidas: 57 pasa", "sin error", Script(Migracion57));
+        Check("K ...y 57R lo deshace", "sin error", Script("57_incidentes_historico_pagina_bitacora_rollback.sql"));
+        Exec(Base, "DROP INDEX UX_k ON crit.Incidente; ALTER TABLE crit.Incidente ADD CONSTRAINT PK_crit_Incidente PRIMARY KEY CLUSTERED (IncidenteId);");
+        Check("K PK restaurada, de vuelta en sql/52", "0/2", Estado52());
+    }
+
+    // Ids del periodo en el orden que promete sql/57, leidos directo como dbo.
+    static string OrdenEsperado(string desde, string hasta)
+    {
+        return Uno("SELECT STUFF((SELECT ',' + CONVERT(varchar(12), IncidenteId) FROM crit.Incidente WHERE Anulado = 0 AND FechaInicio >= '" + desde +
+                   "' AND FechaInicio < '" + hasta + "' ORDER BY FechaInicio DESC, IncidenteId DESC FOR XML PATH(''), TYPE).value('.', 'varchar(max)'), 1, 1, '')");
+    }
 
     static string ListarPagina(string actor, string desde, string hasta, string texto, int? pagina)
     {
@@ -509,6 +572,18 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         var otraVez = new List<string>();
         for (var p = 1; p <= 3; p++) { ListarPagina(Lector, "2024-01-15", "2024-01-16", null, p); otraVez.AddRange(Ids().Split(',')); }
         Check("G empates: mismo orden en otra lectura", string.Join(",", vistos), string.Join(",", otraVez));
+        Check("G empates: exactamente FechaInicio DESC, IncidenteId DESC", OrdenEsperado("2024-01-15", "2024-01-16"), string.Join(",", vistos));
+
+        // Una fila por incidente: la lista lee solo crit.Incidente (TicketsMA es un COUNT escalar).
+        Check("G la lista no tiene JOIN", false, Regex.IsMatch(Uno("SELECT OBJECT_DEFINITION(OBJECT_ID(N'inc.usp_Historico_Listar'))"), @"\bJOIN\b", RegexOptions.IgnoreCase));
+        ListarPagina(Lector, "2026-03-01", "2026-04-01", null, 1);
+        var una = new List<string>();
+        foreach (DataRow r in Resultado.Tables[0].Rows) if (Convert.ToInt32(r["IncidenteId"]) == 1) una.Add(Convert.ToString(r["TicketsMA"], CultureInfo.InvariantCulture));
+        Check("G incidente con 2 tickets: una sola fila, TicketsMA = 2", "2", string.Join(",", una));
+        var todas = new List<string>();
+        for (var p = 1; p <= 6; p++) { ListarPagina(Lector, "2025-06-01", "2025-07-01", null, p); todas.AddRange(Ids().Split(',')); }
+        Check("G 6 paginas: 510 filas, 510 incidentes distintos", "510/510", todas.Count + "/" + todas.Distinct().Count());
+        Check("G 6 paginas: exactamente FechaInicio DESC, IncidenteId DESC", OrdenEsperado("2025-06-01", "2025-07-01"), string.Join(",", todas));
 
         // La clase del sitio: siempre pide pagina.
         string json;

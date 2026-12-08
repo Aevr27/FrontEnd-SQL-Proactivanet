@@ -161,8 +161,10 @@ de QA (ver §14).
 
 Archivos: `sql/57_incidentes_historico_pagina_bitacora.sql` y su rollback.
 `ALTER` de los dos procedimientos; 0 tablas, 0 datos, sin GRANT. La guarda
-exige el texto de sql/52 (huella SHA2_256 sin espacios) y el índice
-`UX_crit_Incidente_HojaFila` único y sin filtro.
+exige el texto de sql/52 (huella SHA2_256 sin espacios), `inc.tvf_Acceso`
+con `Rol` y un índice único, habilitado y sin filtro cuya única columna
+clave sea `IncidenteId` (PK, UNIQUE o índice único; las columnas incluidas
+no cuentan). Si falta, se niega sin cambiar nada.
 
 - `usp_Historico_Listar @Pagina int = NULL`. Con valor: 100 por página,
   `OFFSET/FETCH` después de filtrar; `< 1` = `51642` (400); más allá de la
@@ -170,10 +172,26 @@ exige el texto de sql/52 (huella SHA2_256 sin espacios) y el índice
   `Paginas`, `PorPagina`, `SinFecha`. Sin `@Pagina`: el contrato de §3.1
   (TOP 500, `Maximo`), solo para que el sitio anterior siga listando entre
   la migración y el despliegue; el sitio nuevo siempre manda `@Pagina`.
-- Orden en los dos modos: `FechaInicio DESC, IncidenteId DESC, Hoja, Fila`.
-  Que `IncidenteId` sea único **no está verificado en QA**; `(Hoja, Fila)`
-  sí es único, así que la tupla no se repite y las páginas no repiten ni
-  pierden filas mientras los datos no cambien.
+- Orden en los dos modos: `FechaInicio DESC, IncidenteId DESC` (y
+  `Hoja, Fila` al final, sin efecto). Determinista porque `IncidenteId` es
+  único y la lista lee solo `crit.Incidente` (sin JOIN; `TicketsMA` es un
+  `COUNT` escalar): una fila por incidente, sin repetidos ni faltantes
+  entre páginas mientras los datos no cambien. `(Hoja, Fila)` no sirve de
+  respaldo: en QA su índice único tiene filtro.
+- Evidencia, **verificado en QA el 2026-12-08** (consultas de solo lectura
+  del usuario en `Tickets_Proactivanet`, `AZVMBDCENTRALQA`):
+  `PK_crit_Incidente` = PRIMARY KEY única sin filtro sobre `IncidenteId`;
+  0 repetidos en 2918 filas, 0 sin Hoja/Fila; `UX_crit_Incidente_HojaFila`
+  único **con filtro** (texto del filtro no visto); huellas de sql/52 y de
+  `inc.tvf_Acceso` (sql/54) iguales al repositorio; `GRANT EXECUTE` sobre
+  `inc` a `PROACTIVANETAD`; `inc` y `crit` de `dbo`; 0 dependencias de
+  otros objetos sobre los dos procedimientos. Jobs de `msdb`: sin permiso
+  para leerlos (no verificado).
+- **Solo probado en LocalDB** (no en QA): aplicar 57 con el índice
+  (Hoja, Fila) filtrado y la PK; los rechazos sin clave válida (sin PK, con
+  filtro, compuesta, deshabilitada, no única) sin cambiar nada; 57R y
+  reaplicar; el sitio anterior (`d107b80`) contra 57 (lista igual; el
+  detalle ya no muestra la bitácora a nadie).
 - `usp_Historico_Detalle`: `BitacoraIM` y `Observaciones` salen del
   resultado 1 y van en un **resultado 3** que solo existe si
   `inc.tvf_Acceso(@Actor)` da `COORDINADOR` o `ADMIN` (el ADM global es
@@ -189,7 +207,8 @@ exige el texto de sql/52 (huella SHA2_256 sin espacios) y el índice
 
 - `crit.Incidente`: columnas y tipos de la lista de §3.1/§3.2 confirmados por
   la guarda de 52 (65 columnas). Índices: `IX_crit_Incidente_Fecha`
-  (FechaInicio), `UX_crit_Incidente_HojaFila` (Hoja, Fila). Tipos relevantes:
+  (FechaInicio), `UX_crit_Incidente_HojaFila` (Hoja, Fila; con filtro en
+  QA, 2026-12-08), `PK_crit_Incidente` (IncidenteId; QA, 2026-12-08). Tipos relevantes:
   fechas `datetime2`; horas `time`; `RespaldoFallo`, `Intermitente`, `Anulado`
   `bit`; texto `nvarchar` (longitudes **[no verificado]**; algunas pueden ser
   `max`).
@@ -489,7 +508,9 @@ Ninguna prueba de LocalDB vale como validación en QA o producción.
 | `IncidentesHabilitado` en el Web.config de QA | **no verificado** | — |
 | Producción | nada aplicado ni desplegado | — |
 | sql/57 (páginas, bitácora del equipo) | **propuesta; no aplicada en QA** | LocalDB: `IncidentesHistoricoCentralSqlLocalDbSmoke` |
-| `IncidenteId` único en `crit.Incidente` | **no verificado** (el orden de sql/57 no depende de ello) | — |
+| Precondiciones de sql/57 en QA | **verificadas 2026-12-08** (solo lectura): huellas, `tvf_Acceso`, PK sobre `IncidenteId`, permisos, dueños | salida pegada por el usuario; ver §3.6 |
+| `IncidenteId` único en `crit.Incidente` | **verificado en QA 2026-12-08**: `PK_crit_Incidente`, 0 repetidos | misma salida |
+| Jobs de `msdb` que usen los procedimientos | **no verificado** (sin permiso de lectura en `msdb`) | — |
 
 Comprobación en QA (solo lectura, la corre el usuario):
 
@@ -502,8 +523,9 @@ REVERT;
 EXEC inc.usp_Historico_Listar @Actor = N'SORIANA\T_ANDRESVR', @Desde = '2025-12-07', @Hasta = '2026-12-08';
 ```
 
-Antes de sql/57 (solo lectura): huellas que su guarda espera, el índice del
-desempate y si `IncidenteId` se repite.
+Antes de sql/57 (solo lectura): huellas que su guarda espera, la clave
+única sobre `IncidenteId` (y el resto de índices) y si `IncidenteId` se
+repite. Resultado en QA del 2026-12-08: §3.6.
 
 ```sql
 SELECT h.Objeto, Igual = CASE WHEN HASHBYTES('SHA2_256', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto))),
@@ -511,7 +533,7 @@ SELECT h.Objeto, Igual = CASE WHEN HASHBYTES('SHA2_256', REPLACE(REPLACE(REPLACE
          NCHAR(13), N''), NCHAR(10), N''), NCHAR(9), N''), N' ', N'')) = h.Huella THEN 1 ELSE 0 END
 FROM (VALUES (N'inc.usp_Historico_Listar', N'PROCEDURE inc.usp_Historico_Listar', 0xE465484DFD4A384A14C527880730423647BE2E51100888D3DEE92AA414821EEC),
              (N'inc.usp_Historico_Detalle', N'PROCEDURE inc.usp_Historico_Detalle', 0xFCB5FCEA990AB353F4486FEB34AB2BDBBE897E160A7C6D2A1D2A79CA431CC89F)) AS h (Objeto, Cabecera, Huella);
-SELECT x.name, x.is_unique, x.is_primary_key, x.has_filter, Columna = COL_NAME(c.object_id, c.column_id), c.key_ordinal
+SELECT x.name, x.is_unique, x.is_primary_key, x.has_filter, x.is_disabled, Columna = COL_NAME(c.object_id, c.column_id), c.key_ordinal, c.is_included_column
 FROM sys.indexes AS x JOIN sys.index_columns AS c ON c.object_id = x.object_id AND c.index_id = x.index_id
 WHERE x.object_id = OBJECT_ID(N'crit.Incidente') ORDER BY x.name, c.key_ordinal;
 SELECT Repetidos = COUNT(*) - COUNT(DISTINCT IncidenteId) FROM crit.Incidente;
