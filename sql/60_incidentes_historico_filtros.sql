@@ -3,8 +3,11 @@
    tipo y aplicacion en el historico del Excel (crit.Incidente).
                          ROLLBACK: 60_incidentes_historico_filtros_rollback.sql
 
-   ESTADO: PROPUESTA. NO EJECUTADA. Solo se corrio en bases DESECHABLES de
-   LocalDB (GestionAdminPrueba_*): IncidentesHistoricoCentralSqlLocalDbSmoke.
+   ESTADO: APLICADA el 2026-12-08 en Tickets_Proactivanet (AZVMBDCENTRALQA),
+   que es la base que usa el sitio (no hay otro ambiente); segun el usuario,
+   salida no guardada. El usuario probo los filtros en el sitio: funcionan.
+   Antes solo se corrio en bases DESECHABLES de LocalDB (GestionAdminPrueba_*):
+   IncidentesHistoricoCentralSqlLocalDbSmoke.
 
    QUE CAMBIA (una transaccion; 0 tablas, 0 datos, sin GRANT: el EXECUTE de
    sql/51P sobre el esquema inc cubre el tipo nuevo)
