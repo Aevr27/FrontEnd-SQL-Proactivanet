@@ -89,16 +89,17 @@
     return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
   }
 
-  // Filas del formulario -> el JSON de `afectados` de incidentes_guardar, o ''
-  // si no hay ninguna. Una fila sin clave ni descripcion es la que se agrego y
-  // no se lleno: no se manda. Con clave y sin descripcion SI se manda, para que
-  // el servidor la rechace con su mensaje en vez de perderla en silencio.
+  // Filas del formulario (tipo + codigo) -> el JSON de `afectados` de
+  // incidentes_guardar, o '' si no hay ninguna. Una fila sin codigo es la que
+  // se agrego y no se lleno: no se manda. La base exige descripcion
+  // (CK_IncidenteAfectado_Descripcion) y el formulario ya no la pide: va el
+  // mismo codigo ("0123", "Todas las tiendas").
   function afectadosJson(filas) {
     var salida = [];
     (filas || []).forEach(function (f) {
-      var clave = String(f.clave || '').trim(), desc = String(f.descripcion || '').trim();
-      if (!clave && !desc) return;
-      salida.push({ tipo: f.tipo, clave: clave || null, descripcion: desc });
+      var clave = String(f.clave || '').trim();
+      if (!clave) return;
+      salida.push({ tipo: f.tipo, clave: clave, descripcion: clave });
     });
     return salida.length ? JSON.stringify(salida) : '';
   }
@@ -401,7 +402,9 @@
     html += '<h4>Descripción</h4><p class="inc-texto">' + esc(i.Descripcion || NULO) + '</p>';
     html += '<h4>Impacto en el negocio</h4><p class="inc-texto">' + esc(i.ImpactoNegocio || NULO) + '</p>';
     html += '<div class="inc-det-cols"><div>' + lista('Afectados', d.afectados || [], function (a) {
-      return '<strong>' + esc(tipoAfectado(a.Tipo)) + '</strong>' + (a.Clave ? ' ' + esc(a.Clave) : '') + ' — ' + esc(a.Descripcion);
+      // Desde que el formulario solo pide codigo, la descripcion es el mismo codigo.
+      return '<strong>' + esc(tipoAfectado(a.Tipo)) + '</strong>' + (a.Clave ? ' ' + esc(a.Clave) : '') +
+        (a.Descripcion && a.Descripcion !== a.Clave ? ' — ' + esc(a.Descripcion) : '');
     }, 'Sin afectados registrados.') + '</div><div>' + lista('Participantes', d.participantes || [], function (p) {
       return '<strong>' + esc(p.Rol === 'RESPONSABLE' ? 'Responsable' : 'Apoyo') + '</strong> ' + esc(p.Nombre || p.Usuario);
     }, 'Sin participantes asignados.') + '</div></div>';
@@ -458,8 +461,7 @@
       '<select data-nativo data-campo="tipo" aria-label="Tipo de afectado">' +
         Object.keys(TIPOS_AFECTADO).map(function (k) { return '<option value="' + k + '">' + esc(TIPOS_AFECTADO[k]) + '</option>'; }).join('') +
       '</select>' +
-      '<input data-campo="clave" maxlength="50" placeholder="Clave (opcional)" aria-label="Clave del afectado">' +
-      '<input data-campo="descripcion" maxlength="200" placeholder="Descripción" aria-label="Descripción del afectado">' +
+      '<input data-campo="clave" maxlength="50" list="inc-af-sugeridos" placeholder="Código (p. ej. 0123 o Todas las tiendas)" aria-label="Código del afectado">' +
       '<button type="button" class="btn linea chico" data-quitar>Quitar</button>';
     caja.appendChild(fila);
     fila.querySelector('[data-campo="clave"]').focus();
@@ -468,7 +470,7 @@
   function leerAfectados() {
     return Array.prototype.map.call($('al-afectados').children, function (fila) {
       var v = function (n) { return fila.querySelector('[data-campo="' + n + '"]').value; };
-      return { tipo: v('tipo'), clave: v('clave'), descripcion: v('descripcion') };
+      return { tipo: v('tipo'), clave: v('clave') };
     });
   }
 

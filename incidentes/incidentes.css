@@ -89,7 +89,7 @@ header.top #inc-estado:empty { display: none; }
 .inc-oblig { color: var(--rojo); }
 .inc-afectados { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px 12px; margin: 0; }
 .inc-afectados legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
-.inc-af-fila { display: grid; grid-template-columns: 150px 160px 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+.inc-af-fila { display: grid; grid-template-columns: 150px minmax(200px, 420px) auto; gap: 8px; margin-bottom: 8px; align-items: center; }
 @media (max-width: 640px) { .inc-af-fila { grid-template-columns: 1fr 1fr; } }
 .inc-form-acciones { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .inc-form-acciones .inc-msg { margin: 0; }

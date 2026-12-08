@@ -39,11 +39,11 @@ V.uuidDesdeBytes(entrada);
 check('uuid no altera los bytes de entrada', 0, entrada[6]);
 
 check('afectados sin filas', '', V.afectadosJson([]));
-check('afectados solo fila vacia', '', V.afectadosJson([{ tipo: 'TIENDA', clave: ' ', descripcion: '' }]));
-check('afectados recorta y clave vacia = null', '[{"tipo":"CEDIS","clave":null,"descripcion":"CEDIS Monterrey"}]',
-  V.afectadosJson([{ tipo: 'CEDIS', clave: '', descripcion: '  CEDIS Monterrey ' }]));
-check('afectados con clave y sin descripcion se manda (lo rechaza el servidor)', '[{"tipo":"TIENDA","clave":"0123","descripcion":""}]',
-  V.afectadosJson([{ tipo: 'TIENDA', clave: '0123', descripcion: '' }]));
+check('afectados fila sin codigo no se manda', '', V.afectadosJson([{ tipo: 'TIENDA', clave: ' ' }]));
+check('afectados: codigo recortado y como descripcion (la base la exige)', '[{"tipo":"CEDIS","clave":"Todos los CEDIS","descripcion":"Todos los CEDIS"}]',
+  V.afectadosJson([{ tipo: 'CEDIS', clave: '  Todos los CEDIS ' }]));
+check('afectados: varios renglones, en orden; el vacio se salta', '[{"tipo":"TIENDA","clave":"0123","descripcion":"0123"},{"tipo":"SISTEMA","clave":"POS","descripcion":"POS"}]',
+  V.afectadosJson([{ tipo: 'TIENDA', clave: '0123' }, { tipo: 'CEDIS', clave: '' }, { tipo: 'SISTEMA', clave: 'POS' }]));
 
 check('ahora Mexico (cruza dia hacia atras)', '2025-12-31T20:30', V.ahoraMexicoLocal(Date.parse('2026-01-01T02:30:45Z')));
 
