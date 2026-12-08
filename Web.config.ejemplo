@@ -118,10 +118,14 @@
     <add key="TeamsWebhookFormato"      value="texto" />
 
     <!-- Cargador de GLPI de PRUEBA (glpi/ y handlers/glpi_*; App_Code/AccesoGlpi.cs).
-         Solo ADM. GlpiApiUrl vacia o ausente = el modulo responde 404 en todas
-         sus rutas: dejarla vacia en todo servidor que no sea de pruebas.
+         Entra el ADM global o quien tenga GLPI.OPERADOR (modelo central,
+         sql/53; un ADMIN de Iniciativas solo no entra). GlpiApiUrl vacia o
+         ausente = el modulo responde 404 en todas sus rutas: dejarla vacia
+         en todo servidor que no sea de pruebas.
          Los tokens de GLPI van solo en el Web.config del servidor, nunca en
          este ejemplo, en el repositorio, en el HTML ni en el JavaScript.
+         Ahi quedan en texto plano: no hay cifrado DPAPI para GLPI (el de
+         RCA es otro); protegerlos es trabajo pendiente.
          GlpiApiUrl: raiz de la API v1, https://.../apirest.php.
          GlpiUserToken: token de API del usuario de GLPI (obligatorio).
          GlpiAppToken: solo si el cliente de API de GLPI tiene App-Token.

@@ -1,8 +1,9 @@
 <%@ WebHandler Language="C#" Class="GlpiCatalogosHandler" %>
 
-// Cargador de catalogos GLPI de PRUEBA (glpi/glpi.js). Solo ADM y apagado
-// (404) sin GlpiApiUrl: AccesoGlpi.Exigir antes de leer nada, que tambien
-// rechaza un POST de otra pagina.
+// Cargador de catalogos GLPI de PRUEBA (glpi/glpi.js). ADM global o
+// GLPI.OPERADOR (modelo central) y apagado (404) sin GlpiApiUrl:
+// AccesoGlpi.Exigir antes de leer nada, que tambien rechaza un POST de otra
+// pagina.
 //
 //   GET                  -> { configurado, token_usuario, app_token, entidad, recursivo }
 //                           (sin llamar a GLPI; nunca devuelve tokens ni URL)
