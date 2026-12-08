@@ -55,7 +55,8 @@ public static class IncidentesAlmacen
             Texto(cmd, "@TicketPadre", s.TicketPadre, 4000);
             cmd.Parameters.Add("@TicketsRelacionados", SqlDbType.Int).Value = (object)s.TicketsRelacionados ?? DBNull.Value;
             Texto(cmd, "@TicketProblema", s.TicketProblema, 4000);
-            Texto(cmd, "@OtroTicket", s.OtroTicket, 4000);
+            // @OtroTicket ya no se captura (lo pidio el equipo 2026-12-08); la
+            // columna de sql/59 se queda para no migrar y queda en NULL.
             Texto(cmd, "@Resolutor", s.Resolutor, 4000);
             Texto(cmd, "@Solucion", s.Solucion, -1);
             cmd.Parameters.Add("@LocucionIvr", SqlDbType.Bit).Value = (object)s.LocucionIvr ?? DBNull.Value;

@@ -134,7 +134,6 @@ public sealed class SolicitudCrearIncidente
     public string TicketPadre;
     public int? TicketsRelacionados;
     public string TicketProblema;
-    public string OtroTicket;
     public string Resolutor;
     public string Solucion;
     public bool? LocucionIvr;
@@ -157,7 +156,6 @@ public static class IncidentesContrato
     public const int MaxUbicacion = 200;
     public const int MaxTicketPadre = 400;
     public const int MaxTicketProblema = 100;
-    public const int MaxOtroTicket = 200;
     public const int MaxResolutor = 150;
     public const int MaxSucursales = 5000;
     public static readonly string[] EstadosAlta = { "ABIERTO", "RESUELTO" };
@@ -273,9 +271,8 @@ public static class IncidentesContrato
         s.Ubicacion = Texto(campo("ubicacion"), MaxUbicacion, "tienda o ubicacion", false);
         s.CantidadSucursales = Entero(campo("sucursales"), 0, MaxSucursales, "cantidad de sucursales");
         s.TicketPadre = Texto(campo("ticket_padre"), MaxTicketPadre, "ticket padre", false);
-        s.TicketsRelacionados = Entero(campo("tickets_relacionados"), 0, int.MaxValue, "tickets relacionados");
+        s.TicketsRelacionados = Entero(campo("tickets_relacionados"), 0, int.MaxValue, "numero de tickets");
         s.TicketProblema = Texto(campo("ticket_problema"), MaxTicketProblema, "ticket de problema", false);
-        s.OtroTicket = Texto(campo("otro_ticket"), MaxOtroTicket, "otro ticket", false);
         s.Resolutor = Texto(campo("resolutor"), MaxResolutor, "resolutor", false);
         s.Solucion = Texto(campo("solucion"), MaxDescripcion, "solucion", false);
         var ivr = (campo("locucion_ivr") ?? "").Trim();

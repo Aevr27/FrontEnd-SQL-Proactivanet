@@ -254,7 +254,7 @@ public static class IncidentesAccesoSmoke
             new[] { "ocurrio", "ayer" }, new[] { "notifico", new string('x', 81) }, new[] { "resolutor", new string('x', 151) },
             new[] { "ubicacion", new string('x', 201) }, new[] { "categoria_ruta", new string('x', 401) },
             new[] { "ticket_padre", new string('x', 401) }, new[] { "ticket_problema", new string('x', 101) },
-            new[] { "otro_ticket", new string('x', 201) }, new[] { "solucion", new string('x', 4001) },
+            new[] { "solucion", new string('x', 4001) },
             new[] { "bitacora_obs", new string('x', 4001) } })
         {
             var d = new Dictionary<string, string>(ok); d[cambio[0]] = cambio[1];

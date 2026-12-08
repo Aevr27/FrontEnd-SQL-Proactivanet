@@ -672,7 +672,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
             { "token", Guid.NewGuid().ToString() }, { "severidad", "SEV2" }, { "categoria", "RED" }, { "descripcion", "Caida de ventas" },
             { "estado", "RESUELTO" }, { "tipo", "MASIVO" }, { "aplicacion", "POS" }, { "notifico", "Tienda" }, { "categoria_ruta", "/POS/Caida" },
             { "ubicacion", "Varias sucursales" }, { "sucursales", "12" }, { "ticket_padre", "S2L-1" }, { "tickets_relacionados", "3" },
-            { "ticket_problema", "PRB-9" }, { "otro_ticket", "http://x" }, { "resolutor", "Mesa POS" }, { "solucion", "Se reinicio" },
+            { "ticket_problema", "PRB-9" }, { "otro_ticket", "ya no se captura" }, { "resolutor", "Mesa POS" }, { "solucion", "Se reinicio" },
             { "locucion_ivr", "1" }, { "ocurrio", local(-3.2) }, { "aviso_im", local(-3.1) }, { "inicio_impacto", local(-3) },
             { "fin_impacto", local(-1) }, { "bitacora", "REVISAR" }, { "bitacora_obs", "NotaEquipoXYZ" },
             { "afectados", "[{\"tipo\":\"TIENDA\",\"clave\":null,\"descripcion\":\"Tienda\"},{\"tipo\":\"SISTEMA\",\"clave\":null,\"descripcion\":\"Sistema\"}]" },
@@ -683,7 +683,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         var d = IncidentesQueries.Detalle(Coord, id) ?? new Dictionary<string, object>();
         var inc = (Dictionary<string, object>)(d.ContainsKey("incidente") ? d["incidente"] : new Dictionary<string, object>());
         Func<string, string> v = k => inc.ContainsKey(k) && inc[k] != null ? Convert.ToString(inc[k], CultureInfo.InvariantCulture) : "null";
-        Check("E detalle: campos del Excel", "null/RESUELTO/MASIVO/POS/Tienda/Varias sucursales/12/S2L-1/3/PRB-9/http://x/Mesa POS/Se reinicio/True//POS/Caida",
+        Check("E detalle: campos del Excel (otro_ticket ya no se guarda)", "null/RESUELTO/MASIVO/POS/Tienda/Varias sucursales/12/S2L-1/3/PRB-9/null/Mesa POS/Se reinicio/True//POS/Caida",
               v("Titulo") + "/" + v("Estado") + "/" + v("Tipo") + "/" + v("Aplicacion") + "/" + v("QuienNotifico") + "/" + v("Ubicacion") + "/" +
               v("CantidadSucursales") + "/" + v("TicketPadre") + "/" + v("TicketsRelacionados") + "/" + v("TicketProblema") + "/" + v("OtroTicket") + "/" +
               v("Resolutor") + "/" + v("Solucion") + "/" + v("LocucionIvr") + "/" + v("CategoriaRuta"));
