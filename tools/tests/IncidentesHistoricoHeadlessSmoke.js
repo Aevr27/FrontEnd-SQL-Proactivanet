@@ -11,6 +11,8 @@
 //          a la vez; el mismo clic lo pliega; clic dentro no; error; cambiar
 //          de pagina lo cierra y una respuesta tardia no lo revive; tickets.
 //   B1-B2  bitacora: la seccion solo si el servidor dice bitacora: true.
+//   S1-S2  la tabla tiene su propio scroll (encabezado fijo) y Anterior /
+//          Siguiente quedan fuera de el; otra pagina empieza arriba.
 //
 //   node tools\tests\IncidentesHistoricoHeadlessSmoke.js   # sale 0 si todo paso
 //
@@ -81,6 +83,10 @@ function sonda() {
       await espera(300);
       apunta('inicio', { url: window.__urls[0], total: $('hist-total').textContent, filas: filas().length, primera: filas()[0], ultima: filas()[99],
                          pager: pager(), detalles: window.__detalles.length, chevrones: document.querySelectorAll('#inc-hist-tbody .inc-chev').length });
+      var hc = $('hist-caja'), th = document.querySelector('#inc-hist-tabla thead th');
+      apunta('scroll', { desplaza: hc.scrollHeight > hc.clientHeight, cabe: hc.clientHeight <= Math.max(320, window.innerHeight - 230) + 1,
+                         overflow: getComputedStyle(hc).overflowY, fijo: getComputedStyle(th).position,
+                         pagerFuera: !hc.contains($('hist-paginas')), pagerDespues: hc.nextElementSibling !== null && !!(hc.compareDocumentPosition($('hist-paginas')) & Node.DOCUMENT_POSITION_FOLLOWING) });
       clic(fila(234).children[3]);
       apunta('cargando', { ubic: ubicacion(), texto: texto(), busy: exp()[0] && exp()[0].querySelector('[aria-busy="true"]') !== null });
       await espera(150);
@@ -107,8 +113,11 @@ function sonda() {
       // La respuesta del 140 tarda 400 ms; antes de que llegue, otra pagina.
       clic(chev(140));
       await espera(50);
+      hc.scrollTop = 100000;
+      var bajado = hc.scrollTop > 0;
       clic($('hist-sig'));
       await espera(600);
+      apunta('scrollPag', { bajado: bajado, arriba: hc.scrollTop });
       apunta('pag2', { url: window.__urls[1], total: $('hist-total').textContent, primera: filas()[0], n: filas().length, exp: exp().length,
                        pager: pager(), aria: document.querySelectorAll('#inc-hist-tbody [aria-expanded="true"]').length });
       // Escrito sin buscar: siguiente conserva los filtros de la busqueda.
@@ -174,6 +183,9 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('G6 vacio: aviso, sin tabla ni paginador', { total: '0 registros', tabla: true, vacio: 'Ningún registro en ese periodo con esa búsqueda.', visible: false },
     { total: (L.vacio || {}).total, tabla: (L.vacio || {}).tabla, vacio: (L.vacio || {}).vacio, visible: ((L.vacio || {}).pager || {}).visible });
   Check('G6 toda consulta lleva pagina (nunca la lista de 500 de antes)', [], (L.urls || ['sin urls']).filter(function (u) { return !/&pagina=\d+$/.test(u); }));
+  Check('S1 la tabla desplaza dentro de su caja (cabe en la ventana, encabezado fijo); el paginador va fuera, despues',
+    { desplaza: true, cabe: true, overflow: 'auto', fijo: 'sticky', pagerFuera: true, pagerDespues: true }, L.scroll);
+  Check('S2 otra pagina vuelve arriba de la caja', { bajado: true, arriba: 0 }, L.scrollPag);
   Check('B1 LECTOR (bitacora: false): sin seccion de bitacora, con el aviso', { seccion: false, valor: false, aviso: true }, L.bitacora);
   Check('B2 equipo (bitacora: true): seccion con sus valores, sin el aviso', { seccion: true, valor: true, aviso: false }, E.bitacora);
   console.log(fallos ? fallos + ' FALLO(S)' : 'TODO PASO');

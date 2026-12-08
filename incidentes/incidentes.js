@@ -716,6 +716,7 @@
     var sinFecha = textoSinFecha(resumen.SinFecha);
     $('hist-sinfecha').hidden = !sinFecha;
     $('hist-sinfecha').textContent = sinFecha || '';
+    $('hist-caja').scrollTop = 0;
     $('hist-tbody').innerHTML = filas.map(function (r) {
       var id = esc(r.IncidenteId);
       return '<tr class="inc-hist-fila" data-id="' + id + '">' +

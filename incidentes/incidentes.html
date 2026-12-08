@@ -270,7 +270,9 @@
         <button type="button" class="btn linea chico" id="inc-hist-reintentar">Reintentar</button>
       </div>
       <p class="inc-nota" id="inc-hist-estado" role="status"></p>
-      <div class="inc-tabla-caja">
+      <!-- Scroll propio (.tabla-alta, de dashboard.css) para que Anterior /
+           Siguiente queden a la vista sin bajar las 100 filas de la pagina. -->
+      <div class="inc-tabla-caja tabla-alta" id="inc-hist-caja">
         <table id="inc-hist-tabla" hidden>
           <thead>
             <tr>

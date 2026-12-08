@@ -160,6 +160,8 @@ header.top #inc-estado:empty { display: none; }
 .inc-hist-exp-caja h4.inc-hist-exp-tit { margin-top: 4px; }
 .inc-hist-exp-caja .inc-tabla-caja { margin-top: 4px; }
 .inc-error-detalle { color: var(--rojo); }
+/* Alto segun la ventana: la caja y la barra de paginas caben juntas en pantalla. */
+#inc-hist-caja { max-height: max(320px, calc(100vh - 230px)); }
 .inc-hist-paginas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .inc-hist-paginas[hidden] { display: none; }
 .inc-hist-pagina { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
