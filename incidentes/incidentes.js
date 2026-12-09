@@ -444,7 +444,7 @@
   function sincronizarOtro(id, enfocar) {
     var otro = $(id + '-otro'), activo = $(id).value === OTRO;
     otro.hidden = !activo;
-    otro.required = activo && $(id).required;
+    otro.required = activo && $(id).hasAttribute('data-obligatorio');
     if (!activo) otro.value = '';
     else if (enfocar) otro.focus();
   }
@@ -711,9 +711,13 @@
   function registrar(ev) {
     ev.preventDefault();
     if (enviandoAlta) return;
-    // El select montado esta oculto: el aviso nativo de "required" no se ve.
-    if (!valorSugerido('al-aplicacion').trim()) {
-      msgAlta('Elige la aplicación (o escribe una con «Otro»).', true);
+    // Los select del alta no llevan "required": montados quedan ocultos y el
+    // navegador bloquearia el envio con un aviso que no se ve. Se revisan aqui
+    // (y la base los vuelve a exigir).
+    var falta = !$('al-severidad').value ? 'la severidad' : !$('al-categoria').value ? 'la categoría del módulo'
+      : !valorSugerido('al-aplicacion').trim() ? 'la aplicación (o escribe una con «Otro»)' : null;
+    if (falta) {
+      msgAlta('Elige ' + falta + '.', true);
       return;
     }
     if (!tokenAlta) tokenAlta = nuevoToken();
@@ -777,12 +781,13 @@
       var global = f.AdmGlobal ? ' <span class="inc-nota" title="Administrador global: es ADMIN y ve restringidos en todo modulo">(ADM global)</span>' : '';
       return '<tr data-usuario="' + esc(f.Usuario) + '" data-version="' + esc(f.Version || '') + '">' +
         '<td>' + esc(f.Usuario) + global + '</td><td>' + esc(f.Nombre || NULO) + '</td>' +
-        '<td><select data-nativo data-campo="rol"' + dis + '>' + opcionesRol(f.Rol) + '</select></td>' +
+        '<td><select data-campo="rol"' + dis + ' aria-label="Rol">' + opcionesRol(f.Rol) + '</select></td>' +
         '<td><input type="checkbox" data-campo="restr"' + (f.VeRestringidos ? ' checked' : '') + dis + ' aria-label="Ve restringidos"></td>' +
         '<td><input type="checkbox" data-campo="activo"' + (f.Activo ? ' checked' : '') + dis + ' aria-label="Activo"></td>' +
         '<td><input data-campo="motivo" maxlength="500"' + dis + ' aria-label="Motivo del cambio"></td>' +
         '<td><button type="button" class="btn linea chico" data-guardar' + dis + '>Guardar</button></td></tr>';
     }).join('');
+    if (raiz.Desplegable) Desplegable.montar($('roles-tbody'));
   }
 
   function guardarRol(tr) {
@@ -802,6 +807,7 @@
       ve_restringidos: $('ra-restr').checked ? '1' : '0', motivo: $('ra-motivo').value,
     }).then(function () {
       $('rol-alta').reset();
+      if (raiz.Desplegable) Desplegable.repintar();
       msgRoles('Cuenta dada de alta.');
       return cargarRoles();
     }, function (err) { msgRoles(err.message, true); });
@@ -1266,6 +1272,7 @@
     Object.keys(TIPOS_AFECTADO).forEach(function (k) { opcion(tipos, k, TIPOS_AFECTADO[k]); });
     prepararDesplegablesAlta();
     if (raiz.Desplegable) raiz.Desplegable.montar($('alta-form'));
+    if (raiz.Desplegable) raiz.Desplegable.montar($('rol-alta'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('hist-form'));
     $('roles-tbody').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-guardar]');

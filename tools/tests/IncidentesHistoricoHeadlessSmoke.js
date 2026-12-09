@@ -221,6 +221,9 @@ function sonda() {
         $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await espera(100);
         apunta('sinAplicacion', [$('alta-msg').textContent, window.__alta === undefined]);
+        apunta('sinNativos', Array.prototype.filter.call(document.querySelectorAll('select'), function (s) {
+          return !s.hasAttribute('data-dd-montado');
+        }).map(function (s) { return s.id || s.getAttribute('data-campo'); }));
         pon('al-estado', 'ABIERTO');
         var finPendiente = $('al-fin').required;
         pon('al-estado', 'RESUELTO');
@@ -314,7 +317,8 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
   Check('A3 equipo: aplicacion = desplegable del tablero con lo del Excel y "Otro"; tienda = texto; fin obligatorio con Resuelto',
     [['Elige…', 'POS', 'Intelexion', 'Otro (escribir)…'], true, 'INPUT', true], E.sugerencias);
-  Check('A3b sin aplicacion: aviso y no se envia', ['Elige la aplicación (o escribe una con «Otro»).', true], E.sinAplicacion);
+  Check('A3b sin severidad: aviso propio y no se envia', ['Elige la severidad.', true], E.sinAplicacion);
+  Check('A6 todos los select de la pestaña usan el desplegable del tablero (ninguno nativo)', [], E.sinNativos);
   Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',
     { finPendiente: false, dur: 'Duración: 2 h', estado: 'RESUELTO', tipo: 'MASIVO', aplicacion: 'POS', ubicacion: 'Varias sucursales', sucursales: '12',
       ivr: '1', bitacora: 'REVISAR', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',

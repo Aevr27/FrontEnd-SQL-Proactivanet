@@ -88,14 +88,14 @@
         <h4 class="inc-completo inc-form-grupo">Clasificación</h4>
         <div class="campo">
           <label for="inc-al-estado">Estado <span class="inc-oblig" aria-hidden="true">*</span></label>
-          <select id="inc-al-estado" data-nativo required>
+          <select id="inc-al-estado">
             <option value="RESUELTO">Resuelto</option>
             <option value="ABIERTO">Pendiente</option>
           </select>
         </div>
         <div class="campo">
           <label for="inc-al-tipo">Tipo</label>
-          <select id="inc-al-tipo" data-nativo>
+          <select id="inc-al-tipo">
             <option value="">—</option>
             <option value="MASIVO">Masivo</option>
             <option value="PUNTUAL">Puntual</option>
@@ -104,15 +104,15 @@
         </div>
         <div class="campo">
           <label for="inc-al-severidad">Severidad <span class="inc-oblig" aria-hidden="true">*</span></label>
-          <select id="inc-al-severidad" data-nativo required><option value="">Elige…</option></select>
+          <select id="inc-al-severidad"><option value="">Elige…</option></select>
         </div>
         <div class="campo">
           <label for="inc-al-categoria">Categoría del módulo <span class="inc-oblig" aria-hidden="true">*</span></label>
-          <select id="inc-al-categoria" data-nativo required><option value="">Elige…</option></select>
+          <select id="inc-al-categoria"><option value="">Elige…</option></select>
         </div>
         <div class="campo">
           <label for="inc-al-aplicacion">Aplicación <span class="inc-oblig" aria-hidden="true">*</span></label>
-          <select id="inc-al-aplicacion" required><option value="">Elige…</option></select>
+          <select id="inc-al-aplicacion" data-obligatorio><option value="">Elige…</option></select>
           <input id="inc-al-aplicacion-otro" class="inc-otro" maxlength="120" placeholder="Escribe la aplicación" aria-label="Otra aplicación" hidden>
         </div>
         <div class="campo">
@@ -188,7 +188,7 @@
         </div>
         <div class="campo">
           <label for="inc-al-ivr">Locución de IVR</label>
-          <select id="inc-al-ivr" data-nativo>
+          <select id="inc-al-ivr">
             <option value="">—</option>
             <option value="1">Sí</option>
             <option value="0">No</option>
@@ -216,7 +216,7 @@
         <h4 class="inc-completo inc-form-grupo">Bitácora (solo la ve el equipo de Incidentes)</h4>
         <div class="campo">
           <label for="inc-al-bitacora">Bitácora IM</label>
-          <select id="inc-al-bitacora" data-nativo>
+          <select id="inc-al-bitacora">
             <option value="">—</option>
             <option value="APLICA">Aplica</option>
             <option value="NA">N/A</option>
@@ -329,7 +329,7 @@
         <div class="campo"><label for="inc-ra-usuario">Cuenta (DOMINIO\cuenta)</label><input id="inc-ra-usuario" maxlength="256" required></div>
         <div class="campo"><label for="inc-ra-nombre">Nombre</label><input id="inc-ra-nombre" maxlength="200"></div>
         <div class="campo"><label for="inc-ra-rol">Rol</label>
-          <select id="inc-ra-rol" data-nativo>
+          <select id="inc-ra-rol">
             <option value="LECTOR">Lector</option>
             <option value="RESPONDEDOR">Respondedor</option>
             <option value="COORDINADOR">Coordinador</option>
