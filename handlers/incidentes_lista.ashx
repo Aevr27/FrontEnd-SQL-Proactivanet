@@ -1,0 +1,51 @@
+<%@ WebHandler Language="C#" Class="IncidentesLista" %>
+
+// incidentes_lista.ashx - lista de incidentes VISIBLES para quien pregunta.
+//
+//   GET ?severidad=SEV1,SEV2&estado=ABIERTO&categoria=RED&desde=aaaa-mm-dd&hasta=aaaa-mm-dd
+//       [&registro=INCIDENTES|SUPERVISOR] (sql/63; por omision el equipo)
+//   -> { catalogos: { severidades, categorias },
+//        incidentes: [ ... hasta 500, activos primero, por severidad ... ],
+//        resumen: { Total, Activos, Criticos, Altos, Resueltos7, ResolucionMin,
+//                   Resueltos30, Capturados: {...}, Excel: {...} | null } }
+//   Filtro vacio = todos. Fechas = dias de Mexico sobre la fecha de registro.
+//   El resumen es de todo lo visible de ese tipo de registro, sin filtros.
+//   El Excel es del equipo: se suma solo a sus KPIs (IncidentesHistorico.
+//   ConExcel; Excel null = base sin sql/58 o KPIs de supervisores).
+//
+// Rol: cualquiera del modulo (LECTOR en adelante). Los restringidos los
+// filtra inc.usp_Incidente_Listar con la identidad de IIS.
+// Errores {error, tipo}: 400 filtro invalido, 403, 404 (modulo apagado), 500.
+
+using System;
+using System.Collections.Generic;
+using System.Web;
+
+public class IncidentesLista : IHttpHandler
+{
+    public void ProcessRequest(HttpContext context)
+    {
+        if (!AccesoIncidentes.Exigir(context, AccionIncidentes.Ver)) return;
+        IncidentesHttp.Responder(context, "incidentes_lista.ashx", delegate
+        {
+            var q = context.Request.QueryString;
+            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET.");
+            var filtros = IncidentesContrato.Filtros(q["severidad"], q["estado"], q["categoria"], q["desde"], q["hasta"]);
+            filtros.TipoRegistro = IncidentesContrato.TipoRegistro(q["registro"]);
+            var supervisores = filtros.TipoRegistro == "SUPERVISOR";
+            if (!supervisores) filtros.TipoRegistro = null;
+            var actor = AccesoIncidentes.Identidad(context).Original;
+            var salida = IncidentesQueries.Listar(actor, filtros);
+            salida["resumen"] = IncidentesHistorico.ConExcel((Dictionary<string, object>)salida["resumen"],
+                supervisores ? null : IncidentesHistorico.Indicadores(actor, DashboardDataInfo.UtcAPresentacion(DateTime.UtcNow)));
+            ((Dictionary<string, object>)salida["resumen"])["TipoRegistro"] = supervisores ? "SUPERVISOR" : "INCIDENTES";
+            salida["catalogos"] = IncidentesQueries.Catalogos();
+            // Sugerencias del formulario de alta: solo a quien puede registrar.
+            if (PermisosIncidentes.Puede(AccesoIncidentes.Rol(context).Rol, AccionIncidentes.Crear))
+                salida["sugerencias"] = IncidentesQueries.Sugerencias(actor);
+            return salida;
+        });
+    }
+
+    public bool IsReusable { get { return false; } }
+}

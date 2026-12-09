@@ -117,6 +117,34 @@
     <add key="TeamsWebhookUrl"          value="" />
     <add key="TeamsWebhookFormato"      value="texto" />
 
+    <!-- Cargador de GLPI de PRUEBA (glpi/ y handlers/glpi_*; App_Code/AccesoGlpi.cs).
+         Entra el ADM global o quien tenga GLPI.OPERADOR (modelo central,
+         sql/53; un ADMIN de Iniciativas solo no entra). GlpiApiUrl vacia o
+         ausente = el modulo responde 404 en todas sus rutas: dejarla vacia
+         en todo servidor que no sea de pruebas.
+         Los tokens de GLPI van solo en el Web.config del servidor, nunca en
+         este ejemplo, en el repositorio, en el HTML ni en el JavaScript.
+         Ahi quedan en texto plano: no hay cifrado DPAPI para GLPI (el de
+         RCA es otro); protegerlos es trabajo pendiente.
+         GlpiApiUrl: raiz de la API v1, https://.../apirest.php.
+         GlpiUserToken: token de API del usuario de GLPI (obligatorio).
+         GlpiAppToken: solo si el cliente de API de GLPI tiene App-Token.
+         GlpiEntidadId / GlpiRecursivo: entidad destino de lo que se crea
+         (0 = raiz) y si es visible en subentidades (1/0).
+         GlpiPausaMs: pausa entre altas (por omision 100). -->
+    <add key="GlpiApiUrl"               value="" />
+    <add key="GlpiUserToken"            value="" />
+    <add key="GlpiAppToken"             value="" />
+    <add key="GlpiEntidadId"            value="0" />
+    <add key="GlpiRecursivo"            value="1" />
+
+    <!-- Gestion de incidentes (incidentes/ y handlers/incidentes_*;
+         App_Code/AccesoIncidentes.cs). Solo "true" lo enciende; cualquier
+         otro valor o ausente = 404 en todas sus rutas. Encenderlo SOLO
+         despues de aplicar sql/51 + 51 permisos e inicializar el primer
+         administrador del modulo (ver sql/51_incidentes.sql). -->
+    <add key="IncidentesHabilitado"     value="false" />
+
     <!-- Admin -> Iniciativas (admin/iniciativas.html y los handlers
          admin_iniciativas_*). Cuentas Windows autorizadas, DOMINIO\cuenta,
          separadas por ";". Sin distinguir mayusculas. Una entrada sin
@@ -128,12 +156,9 @@
          App_Code/AdminWhitelistTemporal.cs hasta la autorizacion en base. -->
     <add key="AdminAllowedUsers"        value="SORIANA\user1;SORIANA\user2;SORIANA\user3;SORIANA\user4" />
 
-    <!-- Admin -> Iniciativas, Nueva solicitud para CUALQUIER cuenta Windows
-         autenticada (sin rol ADM/MOD): YA NO se configura aqui. El
-         interruptor es la fila INICIATIVAS_ABIERTAS de adm.Interruptor en
-         la base (sql/30_interruptor_iniciativas.sql; encender/apagar con el
-         UPDATE de su cabecera). La antigua clave IniciativasAbiertas se
-         ignora: no la agregues. Ver App_Code/AccesoIniciativas.cs. -->
+    <!-- Admin -> Iniciativas, Nueva solicitud: ADM, MOD y PO/SO vigentes
+         (App_Code/AccesoIniciativas.cs). No hay interruptor: la antigua
+         clave IniciativasAbiertas se ignora; no la agregues. -->
 
     <!-- SOLO DESARROLLO LOCAL (IIS Express sin Autenticacion de Windows):
          Admin -> Iniciativas como ADM/MOD para la cuenta de

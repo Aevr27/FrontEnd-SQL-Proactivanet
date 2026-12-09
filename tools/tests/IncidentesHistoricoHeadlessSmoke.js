@@ -1,0 +1,408 @@
+// tools/tests/IncidentesHistoricoHeadlessSmoke.js - pestaña Histórico de
+// Incidentes en un Chrome de verdad (tools/tests/BancoHeadless.js; no escribe
+// en disco), con la pagina REAL incidentes/incidentes.html y un fetch de
+// mentira para la sesion y los dos handlers del historico.
+//
+//   G1-G6  paginas que corta el servidor: cada consulta lleva pagina=n y los
+//          filtros de la ULTIMA busqueda (no lo escrito sin buscar); Buscar
+//          vuelve a la 1; limites de anterior / siguiente; ultima parcial;
+//          vacio; nunca se pide la lista sin pagina.
+//   X1-X7  detalle en un panel debajo del paginador (fuera del scroll de la
+//          tabla), pedido solo al abrirlo; una fila marcada a la vez; el
+//          mismo clic lo cierra; clic dentro no; error; cambiar de pagina lo
+//          cierra y una respuesta tardia no lo revive; tickets.
+//   B1-B2  bitacora: la seccion solo si el servidor dice bitacora: true.
+//   D1-D6  descarga en Excel: confirmacion con los filtros del formulario,
+//          aviso sin filtros, el libro real (ExcelJS de analisis/vendor)
+//          leido de vuelta (la fecha vuelve como Date UTC: sin corrimiento
+//          de zona); bitacora solo con sesion de equipo.
+//   H1-H3  filtros del historico (sql/60): ocultos sin opciones de la base;
+//          con ellas, conteo por valor y el filtro elegido viaja en la URL.
+//   A1-A5  alta: afectados = un selector multiple (desplegable del tablero);
+//          con sesion de equipo, el formulario con los campos del Excel
+//          (sugerencias, fin obligatorio salvo Pendiente, duracion) y lo que
+//          manda a incidentes_guardar; LECTOR no ve el boton.
+//   V1-V3  lista unica (sql/62): Excel y capturados juntos; el mismo id no
+//          se confunde y cada origen abre su propio detalle.
+//   U1-U4  supervisor (sql/63): alta sin bitacora ni restringido, ni aunque
+//          se llenen a mano; "Registrado por" en la lista y en los KPIs.
+//   S1-S2  la tabla tiene su propio scroll (encabezado fijo) y Anterior /
+//          Siguiente quedan fuera de el; otra pagina empieza arriba.
+//
+//   node tools\tests\IncidentesHistoricoHeadlessSmoke.js   # sale 0 si todo paso
+//
+// Sin Chrome instalado dice SKIP y sale 0. Otra ruta: CHROME=<ruta>.
+'use strict';
+var Banco = require('./BancoHeadless');
+
+var fallos = 0;
+function Check(caso, esperado, obtenido) {
+  var e = JSON.stringify(esperado), o = JSON.stringify(obtenido);
+  var ok = e === o;
+  if (!ok) fallos++;
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + caso + (ok ? '' : '  esperado=' + e + '  obtenido=' + o));
+}
+if (!Banco.CHROME) { console.log('SKIP  sin Chrome/Edge (CHROME=<ruta> para indicar otro)'); process.exit(0); }
+
+// 234 registros sin texto (3 paginas: 100, 100, 34), 7 con "zeta", 0 con
+// otro texto. Ids del mas reciente (234) al mas viejo (1). El detalle 150
+// falla; el 140 tarda (para probar la respuesta que llega tarde).
+var ANTES = '<script>\n' +
+  'window.__urls = []; window.__detalles = []; window.__listas = [];\n' +
+  'var __equipo = /equipo=1/.test(location.search), __sup = /sup=1/.test(location.search);\n' +
+  'function __resp(estado, j, ms) { return new Promise(function (r) { setTimeout(function () { r({ ok: estado < 400, status: estado,\n' +
+  '  text: function () { return Promise.resolve(JSON.stringify(j)); }, json: function () { return Promise.resolve(j); } }); }, ms || 10); }); }\n' +
+  'window.fetch = function (u, o) { u = String(u && u.url || u);\n' +
+  '  if (/incidentes_sesion\\.ashx/.test(u)) return __resp(200, __sup ? { rol: "SUPERVISOR", permisos: { ver: true, crear: true, actualizar: true } } : __equipo ? { rol: "COORDINADOR", permisos: { ver: true, crear: true, verBitacoraHistorica: true } } : { rol: "LECTOR", permisos: { ver: true } });\n' +
+  '  if (/incidentes_lista\\.ashx/.test(u)) { window.__listas.push(u.split("?")[1] || ""); return __resp(200, { incidentes: [],\n' +
+  '    resumen: /registro=SUPERVISOR/.test(u) ? { Total: 0, TipoRegistro: "SUPERVISOR", Excel: null } : { Total: 0 }, catalogos: { severidades: [{ Codigo: "SEV2", Nombre: "Alta" }],\n' +
+  '    categorias: [{ Clave: "RED", Nombre: "Red" }] }, sugerencias: __equipo || __sup ? { APLICACION: ["POS", "Intelexion"], UBICACION: ["Varias sucursales"] } : undefined }); }\n' +
+  '  if (/incidentes_guardar\\.ashx/.test(u)) { window.__alta = String(o && o.body || ""); return __resp(200, { idIncidente: 7, nuevo: true }); }\n' +
+  '  if (/incidentes_detalle\\.ashx/.test(u)) return __resp(200, { incidente: { IdIncidente: 7, Folio: "INC-000007", Titulo: null, Aplicacion: "POS", Ubicacion: "Varias sucursales",\n' +
+  '    Severidad: "SEV2", SeveridadNombre: "Alta", Estado: "RESUELTO", DuracionMin: 120 }, afectados: [], participantes: [], eventos: [], bitacora: { Estado: "REVISAR", Observaciones: "NotaEquipo" } });\n' +
+  '  if (/incidentes_historico\\.ashx/.test(u)) { window.__urls.push(u.split("?")[1]);\n' +
+  '    var t = decodeURIComponent((/texto=([^&]*)/.exec(u) || [])[1] || ""), total = t ? (t === "zeta" ? 7 : 0) : 234;\n' +
+  '    if (t === "cap") return __resp(200, { capturados: true, resumen: { Total: 2, Pagina: 1, Paginas: 1, PorPagina: 100, SinFecha: 0 }, registros: [\n' +
+  '      { IncidenteId: 7, Captura: true, Folio: "INC-000007", Restringido: !/registro=SUPERVISOR/.test(u), TipoRegistro: /registro=SUPERVISOR/.test(u) ? "SUPERVISOR" : "INCIDENTES", FechaInicio: "2026-12-08T08:00:00", Severidad: "S2", Estado: "Resuelto", Aplicacion: "POS" },\n' +
+  '      { IncidenteId: 7, FechaInicio: "2026-03-10T10:00:00", Severidad: "S2", Estado: "Resuelto", TiendaNumero: 7, TiendaNombre: "Tienda 7", Aplicacion: "POS" }] });\n' +
+  '    var paginas = Math.ceil(total / 100), p = Math.min(Number((/pagina=(\\d+)/.exec(u) || [])[1]), Math.max(paginas, 1)), l = [];\n' +
+  '    for (var i = total - (p - 1) * 100; i > Math.max(0, total - p * 100); i--)\n' +
+  '      l.push({ IncidenteId: i, FechaInicio: "2026-03-10T10:00:00", FechaFin: null, DuracionMin: 30, Tipo: "Caida", Severidad: "S2",\n' +
+  '               Estado: "Resuelto", TiendaNumero: i, TiendaNombre: "Tienda " + i, Aplicacion: "POS", Categoria: "Red", TicketPadreCodigo: "IM" + i, TicketsMA: 1 });\n' +
+  '    return __resp(200, { registros: l, resumen: { Total: total, Pagina: p, Paginas: paginas, PorPagina: 100, SinFecha: 0 },\n' +
+  '      opciones: __equipo ? { severidad: [{ Valor: "S1", N: 3 }], estado: [{ Valor: "Resuelto", N: 200 }, { Valor: "Pendiente", N: 34 }], tipo: [], aplicacion: [{ Valor: "POS", N: 234 }] } : null }); }\n' +
+  '  if (/incidentes_historico_exportar\\.ashx/.test(u)) { window.__exportar = u.split("?")[1];\n' +
+  '    var fx = { IncidenteId: 1, Tipo: "Masivo", Mes: null, HoraIncidente: "09:55:00", FechaInicio: "2026-03-10T10:00:00", FechaFin: "2026-03-10T12:30:00",\n' +
+  '      DuracionMin: 150, Severidad: "S1", Estado: "Resuelto", Aplicacion: "POS", Descripcion: "Caida; password=****" };\n' +
+  '    if (__equipo) { fx.BitacoraIM = "Revisar"; fx.Observaciones = "Nota"; }\n' +
+  '    return __resp(200, { registros: [fx, { IncidenteId: 2, Tipo: "Puntual", FechaInicio: "2026-03-11T08:00:00", Severidad: "S3", Estado: "Pendiente" }], bitacora: __equipo, total: 2 }); }\n' +
+  '  if (/incidentes_historico_detalle\\.ashx/.test(u)) { var id = Number(/id=(\\d+)/.exec(u)[1]); window.__detalles.push(id);\n' +
+  '    if (id === 150) return __resp(500, { error: "Error interno.", tipo: "Error" });\n' +
+  '    var reg = { IncidenteId: id, TiendaNumero: id, TiendaNombre: "Tienda " + id, FechaInicio: "2026-03-10T10:00:00", Descripcion: "Caida del POS " + id,\n' +
+  '                Solucion: "Se reinicio; password=****", Hoja: "2026", Fila: id };\n' +
+  '    if (__equipo) { reg.BitacoraIM = "Revisar"; reg.Observaciones = "Nota del equipo " + id; }\n' +
+  '    return __resp(200, { registro: reg, bitacora: __equipo, tickets: [{ CodigoTicket: "S2L-" + id, FechaRegistro: "2026-03-10T10:05:00", Tienda: id, Motivo: "servidor", SinContacto: false }] },\n' +
+  '                  id === 140 ? 400 : 10); }\n' +
+  '  return __resp(500, { error: "sin datos en la prueba", tipo: "Error" }); };\n' +
+  'Element.prototype.scrollIntoView = function () {};\n' +
+  '</script>\n';
+
+function sonda() {
+  var R = [];
+  function espera(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function apunta(caso, v) { R.push([caso, v]); }
+  function $(id) { return document.getElementById('inc-' + id); }
+  function clic(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+  function filas() { return Array.prototype.map.call(document.querySelectorAll('#inc-hist-tbody tr.inc-hist-fila'), function (tr) { return Number(tr.getAttribute('data-id')); }); }
+  function fila(id) { return document.querySelector('#inc-hist-tbody tr.inc-hist-fila[data-id="' + id + '"]'); }
+  function chev(id) { return document.querySelector('#inc-hist-tbody [data-hist-exp="' + id + '"]'); }
+  // El panel abierto, como lista de 0 o 1 elementos.
+  function exp() { var d = $('hist-detalle'); return d.hidden ? [] : [d]; }
+  function ubicacion() {
+    var d = $('hist-detalle'), marcadas = document.querySelectorAll('#inc-hist-tbody tr.inc-hist-fila.abierta');
+    if (d.hidden) return { n: 0 };
+    return { n: 1, fila: marcadas.length === 1 ? Number(marcadas[0].getAttribute('data-id')) : marcadas.length,
+             fueraDeCaja: !$('hist-caja').contains(d), trasPaginador: !!($('hist-paginas').compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING),
+             filasEnTabla: document.querySelectorAll('#inc-hist-tbody tr').length };
+  }
+  function texto() { var e = exp(); return e.length ? e[0].textContent : ''; }
+  function pager() { return { visible: !$('hist-paginas').hidden, pagina: $('hist-pagina').textContent, ant: $('hist-ant').disabled, sig: $('hist-sig').disabled }; }
+  function buscar(t) { $('h-texto').value = t; $('hist-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }
+  (async function () {
+    try {
+      await espera(1500);
+      var af = $('al-afectados');
+      apunta('afectados', { multiple: af.multiple, opciones: af.options.length, montado: af.hasAttribute('data-dd-montado') });
+      apunta('inicio', { url: window.__urls[0], total: $('hist-total').textContent, filas: filas().length, primera: filas()[0], ultima: filas()[99],
+                         pager: pager(), detalles: window.__detalles.length, chevrones: document.querySelectorAll('#inc-hist-tbody .inc-chev').length });
+      var hc = $('hist-caja'), th = document.querySelector('#inc-hist-tabla thead th');
+      apunta('scroll', { desplaza: hc.scrollHeight > hc.clientHeight, cabe: hc.clientHeight <= Math.max(320, window.innerHeight - 230) + 1,
+                         overflow: getComputedStyle(hc).overflowY, fijo: getComputedStyle(th).position,
+                         pagerFuera: !hc.contains($('hist-paginas')), pagerDespues: hc.nextElementSibling !== null && !!(hc.compareDocumentPosition($('hist-paginas')) & Node.DOCUMENT_POSITION_FOLLOWING) });
+      clic(fila(234).children[3]);
+      apunta('cargando', { ubic: ubicacion(), texto: texto(), busy: !!exp()[0] && exp()[0].getAttribute('aria-busy') === 'true' });
+      await espera(150);
+      apunta('expandir', { ubic: ubicacion(), detalles: window.__detalles.slice(), aria: chev(234).getAttribute('aria-expanded'),
+                           controla: chev(234).getAttribute('aria-controls') === 'inc-hist-detalle',
+                           tiene: ['Tienda 234', 'Caida del POS 234', 'S2L-234', 'Tickets ligados'].filter(function (t) { return texto().indexOf(t) < 0; }),
+                           tapado: texto().indexOf('password=****') >= 0, abierta: fila(234).classList.contains('abierta') });
+      apunta('bitacora', { seccion: texto().indexOf('Bitácora (Incident managers)') >= 0, valor: texto().indexOf('Nota del equipo 234') >= 0,
+                           aviso: texto().indexOf('solo las ven los Incident managers') >= 0 });
+      clic(chev(230));
+      await espera(150);
+      apunta('otra', { ubic: ubicacion(), a234: chev(234).getAttribute('aria-expanded'), a230: chev(230).getAttribute('aria-expanded'),
+                       abiertas: document.querySelectorAll('#inc-hist-tbody tr.inc-hist-fila.abierta').length });
+      clic(exp()[0].querySelector('dd'));
+      await espera(50);
+      apunta('dentro', exp().length);
+      clic(fila(230).children[2]);
+      await espera(50);
+      apunta('plegar', { n: exp().length, aria: chev(230).getAttribute('aria-expanded'), pedidos: window.__detalles.length });
+      clic(chev(150));
+      await espera(150);
+      apunta('error', { ubic: ubicacion(), msg: texto() });
+      // La respuesta del 140 tarda 400 ms; antes de que llegue, otra pagina.
+      clic(chev(140));
+      await espera(50);
+      hc.scrollTop = 100000;
+      var bajado = hc.scrollTop > 0;
+      clic($('hist-sig'));
+      await espera(600);
+      apunta('scrollPag', { bajado: bajado, arriba: hc.scrollTop });
+      apunta('pag2', { url: window.__urls[1], total: $('hist-total').textContent, primera: filas()[0], n: filas().length, exp: exp().length,
+                       pager: pager(), aria: document.querySelectorAll('#inc-hist-tbody [aria-expanded="true"]').length });
+      // Escrito sin buscar: siguiente conserva los filtros de la busqueda.
+      $('h-texto').value = 'sin buscar';
+      clic($('hist-sig'));
+      await espera(300);
+      apunta('pag3', { url: window.__urls[2], filas: filas().length, primera: filas()[0], ultima: filas()[filas().length - 1], pager: pager() });
+      clic($('hist-ant'));
+      await espera(300);
+      apunta('volver', { url: window.__urls[3], pager: pager() });
+      clic(chev(100)); await espera(150);
+      buscar('zeta');
+      await espera(300);
+      apunta('filtro', { url: window.__urls[4], total: $('hist-total').textContent, filas: filas(), exp: exp().length, pager: pager() });
+      buscar('nada');
+      await espera(300);
+      apunta('vacio', { url: window.__urls[5], total: $('hist-total').textContent, tabla: $('hist-tabla').hidden,
+                        vacio: !$('hist-vacio').hidden && $('hist-vacio').textContent, pager: pager() });
+      // Excel y capturado con el mismo id (sql/62): cada uno abre su detalle.
+      buscar('cap');
+      await espera(300);
+      var pedidosAntes = window.__detalles.length, cf = document.querySelector('#inc-hist-tbody tr[data-captura="1"]');
+      var ex = document.querySelector('#inc-hist-tbody tr.inc-hist-fila:not([data-captura])');
+      var origen = [cf && cf.querySelector('.inc-origen').textContent, ex && ex.querySelector('.inc-origen').textContent];
+      clic(cf.children[3]);
+      await espera(150);
+      var capDet = { texto: texto().slice(0, 40), excelPedidos: window.__detalles.length - pedidosAntes, abierta: cf.classList.contains('abierta') };
+      clic(ex.children[3]);
+      await espera(150);
+      apunta('capturado', { origen: origen, llaves: [cf.getAttribute('data-llave'), ex.getAttribute('data-llave')], cap: capDet,
+                            excel: { ubic: ubicacion(), pedidos: window.__detalles.slice(pedidosAntes), rotulo: texto().indexOf('Excel') === 0 } });
+      apunta('urls', window.__urls.slice());
+      // ---- descarga en Excel: confirmacion con los filtros del formulario
+      var blobs = [];
+      var crear = URL.createObjectURL;
+      URL.createObjectURL = function (b) { blobs.push(b); return crear.call(URL, b); };
+      buscar('');
+      await espera(300);
+      clic($('h-descargar'));
+      var panel = $('h-confirmar');
+      var conf1 = { visible: !panel.hidden, tit: $('h-conf-tit').textContent, aviso: !$('h-conf-aviso').hidden && $('h-conf-aviso').textContent,
+                    boton: $('h-conf-si').textContent, clase: panel.classList.contains('sin-filtros'),
+                    lineas: Array.prototype.map.call($('h-conf-lista').children, function (li) { return li.textContent; }) };
+      clic($('h-conf-si'));
+      for (var w = 0; w < 50 && !blobs.length; w++) await espera(100);
+      await espera(100);
+      var libro = null;
+      if (blobs.length && window.ExcelJS) {
+        var wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(await blobs[0].arrayBuffer());
+        var hj = wb.getWorksheet('Incidentes'), fl = wb.getWorksheet('Filtros');
+        var cab = []; hj.getRow(1).eachCell(function (c) { cab.push(c.value); });
+        libro = { hojas: wb.worksheets.map(function (s) { return s.name; }), columnas: cab.length, primera: cab[0], ultima: cab[cab.length - 1],
+                  filas: hj.rowCount - 1, inicio: hj.getCell('I2').value, fmt: hj.getCell('I2').numFmt, dur: hj.getCell('K2').numFmt,
+                  mes: hj.getCell('E2').value, sev: hj.getCell('Q2').fill && hj.getCell('Q2').fill.fgColor.argb,
+                  filtro: !!hj.autoFilter, periodo: fl.getCell('B2').value, registros: fl.getCell('B9').value };
+      }
+      apunta('descarga', { conf1: conf1, url: window.__exportar, estado: $('h-conf-estado').textContent, libro: libro });
+      $('h-texto').value = 'zeta';
+      clic($('h-descargar'));
+      apunta('descarga2', { aviso: !$('h-conf-aviso').hidden, boton: $('h-conf-si').textContent, busqueda: $('h-conf-lista').lastChild.textContent });
+      clic($('h-conf-no'));
+      apunta('descarga3', $('h-confirmar').hidden);
+      $('h-texto').value = '';
+      // ---- filtros del historico (sql/60): solo si la base manda opciones
+      var visibles = Array.prototype.filter.call(document.querySelectorAll('.inc-h-filtro'), function (c) { return !c.hidden; }).length;
+      var opcEstado = Array.prototype.map.call($('h-estado').options, function (o) { return o.text; });
+      var montado = $('h-estado').hasAttribute('data-dd-montado');
+      if (visibles) {
+        $('h-estado').querySelector('option[value="Pendiente"]').selected = true;
+        $('h-texto').value = '';
+        $('hist-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await espera(300);
+      }
+      apunta('filtrosHist', { visibles: visibles, estado: opcEstado, montado: montado,
+                              url: visibles ? window.__urls[window.__urls.length - 1] : null,
+                              sigueElegido: visibles ? $('h-estado').querySelector('option[value="Pendiente"]').selected : null });
+      // ---- alta con los campos del Excel (solo la sesion de equipo puede)
+      apunta('altaVisible', !!$('btn-nuevo') && !$('btn-nuevo').hidden);
+      if ($('btn-nuevo') && !$('btn-nuevo').hidden) {
+        clic($('btn-nuevo'));
+        await espera(100);
+        var pon = function (id, v) { var el = $(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+        var textos = function (id) { return Array.prototype.map.call($(id).options, function (o) { return o.text; }); };
+        apunta('sugerencias', [textos('al-aplicacion'), $('al-aplicacion').hasAttribute('data-dd-montado'), $('al-ubicacion').tagName, $('al-fin').required]);
+        // Sin aplicacion: aviso propio (el select montado no muestra el de required) y no se envia.
+        $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await espera(100);
+        apunta('sinAplicacion', [$('alta-msg').textContent, window.__alta === undefined]);
+        apunta('sinNativos', Array.prototype.filter.call(document.querySelectorAll('select'), function (s) {
+          return !s.hasAttribute('data-dd-montado');
+        }).map(function (s) { return s.id || s.getAttribute('data-campo'); }));
+        pon('al-estado', 'ABIERTO');
+        var finPendiente = $('al-fin').required;
+        pon('al-estado', 'RESUELTO');
+        pon('al-severidad', 'SEV2'); pon('al-categoria', 'RED'); pon('al-tipo', 'MASIVO'); pon('al-aplicacion', 'POS');
+        pon('al-ubicacion', 'Varias sucursales'); pon('al-sucursales', '12');
+        pon('al-resolutor', '__otro__');
+        var otroVisible = !$('al-resolutor-otro').hidden;
+        $('al-resolutor-otro').value = 'Mesa nueva'; pon('al-ivr', '1'); pon('al-bitacora', 'REVISAR');
+        pon('al-inicio', '2026-12-08T08:00'); pon('al-fin', '2026-12-08T10:00'); pon('al-ocurrio', '2026-12-08T07:55');
+        var dur = $('al-duracion').textContent;
+        ['TIENDA', 'SISTEMA'].forEach(function (t) { $('al-afectados').querySelector('option[value="' + t + '"]').selected = true; });
+        $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await espera(400);
+        var q = new URLSearchParams(window.__alta || '');
+        apunta('alta', { finPendiente: finPendiente, dur: dur, estado: q.get('estado'), tipo: q.get('tipo'), aplicacion: q.get('aplicacion'),
+                         ubicacion: q.get('ubicacion'), sucursales: q.get('sucursales'), ivr: q.get('locucion_ivr'), bitacora: q.get('bitacora'),
+                         inicio: q.get('inicio_impacto'), fin: q.get('fin_impacto'), ocurrio: q.get('ocurrio'), wr: q.get('war_room'),
+                         afectados: q.get('afectados'), titulo: q.get('titulo'), resolutor: q.get('resolutor'), otroVisible: otroVisible });
+        await espera(300);
+        apunta('altaDetalle', { titulo: $('det-titulo').textContent, bitacora: $('det-cuerpo').textContent.indexOf('NotaEquipo') >= 0,
+                                duracion: $('det-cuerpo').textContent.indexOf('2 h') >= 0 });
+      }
+    } catch (e) { apunta('error-sonda', String(e && e.stack || e)); }
+    var pre = document.createElement('pre'); pre.id = '__res';
+    pre.textContent = JSON.stringify({ r: R }); document.body.appendChild(pre);
+  })();
+}
+
+// Supervisor (sql/63): el alta sin bitacora ni restringido (y sin mandarlos
+// aunque alguien los llene); "Registrado por" en la lista y en los KPIs.
+function sondaSup() {
+  var R = [];
+  function espera(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function apunta(caso, v) { R.push([caso, v]); }
+  function $(id) { return document.getElementById('inc-' + id); }
+  function clic(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+  (async function () {
+    try {
+      await espera(1500);
+      clic($('btn-nuevo'));
+      await espera(100);
+      var ocultos = Array.prototype.map.call(document.querySelectorAll('#inc-alta-form .inc-solo-equipo'), function (el) { return el.hidden; });
+      apunta('altaSup', { ocultos: ocultos, nota: !$('alta-como').hidden });
+      var pon = function (id, v) { var el = $(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+      pon('al-estado', 'ABIERTO'); pon('al-severidad', 'SEV2'); pon('al-categoria', 'RED'); pon('al-aplicacion', 'POS');
+      pon('al-inicio', '2026-12-08T08:00');
+      // Campos ocultos llenados a mano (como desde DevTools): no viajan.
+      $('al-bitacora').value = 'REVISAR'; $('al-bitacora-obs').value = 'intento'; $('al-restr').checked = true;
+      $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await espera(400);
+      var q = new URLSearchParams(window.__alta || '');
+      apunta('altaSupEnvio', { bitacora: q.get('bitacora'), obs: q.get('bitacora_obs'), restringido: q.get('restringido'), aplicacion: q.get('aplicacion') });
+      var listasAntes = window.__listas.length;
+      $('h-registro').value = 'SUPERVISOR';
+      $('h-texto').value = 'cap';
+      $('hist-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await espera(400);
+      apunta('filtroSup', { url: window.__urls[window.__urls.length - 1], kpis: window.__listas.slice(listasAntes),
+                            fuente: $('k-fuente').textContent, insignia: !!document.querySelector('#inc-hist-tbody .inc-sup'),
+                            montado: $('h-registro').hasAttribute('data-dd-montado') });
+      $('h-registro').value = '';
+      $('hist-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await espera(400);
+      apunta('filtroTodos', { url: window.__urls[window.__urls.length - 1], kpis: window.__listas.slice(-1)[0] });
+    } catch (e) { apunta('error-sonda', String(e && e.stack || e)); }
+    var pre = document.createElement('pre'); pre.id = '__res';
+    pre.textContent = JSON.stringify({ r: R }); document.body.appendChild(pre);
+  })();
+}
+
+var paginas = { '/incidentes/__hist.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sonda),
+                '/incidentes/__sup.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sondaSup) };
+
+Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1', '/incidentes/__sup.html?sup=1'], 20000).then(function (res) {
+  var L = Banco.mapa(res[0]), E = Banco.mapa(res[1]), U = Banco.mapa(res[2]);
+  [['lector', res[0], L], ['equipo', res[1], E], ['supervisor', res[2], U]].forEach(function (x) {
+    if (!x[1]) console.log('ERROR sin resultado de la sonda (' + x[0] + ')');
+    if (x[2]['error-sonda']) console.log('ERROR en la sonda (' + x[0] + '): ' + x[2]['error-sonda']);
+  });
+  var P = /^desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2}/;
+  var i = L.inicio || {};
+  Check('G1 al abrir: pagina=1 con el periodo', [true, true], [P.test(i.url || ''), /&pagina=1$/.test(i.url || '')]);
+  Check('G1 ...100 filas (234..135), "Página 1 de 3 · 234 registros", anterior deshabilitado; ningun detalle pedido',
+    { total: 'Página 1 de 3 · 234 registros', filas: 100, primera: 234, ultima: 135, pager: { visible: true, pagina: 'Página 1 de 3', ant: true, sig: false }, detalles: 0, chevrones: 100 },
+    { total: i.total, filas: i.filas, primera: i.primera, ultima: i.ultima, pager: i.pager, detalles: i.detalles, chevrones: i.chevrones });
+  Check('X1 clic en la fila: panel bajo el paginador, fuera del scroll; fila marcada; "Cargando…" mientras llega',
+    { ubic: { n: 1, fila: 234, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, texto: 'Cargando…', busy: true }, L.cargando);
+  var x = L.expandir || {};
+  Check('X1 ...detalle pedido una vez (bajo demanda), con tickets y texto tapado; chevron y fila abiertos',
+    { ubic: { n: 1, fila: 234, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, detalles: [234], aria: 'true', controla: true, tiene: [], tapado: true, abierta: true }, x);
+  Check('X2 otra fila: un solo panel, ahora de la 230', { ubic: { n: 1, fila: 230, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, a234: 'false', a230: 'true', abiertas: 1 }, L.otra);
+  Check('X3 clic dentro del detalle no lo pliega', 1, L.dentro);
+  Check('X4 el mismo registro otra vez lo pliega, sin pedir de nuevo', { n: 0, aria: 'false', pedidos: 2 }, L.plegar);
+  Check('X5 error del servidor: dentro del panel', { ubic: { n: 1, fila: 150, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, msg: 'No se pudo cargar el registro: Error interno.' }, L.error);
+  var p2 = L.pag2 || {};
+  Check('G2 siguiente: pagina=2 con los mismos filtros', [true, true, (i.url || '').replace('pagina=1', 'pagina=2')], [P.test(p2.url || ''), /&pagina=2$/.test(p2.url || ''), p2.url]);
+  Check('X6 cambiar de pagina cierra el detalle y la respuesta tardia (140) no lo revive',
+    { total: 'Página 2 de 3 · 234 registros', primera: 134, n: 100, exp: 0, pager: { visible: true, pagina: 'Página 2 de 3', ant: false, sig: false }, aria: 0 },
+    { total: p2.total, primera: p2.primera, n: p2.n, exp: p2.exp, pager: p2.pager, aria: p2.aria });
+  var p3 = L.pag3 || {};
+  Check('G3 lo escrito sin buscar no cuenta: pagina=3 con los filtros de la busqueda', (i.url || '').replace('pagina=1', 'pagina=3'), p3.url);
+  Check('G3 ultima pagina parcial (34), siguiente deshabilitado',
+    { filas: 34, primera: 34, ultima: 1, pager: { visible: true, pagina: 'Página 3 de 3', ant: false, sig: true } }, { filas: p3.filas, primera: p3.primera, ultima: p3.ultima, pager: p3.pager });
+  Check('G4 anterior: pagina=2', [(i.url || '').replace('pagina=1', 'pagina=2'), 'Página 2 de 3'], [(L.volver || {}).url, ((L.volver || {}).pager || {}).pagina]);
+  var f = L.filtro || {};
+  Check('G5 buscar: pagina 1 con el texto, cierra el detalle', [true, true, 'Página 1 de 1 · 7 registros', [7, 6, 5, 4, 3, 2, 1], 0],
+    [/texto=zeta/.test(f.url || ''), /&pagina=1$/.test(f.url || ''), f.total, f.filas, f.exp]);
+  Check('G5 una sola pagina: sin paginador', false, (f.pager || {}).visible);
+  Check('G6 vacio: aviso, sin tabla ni paginador', { total: '0 registros', tabla: true, vacio: 'Ningún registro en ese periodo con esa búsqueda.', visible: false },
+    { total: (L.vacio || {}).total, tabla: (L.vacio || {}).tabla, vacio: (L.vacio || {}).vacio, visible: ((L.vacio || {}).pager || {}).visible });
+  Check('G6 toda consulta lleva pagina (nunca la lista de 500 de antes)', [], (L.urls || ['sin urls']).filter(function (u) { return !/&pagina=\d+$/.test(u); }));
+  var cp = L.capturado || {};
+  Check('V1 lista unica: capturado con Folio (y Restringido), Excel rotulado; llaves distintas con el mismo id',
+    { origen: ['INC-000007 Restringido', 'Excel'], llaves: ['C7', '7'] }, { origen: cp.origen, llaves: cp.llaves });
+  Check('V2 capturado: detalle del modulo (incidentes_detalle), no el del Excel', { texto: 'Registrado aquí INC-000007 · POS · Varia', excelPedidos: 0, abierta: true }, cp.cap);
+  Check('V3 la fila del Excel con el mismo id reemplaza el panel y pide su propio detalle',
+    { ubic: { n: 1, fila: 7, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 2 }, pedidos: [7], rotulo: true }, cp.excel);
+  Check('A1 alta: afectados es un selector multiple de los 8 tipos, con el desplegable del tablero', { multiple: true, opciones: 8, montado: true }, L.afectados);
+  Check('H1 sin opciones de la base (sin sql/60): no hay filtros extra', 0, (L.filtrosHist || {}).visibles);
+  var fh = E.filtrosHist || {};
+  Check('H2 con opciones: 4 filtros, con conteo, montados con el desplegable', [4, ['Resuelto (200)', 'Pendiente (34)'], true], [fh.visibles, fh.estado, fh.montado]);
+  Check('H3 elegir y buscar: el filtro va en la URL, pagina 1, y sigue elegido', [true, true, true],
+    [/&estado=Pendiente&/.test(fh.url || ''), /&pagina=1$/.test(fh.url || ''), fh.sigueElegido]);
+  var D = L.descarga || {}, c1 = D.conf1 || {}, lb = D.libro || {};
+  Check('D1 sin filtros: confirmacion con los filtros, aviso con el total y "Descargar todo"',
+    { visible: true, tit: 'Vas a descargar la información que corresponde a los filtros actuales:', clase: true, boton: 'Descargar todo',
+      aviso: 'Atención: no elegiste ningún filtro. Se descargarán todos los incidentes del periodo (234 registros). Si solo necesitas una parte, cancela y elige filtros.',
+      lineas: 7, ultima: 'Búsqueda: Sin búsqueda' },
+    { visible: c1.visible, tit: c1.tit, clase: c1.clase, boton: c1.boton, aviso: c1.aviso, lineas: (c1.lineas || []).length, ultima: (c1.lineas || [])[6] });
+  Check('D2 pide el exportador con los mismos filtros, sin pagina', [true, false], [/^desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2}$/.test(D.url || ''), /pagina/.test(D.url || '')]);
+  Check('D3 el libro: hojas, Folio, Registrado por + columnas de Masivo sin bitacora (LECTOR), fechas como en el Excel',
+    { hojas: ['Incidentes', 'Filtros'], columnas: 27, primera: 'Folio', ultima: 'IM', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
+      mes: '03 MAR', sev: 'FFF4CCCC', filtro: true, registros: 2 },
+    { hojas: lb.hojas, columnas: lb.columnas, primera: lb.primera, ultima: lb.ultima, filas: lb.filas, inicio: lb.inicio, fmt: lb.fmt, dur: lb.dur,
+      mes: lb.mes, sev: lb.sev, filtro: lb.filtro, registros: lb.registros });
+  Check('D4 aviso de listo', 'Listo: se descargaron 2 registros.', D.estado);
+  Check('D5 con texto (sin buscar): cuenta como filtro, sin aviso; Cerrar oculta', [false, 'Descargar', 'Búsqueda: “zeta”', true],
+    [(L.descarga2 || {}).aviso, (L.descarga2 || {}).boton, (L.descarga2 || {}).busqueda, L.descarga3]);
+  Check('D6 equipo: el libro trae Bitacora IM y Observaciones', [29, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
+  Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
+  Check('A3 equipo: aplicacion = desplegable del tablero con lo del Excel y "Otro"; tienda = texto; fin obligatorio con Resuelto',
+    [['Elige…', 'POS', 'Intelexion', 'Otro (escribir)…'], true, 'INPUT', true], E.sugerencias);
+  Check('A3b sin severidad: aviso propio y no se envia', ['Elige la severidad.', true], E.sinAplicacion);
+  Check('A6 todos los select de la pestaña usan el desplegable del tablero (ninguno nativo)', [], E.sinNativos);
+  Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',
+    { finPendiente: false, dur: 'Duración: 2 h', estado: 'RESUELTO', tipo: 'MASIVO', aplicacion: 'POS', ubicacion: 'Varias sucursales', sucursales: '12',
+      ivr: '1', bitacora: 'REVISAR', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',
+      afectados: '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SISTEMA","clave":null,"descripcion":"Sistema"}]', titulo: '', resolutor: 'Mesa nueva', otroVisible: true }, E.alta);
+  Check('A5 detalle tras el alta: titulo de aplicacion · ubicacion, bitacora del equipo, duracion',
+    { titulo: 'INC-000007 · POS · Varias sucursales', bitacora: true, duracion: true }, E.altaDetalle);
+  Check('S1 la tabla desplaza dentro de su caja (cabe en la ventana, encabezado fijo); el paginador va fuera, despues',
+    { desplaza: true, cabe: true, overflow: 'auto', fijo: 'sticky', pagerFuera: true, pagerDespues: true }, L.scroll);
+  Check('S2 otra pagina vuelve arriba de la caja', { bajado: true, arriba: 0 }, L.scrollPag);
+  Check('B1 LECTOR (bitacora: false): sin seccion de bitacora, con el aviso', { seccion: false, valor: false, aviso: true }, L.bitacora);
+  Check('B2 equipo (bitacora: true): seccion con sus valores, sin el aviso', { seccion: true, valor: true, aviso: false }, E.bitacora);
+  Check('U1 supervisor: el alta oculta bitacora, observaciones y restringido; avisa como queda', { ocultos: [true, true, true, true], nota: true }, U.altaSup);
+  Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { bitacora: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
+  var fs = U.filtroSup || {};
+  Check('U3 Registrado por = Supervisores: va en la lista, los KPIs se piden de supervisores, insignia; desplegable del tablero',
+    [true, ['registro=SUPERVISOR'], 'Solo registros de supervisores. El Excel es de los Incident managers y no se suma aquí.', true, true],
+    [/&registro=SUPERVISOR&pagina=1$/.test(fs.url || ''), fs.kpis, fs.fuente, fs.insignia, fs.montado]);
+  Check('U4 Todos: sin registro en la URL y los KPIs vuelven a los del equipo', [false, ''], [/registro=/.test((U.filtroTodos || {}).url || 'registro='), (U.filtroTodos || {}).kpis]);
+  console.log(fallos ? fallos + ' FALLO(S)' : 'TODO PASO');
+  process.exit(fallos ? 1 : 0);
+});

@@ -21,6 +21,7 @@ Una sola página, `dashboard.html`, con una barra lateral de pestañas (registro
 | Observabilidad › Observabilidad | `assets/Tablero_Experiencia.html` | `<iframe>` (ver §2.4) |
 | Observabilidad › Orquestación | `orquestacion/` | `moduloEmbebido()` |
 | Call Center | `dashboard.html` / `dashboard.js` | comparte la barra de filtros de SLA (`adoptarControlesSla`) |
+| Incidentes | `incidentes/` | `moduloEmbebido()`, detrás de `IncidentesHabilitado`. Una sola lista con lo capturado en el módulo (`inc.*`, `sql/51`; columna Folio, detalle del módulo) y el Excel, de solo lectura sobre `crit.Incidente` (`sql/52`, `App_Code/IncidentesHistorico.cs`), por `inc.usp_Historico_*`; sumar los capturados requiere `sql/62` (aplicada 2026-12-09; sin ella la lista trae solo el Excel y lo avisa): fechas tal como están guardadas, sin zona; contraseñas tapadas en el servidor; los pendientes y resueltos del Excel se suman a los KPIs con `sql/58` (`inc.usp_Historico_Indicadores`, aplicada 2026-12-08; sin ella, solo capturados y lo avisa). Páginas de 100 en SQL, tabla con scroll propio, detalle en un panel bajo Anterior/Siguiente y `BitacoraIM`/`Observaciones` solo para `COORDINADOR`/`ADMIN` requieren `sql/57` (aplicada 2026-12-08). El alta captura los campos del Excel (aplicación, tiempos, tickets, bitácora del equipo; título opcional) con `sql/59` (aplicada 2026-12-08). Filtros de la lista por severidad, estado, tipo y aplicación, con las opciones del periodo, requieren `sql/60` (aplicada 2026-12-08; sin ella no se muestran). "Descargar Excel" baja todo lo filtrado con las columnas de la hoja "Masivo" (confirma los filtros y avisa si no hay ninguno; ExcelJS de `analisis/vendor/`) y requiere `sql/61` (aplicada 2026-12-08). Rol `SUPERVISOR`, tipo de registro (equipo / supervisor) y el filtro «Registrado por» de lista, descarga y KPIs: `sql/63` (aplicada 2026-12-09; va después de 62; sin ella el filtro responde 501 y lo demás sigue); reglas en `docs/INCIDENTES_DECISIONES_OPERATIVAS.md`; pasos, verificación y regreso en `docs/INCIDENTES_DESPLIEGUE_62_63.md`. 62, 63, `sql/64` (corrige el 544 de la lista única) y `sql/65` (roles: seis COORDINADOR, tres SUPERVISOR) aplicadas en QA 2026-12-09 |
 
 **Observabilidad**, **Calidad de información** y **Servicios** (Vista general de servicios + Análisis de servicios) son entradas de grupo (`GRUPOS` en `dashboard.js`): la barra muestra una sola entrada y un selector interno (`.subnav`) cambia entre sus módulos (dos, o tres en Calidad: QA, QARE y Técnicos), que siguen siendo los mismos de `MODULOS`. Los hashes de siempre siguen valiendo (`#tablero`, `#orquestacion`, `#qa`, `#qare`, `#tecnicos`, `#analisis`, `#concentracion`); `#observabilidad`, `#calidad` y `#servicios` abren el último módulo visto del grupo (el primero, la primera vez).
 
@@ -452,6 +453,8 @@ GRANT EXECUTE ON dbo.usp_TicketIds_Obtener               TO [Principal];
 ```
 
 No es necesario otorgar `db_owner` para que el tablero funcione. Los procedimientos pertenecen al esquema `dbo` y pueden utilizar ownership chaining para acceder a las tablas y vistas que necesitan.
+
+Quién entra a qué módulo (Incidentes, GLPI y, en transición, Iniciativas) se decide con la autorización central de `sql/53` y `sql/54`: ver [docs/AUTORIZACION_CENTRAL.md](docs/AUTORIZACION_CENTRAL.md).
 
 ### Cifrar la cadena de conexión
 

@@ -1,0 +1,96 @@
+# Cambios en main
+
+Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
+`CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
+Antes del 2026-12-08 se reconstruyó desde el historial de git.
+
+- 2026-12-09 · PR #58 · Nueva pestaña Gestión de incidentes: registrar incidentes con los campos del Excel y verlos junto con el histórico en una sola lista, con filtros, detalle y descarga en Excel
+- 2026-12-09 · PR #58 · Incidentes: rol Supervisor (sus registros quedan marcados y se filtran con «Registrado por») y roles con nombres del equipo (Incident manager, Solo consulta)
+- 2026-12-09 · PR #58 · Permisos de Iniciativas, Incidentes y GLPI en un solo lugar; el rol de Iniciativas se llama Gestor
+- 2026-12-09 · PR #58 · Módulo de prueba de GLPI para cargar catálogos de categorías, solo para ADM
+- 2026-12-04 · PR #56 · Experiencia: lecturas de volumen más rápidas (una pasada con TI a TI y caché)
+- 2026-12-03 · PR #54 · Backlog: tendencia por líder, agrupación al cierre del periodo y carga más rápida
+- 2026-12-03 · PR #52 · Panel de prueba de avisos de Teams solo para ADM; se quita el empaquetador
+- 2026-12-03 · PR #51 · Experiencia: descarga de tickets con los filtros aplicados y carga directa en Sin TI a TI
+- 2026-12-02 · PR #49 · Avisos de Teams: corrige el aviso de solicitud nueva; documentación y diagnósticos de QARE
+- 2026-12-02 · PR #48 · Nueva pestaña Técnicos en Calidad de información (filtros de QARE y Pareto de patrones)
+- 2026-12-01 · PR #47 · Experiencia: tarjeta "Tickets atendidos por Soria"
+- 2026-12-01 · PR #46 · Experiencia: volumen por SLOT más rápido, sin opción de permisos, Sin TI a TI por omisión
+- 2026-11-30 · directo · Experiencia: TI a TI se pide en paralelo y avisa mientras carga
+- 2026-11-25 · PR #45 · Exclusión de TI a TI (Dashboard 57)
+- 2026-11-25 · PR #44 · Vista general de servicios: tendencia diaria de tickets con selector de servicio
+- 2026-11-24 · PR #43 · Análisis de servicios: mapa por estado en Modo Autónomo
+- 2026-11-23 · PR #42 · Avisos de Teams al solicitante al aprobar o rechazar; limpieza del panel de prueba
+- 2026-11-23 · PR #41 · Modo Autónomo: cambios pedidos por dirección el 23 de noviembre
+- 2026-11-21 · PR #40 · Análisis de servicios: no guarda en caché respuestas inválidas
+- 2026-11-20 · PR #39 · Análisis de servicios: vista Modo Autónomo
+- 2026-11-20 · PR #38 · Administración: las solicitudes de S2L ya se pueden aprobar
+- 2026-11-18 · PR #37 · Vista de servicios: gráfica de mayor cambio, ventana comparable máxima y Limpiar
+- 2026-11-18 · PR #36 · Backlog: esquinas rectas en las barras de antigüedad
+- 2026-11-18 · PR #35 · SLA: gráficas de grupo unificadas con la de productividad
+- 2026-11-12 · PR #34 · Iniciativas: una sola fecha de análisis por iniciativa
+- 2026-11-12 · PR #32 · Experiencia incluye SorIA; tickets a reducir redondean hacia arriba; meses en Vista de servicios
+- 2026-11-09 · PR #31 · Vista general de servicios, grupo Servicios en el menú y filtro de estado en el KPI Total
+- 2026-11-06 · directo · Backlog: Críticos en "Líder (Categoría)" ya no cae a 0
+- 2026-11-05 · directo · Administración: Código abre el detalle de la iniciativa sin cambiar de pestaña
+- 2026-11-05 · directo · Administración: nombres en lugar de cuentas de Windows en los historiales
+- 2026-11-05 · directo · Solicitudes: la iniciativa ligada abre su detalle sin salir de la pestaña
+- 2026-11-05 · directo · Solicitudes: el solicitante se muestra por su nombre, luego correo, luego cuenta
+- 2026-11-05 · directo · Solicitudes: el solicitante puede cancelar o reemplazar su solicitud pendiente
+- 2026-11-04 · directo · Solicitudes: PO, SO y MOD ven sus propias solicitudes con filtro de estado
+- 2026-11-04 · directo · Experiencia: Evolución muestra el pronóstico del mes en curso
+- 2026-11-04 · directo · Administración: pasar de En Monitoreo a Cerrado registra la fecha de cierre
+- 2026-11-04 · directo · Backlog: "Líder (Grupo)" y árbol de categorías en "Líder (Categoría)"
+- 2026-11-04 · directo · Solicitudes: la cola de Cambios muestra lo más nuevo primero
+- 2026-11-04 · directo · Solicitudes: Código abre el detalle de la iniciativa sin salir de Solicitudes
+- 2026-11-04 · directo · Experiencia: opción "Último slot" en Descargar Tickets
+- 2026-11-04 · directo · Solicitudes: detalle expandible y paginación de 20 en Cambios
+- 2026-11-04 · directo · Administración: elegibilidad de PO/SO también por su rol en el catálogo
+- 2026-11-03 · directo · Experiencia: pronóstico mensual por días reales y Volumen Real en Volumen - Automatizado
+- 2026-11-02 · directo · QA: Top 10 categorías en lugar de Recategorización
+- 2026-10-30 · directo · Solicitudes: nombre completo del solicitante y Código clicable en Cambios
+- 2026-10-30 · directo · Experiencia: Automatizados SLA sin tipos SorIA y Volumen - Automatizado responde a los dueños
+- 2026-10-30 · directo · Tablero: QA, Experiencia, Efectividad y Orquestación se actualizan solas cada 5 minutos
+- 2026-10-30 · directo · Administración: historial de solicitudes de solo lectura y carga más rápida
+- 2026-10-30 · directo · Seguridad: verificación de mismo origen en Administración y correos solo corporativos
+- 2026-10-29 · directo · Solicitudes: contador de no leídas en la pestaña
+- 2026-10-29 · directo · Iniciativas: PO/SO (y el SO del PO) pueden pedir cambios a sus iniciativas
+- 2026-10-29 · directo · Iniciativas: registro visible para todos y entrada del menú siempre visible
+- 2026-10-29 · directo · Administración: ADM/MOD pueden hacer Nueva solicitud sin estar en el catálogo de personas
+- 2026-10-29 · directo · Solicitudes: filtro de Estado en Solicitudes > Iniciativas
+- 2026-10-29 · directo · Solicitar cambios: conteos por categoría, % o tickets, tope de capacidad y otras iniciativas activas
+- 2026-10-29 · directo · Experiencia: las tarjetas KPI llevan a su panel; categorías del detalle con toda la jerarquía
+- 2026-10-28 · directo · Experiencia sin SorIA; cascada y tickets en Solicitar cambios; impacto en Cambios; embudo en KPIs
+- 2026-10-27 · directo · Solicitudes sigue la regla de Solicitar una iniciativa y muestra Mis solicitudes
+- 2026-10-27 · directo · QA: filtros de QARE, descarga y Top 10 fijos
+- 2026-10-27 · directo · Backlog y Experiencia: fechas de actualización tal como están guardadas
+- 2026-10-27 · directo · Experiencia: Volumen - Automatizado responde a Tipo de Registro
+- 2026-10-27 · PR #30 · Integración de la rama Integracion
+- 2026-10-23 · PR #29 · Experiencia: regresan la etiqueta del KPI y las etiquetas de las barras
+- 2026-10-23 · PR #28 · Trabajo de Administración / Iniciativas terminado
+- 2026-10-23 · PR #26 · Volumen sin automatizar y revisión de solicitudes en Administración
+- 2026-10-23 · PR #25 · Trabajo de claude-branch (sin descripción en el PR)
+- 2026-10-22 · PR #24 · Administración: se ocultan el acuse de PO/SO y los avisos a dueños hasta su aprobación
+- 2026-10-22 · PR #23 · Nueva solicitud: RCA por correo y meta en tickets
+- 2026-10-22 · PR #22 · Administración: interruptor de iniciativas abiertas controlado desde la base
+- 2026-10-22 · PR #21 · Nueva solicitud se guarda con el correo del solicitante y del PO
+- 2026-10-22 · PR #20 · Iniciativas: filtrar con clic en los KPIs, cambios recientes y acuse de PO/SO
+- 2026-10-22 · PR #19 · Análisis de servicios: scripts de S-Abasto y Conciliaciones
+- 2026-10-22 · PR #18 · Análisis de servicios: secciones por servicio y vista de baja cobertura
+- 2026-10-21 · PR #17 · Experiencia: selector de tipo de registro; mejoras en Crear/Modificar
+- 2026-10-21 · PR #16 · Backlog: "Por subestado" plegable debajo de los KPIs
+- 2026-10-20 · PR #15 · Administración: ADM edita PO/SO en Modificar
+- 2026-10-20 · PR #14 · Administración: PO/SO editables, quitar categoría y cambios recientes
+- 2026-10-20 · PR #13 · Administración: corrige qué categorías puede usar una iniciativa de ADM
+- 2026-10-20 · PR #12 · Menú: Calidad de información (QA + QARE) y Observabilidad
+- 2026-10-20 · PR #11 · Backlog: tarjeta Dentro / Fuera de SLA y gráfica por subestado
+- 2026-10-16 · PR #10 · Iniciativas: columnas del registro, KPI de requerimientos y semáforo
+- 2026-10-16 · PR #9 · Experiencia: volumen de Director/PO y fila de servicio por subnivel
+- 2026-10-15 · PR #8 · Administración: Clasificación y Agrupación salen del tipo de iniciativa
+- 2026-10-15 · PR #7 · Administración: PO/SO al crear una iniciativa
+- 2026-10-15 · PR #6 · Administración: Crear y Guardar cambios escriben en la base
+- 2026-10-14 · PR #5 · Nueva pestaña Efectividad; base para guardar en Administración
+- 2026-10-13 · PR #4 · Administración: acceso según el rol en UsuariosAdmin
+- 2026-10-09 · PR #3 · Trabajo de claude-branch (sin descripción en el PR)
+- 2026-10-09 · PR #2 · Tabla opcional de CEDIS y diagnóstico del historial de fechas
+- Antes del 2026-10-08 · directo · Historia inicial sin PR (tablero, SLA, QA como pestaña, Experiencia): ver `git log main`

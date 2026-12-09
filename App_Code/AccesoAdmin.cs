@@ -351,6 +351,8 @@ public sealed class AdminAccesoModulo : IHttpModule
     // en JSON). Aparte para probarlo sin HttpApplication.
     public static bool Revisar(HttpContext ctx, string ruta)
     {
+        if (AccesoGlpi.EsRuta(ruta)) return AccesoGlpi.Revisar(ctx, ruta);
+        if (AccesoIncidentes.EsRuta(ruta)) return AccesoIncidentes.Revisar(ctx, ruta);
         if (AccesoAdmin.EsRutaSoloAdm(ruta))
         {
             if (AccesoAdmin.PuedeEntrar(ctx) && AccesoAdmin.Rol(ctx) == RolAdmin.Adm) return true;

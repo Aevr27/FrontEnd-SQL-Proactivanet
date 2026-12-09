@@ -3,16 +3,19 @@
 
    ESTADO: PROPUESTA PARA REVISION. NO EJECUTADA EN LA VM.
 
+   USO ACTUAL: retirar adm.Interruptor. Desde 2026-10-28 el interruptor no
+   decide nada (Nueva solicitud = ADM, MOD y PO/SO vigentes) y el sitio ya
+   no tiene codigo que lo lea (App_Code/AccesoIniciativas.cs). Quitar la
+   tabla no cambia el acceso de nadie.
+
    QUE HACE (una transaccion)
-     Quita adm.Interruptor (el DENY se va con ella). No toca nada mas.
-     Sin la tabla el sitio lee el interruptor como APAGADO (falla cerrado):
-     las cuentas sin rol ADM/MOD dejan de ver Nueva solicitud; ADM y MOD
-     siguen igual. Las solicitudes ya guardadas (sql/29) no se tocan.
+     Quita adm.Interruptor (el DENY se va con ella). No toca nada mas. Se
+     niega si algun objeto de la base la referencia. Antes de quitarla
+     devuelve su contenido como respaldo.
 
    PERDIDA DE DATOS
-     Solo el valor del interruptor y quien lo cambio por ultima vez.
-     Respaldo previo (opcional):
-       SELECT * FROM adm.Interruptor;
+     Solo el valor del interruptor y quien lo cambio por ultima vez (sale en
+     la primera tabla de resultados). Para volver: sql/30 (la recrea APAGADA).
 
    COMO CORRERLO (solo con OK)
        EXEC sys.sp_set_session_context N'aprobar_migracion', N'30';
@@ -27,12 +30,25 @@ END;
 GO
 SET XACT_ABORT ON;
 BEGIN TRAN;
-IF OBJECT_ID(N'adm.Interruptor', N'U') IS NULL
+-- Sin contar sus propias restricciones (el CHECK de Clave la referencia).
+DECLARE @refs int = (SELECT COUNT(DISTINCT d.referencing_id) FROM sys.sql_expression_dependencies AS d
+                     JOIN sys.objects AS o ON o.object_id = d.referencing_id
+                     WHERE (d.referenced_id = OBJECT_ID(N'adm.Interruptor', N'U')
+                            OR (d.referenced_schema_name = N'adm' AND d.referenced_entity_name = N'Interruptor'))
+                       AND ISNULL(o.parent_object_id, 0) <> ISNULL(OBJECT_ID(N'adm.Interruptor', N'U'), -1));
+IF OBJECT_ID(N'adm.Interruptor', N'U') IS NULL OR @refs > 0
 BEGIN
     ROLLBACK;
-    RAISERROR (N'Rollback 30: adm.Interruptor no existe (no aplicada). No se toca nada.', 16, 1);
+    IF @refs > 0
+        RAISERROR (N'Rollback 30: %d objetos de la base referencian adm.Interruptor. No se toca nada.', 16, 1, @refs);
+    ELSE
+        RAISERROR (N'Rollback 30: adm.Interruptor no existe (no aplicada). No se toca nada.', 16, 1);
     SET NOEXEC ON;
 END;
+GO
+IF @@TRANCOUNT = 0 BEGIN RAISERROR (N'Rollback 30: transaccion cerrada.', 16, 1); SET NOEXEC ON; END;
+GO
+SELECT Respaldo = N'adm.Interruptor', * FROM adm.Interruptor WITH (TABLOCKX, HOLDLOCK);
 GO
 IF @@TRANCOUNT = 0 BEGIN RAISERROR (N'Rollback 30: transaccion cerrada.', 16, 1); SET NOEXEC ON; END;
 GO

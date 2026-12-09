@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<!--
+  incidentes/incidentes.html - Gestion de incidentes.
+
+  Mismo contrato de montaje que tecnicos/: este archivo es la pagina suelta y
+  la fuente de la pestaña "Incidentes" de dashboard.html. TableroIncidentes
+  (dashboard.js) le quita <script> y <link>, desarma #tab-incidentes y lo
+  monta en su contenedor. Ids con prefijo "inc-" (incidentes.js: $()).
+
+  Una sola lista: el Excel historico (crit) y lo capturado en el sitio, por
+  incidentes_historico (sql/62), con su detalle por incidentes_historico_detalle
+  o incidentes_detalle segun el origen. incidentes_lista solo da los KPIs, el
+  aviso de criticos y los catalogos del alta; registra con incidentes_guardar
+  y los roles con incidentes_roles. Todo lo que se ve aqui sale del servidor:
+  no hay datos de ejemplo. Lo que la sesion dice que no se puede (registrar, administrar
+  roles) solo se esconde; cada handler vuelve a decidir
+  (App_Code/AccesoIncidentes.cs).
+
+  Actualizar y asignar existen en el servidor (incidentes_guardar) pero aun
+  no tienen interfaz.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tickets Proactivanet — Gestión de incidentes</title>
+  <!-- Solo para la pagina suelta: embebida, cada <script>/<link> se quita y
+       manda la copia del tablero. -->
+  <script src="../assets/js/escape.js"></script>
+  <script src="../assets/js/desplegable.js"></script>
+  <link rel="stylesheet" href="../assets/css/desplegable.css">
+  <link rel="stylesheet" href="../assets/css/kpi.css">
+  <link rel="stylesheet" href="../assets/css/datos-info.css">
+  <script src="../assets/js/datos-info.js"></script>
+  <script src="../assets/js/refresco-auto.js"></script>
+  <link rel="stylesheet" href="../assets/css/boton.css">
+  <link rel="stylesheet" href="../dashboard.css">
+  <link rel="stylesheet" href="incidentes.css">
+</head>
+<body>
+<div class="wrap">
+  <div id="tab-incidentes" class="maintab-content active">
+
+    <header class="top">
+      <div>
+        <h1>Gestión de incidentes</h1>
+        <p class="inc-sub">Incidentes mayores que afectan la operación: tiendas, CEDIS, corporativo, red, POS, sistemas y seguridad.</p>
+      </div>
+      <div class="acciones-top">
+        <button type="button" class="btn chico" id="inc-btn-nuevo" hidden disabled>Registrar incidente</button>
+        <button type="button" class="btn linea chico" id="inc-btn-actualizar" title="Volver a consultar con los mismos filtros">Actualizar</button>
+        <div class="estado" id="inc-estado"></div>
+      </div>
+    </header>
+
+    <div class="inc-aviso inc-aviso-error" id="inc-error" role="alert" hidden>
+      <strong>No se pudieron cargar los incidentes.</strong>
+      <span id="inc-error-msg"></span>
+      <button type="button" class="btn linea chico" id="inc-reintentar">Reintentar</button>
+    </div>
+
+    <!-- Solo con SEV1 activos visibles para quien mira. Texto e icono, no solo color. -->
+    <div class="inc-banner-critico" id="inc-banner-critico" role="status" hidden>
+      <span class="inc-banner-ico" aria-hidden="true">▲</span>
+      <span id="inc-banner-texto"></span>
+    </div>
+
+    <!-- SUPERVISOR, COORDINADOR y ADMIN (permisos.crear; usp_Incidente_Crear lo
+         exige). La bitacora (inc-solo-equipo) se oculta a quien no es del
+         equipo; el servidor la rechaza igual.
+         Los catalogos salen de la primera respuesta de la lista. -->
+    <section class="card inc-alta" id="inc-alta" aria-labelledby="inc-tit-alta" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-tit-alta">Registrar incidente</h3>
+        <button type="button" class="btn linea chico" id="inc-alta-cerrar" title="Ocultar; lo capturado se conserva">Cerrar</button>
+      </div>
+      <p class="inc-nota" id="inc-alta-como" hidden>Lo que registres queda como registro de supervisor. Los incidentes de seguridad o restringidos los registran los Incident managers.</p>
+      <form id="inc-alta-form" class="inc-form" autocomplete="off">
+        <!-- Los campos del Excel de incidentes criticos (sql/59). Aplicacion,
+             categoria, quien notifico y resolutor: desplegables con lo ya usado
+             en el Excel y "Otro (escribir)..." para un valor nuevo. Tienda /
+             ubicacion: texto, la tienda puntual (el tipo va en Afectados).
+             Horas en hora de Mexico. -->
+        <h4 class="inc-completo inc-form-grupo">Clasificación</h4>
+        <div class="campo">
+          <label for="inc-al-estado">Estado <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <select id="inc-al-estado">
+            <option value="RESUELTO">Resuelto</option>
+            <option value="ABIERTO">Pendiente</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label for="inc-al-tipo">Tipo</label>
+          <select id="inc-al-tipo">
+            <option value="">—</option>
+            <option value="MASIVO">Masivo</option>
+            <option value="PUNTUAL">Puntual</option>
+            <option value="INFORMATIVO">Informativo</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label for="inc-al-severidad">Severidad <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <select id="inc-al-severidad"><option value="">Elige…</option></select>
+        </div>
+        <div class="campo">
+          <label for="inc-al-categoria">Categoría del módulo <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <select id="inc-al-categoria"><option value="">Elige…</option></select>
+        </div>
+        <div class="campo">
+          <label for="inc-al-aplicacion">Aplicación <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <select id="inc-al-aplicacion" data-obligatorio><option value="">Elige…</option></select>
+          <input id="inc-al-aplicacion-otro" class="inc-otro" maxlength="120" placeholder="Escribe la aplicación" aria-label="Otra aplicación" hidden>
+        </div>
+        <div class="campo">
+          <label for="inc-al-ruta">Categoría (como en el Excel)</label>
+          <select id="inc-al-ruta"><option value="">—</option></select>
+          <input id="inc-al-ruta-otro" class="inc-otro" maxlength="400" placeholder="/app/servicio/falla" aria-label="Otra categoría" hidden>
+        </div>
+        <div class="campo">
+          <label for="inc-al-notifico">Quién notificó</label>
+          <select id="inc-al-notifico"><option value="">—</option></select>
+          <input id="inc-al-notifico-otro" class="inc-otro" maxlength="80" placeholder="Escribe quién notificó" aria-label="Otro notificador" hidden>
+        </div>
+        <div class="campo">
+          <label for="inc-al-resolutor">Resolutor</label>
+          <select id="inc-al-resolutor"><option value="">—</option></select>
+          <input id="inc-al-resolutor-otro" class="inc-otro" maxlength="150" placeholder="Escribe el resolutor" aria-label="Otro resolutor" hidden>
+        </div>
+        <div class="campo inc-check inc-solo-equipo">
+          <label><input type="checkbox" id="inc-al-restr"> Restringido</label>
+          <span class="inc-nota" id="inc-al-restr-nota">Solo lo ven quienes tienen «Ve incidentes de seguridad y restringidos», quien lo registra y sus participantes.</span>
+        </div>
+
+        <h4 class="inc-completo inc-form-grupo">Tiempos (hora de México)</h4>
+        <div class="campo">
+          <label for="inc-al-ocurrio">Hora en que pasó</label>
+          <input type="datetime-local" id="inc-al-ocurrio" data-tope>
+        </div>
+        <div class="campo">
+          <label for="inc-al-aviso">Hora de aviso al IM</label>
+          <input type="datetime-local" id="inc-al-aviso" data-tope>
+        </div>
+        <div class="campo">
+          <label for="inc-al-wr">Hora en que se subió a war room</label>
+          <input type="datetime-local" id="inc-al-wr" data-tope>
+          <span class="inc-nota">Vacío = no hubo war room.</span>
+        </div>
+        <div class="campo">
+          <label for="inc-al-inicio">Fecha inicio <span class="inc-oblig" aria-hidden="true">*</span></label>
+          <input type="datetime-local" id="inc-al-inicio" data-tope required>
+        </div>
+        <div class="campo">
+          <label for="inc-al-fin">Fecha fin <span class="inc-oblig" id="inc-al-fin-oblig" aria-hidden="true">*</span></label>
+          <input type="datetime-local" id="inc-al-fin" data-tope required>
+          <span class="inc-nota" id="inc-al-duracion" aria-live="polite"></span>
+        </div>
+
+        <h4 class="inc-completo inc-form-grupo">Dónde y tickets</h4>
+        <div class="campo">
+          <label for="inc-al-ubicacion">Tienda / ubicación</label>
+          <input id="inc-al-ubicacion" maxlength="200" placeholder="Ej. Sucursal 680, Sucursal 112">
+          <span class="inc-nota">Solo si son 1 a 3 tiendas; si son más, usa Afectados y Cantidad de sucursales.</span>
+        </div>
+        <div class="campo">
+          <label for="inc-al-sucursales">Cantidad de sucursales</label>
+          <input type="number" id="inc-al-sucursales" min="0" max="5000" step="1">
+        </div>
+        <fieldset class="inc-completo inc-afectados">
+          <legend>Afectados</legend>
+          <label for="inc-al-afectados">Qué se afectó (elige varios)</label>
+          <select id="inc-al-afectados" multiple data-vacio="Ninguno"></select>
+        </fieldset>
+        <div class="campo">
+          <label for="inc-al-ticket">Ticket(s) padre</label>
+          <input id="inc-al-ticket" maxlength="400">
+        </div>
+        <div class="campo">
+          <label for="inc-al-relacionados">Número de tickets</label>
+          <input type="number" id="inc-al-relacionados" min="0" step="1">
+        </div>
+        <div class="campo">
+          <label for="inc-al-problema">Ticket de problema</label>
+          <input id="inc-al-problema" maxlength="100">
+        </div>
+        <div class="campo">
+          <label for="inc-al-ivr">Locución de IVR</label>
+          <select id="inc-al-ivr">
+            <option value="">—</option>
+            <option value="1">Sí</option>
+            <option value="0">No</option>
+          </select>
+        </div>
+
+        <h4 class="inc-completo inc-form-grupo">Descripción</h4>
+        <div class="campo inc-completo">
+          <label for="inc-al-titulo">Título (opcional)</label>
+          <input id="inc-al-titulo" maxlength="200">
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-desc">Descripción</label>
+          <textarea id="inc-al-desc" maxlength="4000" rows="4"></textarea>
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-solucion">Solución</label>
+          <textarea id="inc-al-solucion" maxlength="4000" rows="3"></textarea>
+        </div>
+        <div class="campo inc-completo">
+          <label for="inc-al-impacto">Impacto en el negocio</label>
+          <textarea id="inc-al-impacto" maxlength="1000" rows="2"></textarea>
+        </div>
+
+        <h4 class="inc-completo inc-form-grupo inc-solo-equipo">Bitácora (solo la ven los Incident managers)</h4>
+        <div class="campo inc-solo-equipo">
+          <label for="inc-al-bitacora">Bitácora IM</label>
+          <select id="inc-al-bitacora">
+            <option value="">—</option>
+            <option value="APLICA">Aplica</option>
+            <option value="NA">N/A</option>
+            <option value="REVISAR">Revisar</option>
+            <option value="OK">OK</option>
+          </select>
+        </div>
+        <div class="campo inc-completo inc-solo-equipo">
+          <label for="inc-al-bitacora-obs">Observaciones de la bitácora</label>
+          <textarea id="inc-al-bitacora-obs" maxlength="4000" rows="2"></textarea>
+        </div>
+        <div class="inc-completo inc-form-acciones">
+          <button class="btn" type="submit" id="inc-al-enviar">Registrar</button>
+          <button class="btn gris" type="reset">Limpiar</button>
+          <p class="inc-msg" id="inc-alta-msg" role="status"></p>
+        </div>
+      </form>
+    </section>
+    <p class="inc-msg" id="inc-alta-ok" role="status" hidden></p>
+
+    <!-- Activos / Criticos / Altos / Resueltos: conteos del servidor, lo
+         capturado visible + el historico del Excel (sql/58). Resolucion: solo
+         del Excel. Atencion: sin dato todavia (no se inventa). Siguen al
+         filtro "Registrado por": Supervisores = solo sus registros, sin el
+         Excel (sql/63). -->
+    <section class="kpis" id="inc-kpis" aria-label="Indicadores">
+      <div class="kpi"><div class="kpi-tit">Activos</div><div class="kpi-val" id="inc-k-activos">—</div><div class="kpi-nota">abiertos, en atención, mitigados o pendientes en el Excel</div></div>
+      <div class="kpi sr"><div class="kpi-tit">Críticos (SEV1)</div><div class="kpi-val" id="inc-k-criticos">—</div><div class="kpi-nota">activos (S1 en el Excel)</div></div>
+      <div class="kpi sa"><div class="kpi-tit">Altos (SEV2)</div><div class="kpi-val" id="inc-k-altos">—</div><div class="kpi-nota">activos (S2 en el Excel)</div></div>
+      <div class="kpi sv"><div class="kpi-tit">Resueltos</div><div class="kpi-val" id="inc-k-resueltos">—</div><div class="kpi-nota">últimos 7 días</div></div>
+      <div class="kpi inc-kpi-pend"><div class="kpi-tit">Tiempo medio de atención</div><div class="kpi-val">—</div><div class="kpi-nota">disponible en una fase posterior</div></div>
+      <div class="kpi"><div class="kpi-tit">Tiempo medio de resolución</div><div class="kpi-val" id="inc-k-resolucion">—</div><div class="kpi-nota" id="inc-k-resolucion-nota"></div></div>
+    </section>
+    <p class="inc-nota" id="inc-k-fuente"></p>
+
+    <!-- Detalle del incidente recien registrado (el de una fila de la lista
+         se abre debajo de la tabla). Solo lectura: actualizar, asignar y
+         cambiar estado llegan con la siguiente fase. -->
+    <section class="card inc-detalle" id="inc-detalle" aria-labelledby="inc-det-titulo" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-det-titulo">Detalle</h3>
+        <button type="button" class="btn linea chico" id="inc-det-cerrar">Cerrar</button>
+      </div>
+      <div id="inc-det-cuerpo"></div>
+    </section>
+
+    <!-- Lista unica: Excel historico (crit, solo lectura; sus fechas tal como
+         estan guardadas) y lo capturado aqui (con folio; restringidos solo
+         para quien puede verlos), en hora de Mexico. -->
+    <section class="card inc-hist" aria-labelledby="inc-hist-tit">
+      <div class="inc-cab">
+        <h3 id="inc-hist-tit">Incidentes</h3>
+        <span class="inc-total" id="inc-hist-total"></span>
+      </div>
+      <p class="inc-hist-aviso">El Excel de incidentes críticos y lo registrado en este módulo, en una sola lista. Lo registrado aquí lleva folio; lo del Excel es de solo lectura.</p>
+      <p class="inc-aviso" id="inc-hist-sincap" role="status" hidden>Por ahora la lista muestra solo el Excel: falta instalar en la base la parte que suma lo registrado aquí (sql/62). Los indicadores sí lo incluyen.</p>
+      <form id="inc-hist-form" class="inc-hist-filtros" autocomplete="off">
+        <div class="campo">
+          <label for="inc-h-desde">Desde</label>
+          <input type="date" id="inc-h-desde" required>
+        </div>
+        <div class="campo">
+          <label for="inc-h-hasta">Hasta (incluido)</label>
+          <input type="date" id="inc-h-hasta" required>
+        </div>
+        <div class="campo">
+          <label for="inc-h-registro">Registrado por</label>
+          <select id="inc-h-registro">
+            <option value="">Todos</option>
+            <option value="INCIDENTES">Incident managers</option>
+            <option value="SUPERVISOR">Supervisores</option>
+          </select>
+        </div>
+        <div class="campo inc-h-filtro" hidden>
+          <label for="inc-h-severidad">Severidad</label>
+          <select id="inc-h-severidad" multiple data-vacio="Todas"></select>
+        </div>
+        <div class="campo inc-h-filtro" hidden>
+          <label for="inc-h-estado">Estado</label>
+          <select id="inc-h-estado" multiple data-vacio="Todos"></select>
+        </div>
+        <div class="campo inc-h-filtro" hidden>
+          <label for="inc-h-tipo">Tipo</label>
+          <select id="inc-h-tipo" multiple data-vacio="Todos"></select>
+        </div>
+        <div class="campo inc-h-filtro" hidden>
+          <label for="inc-h-aplicacion">Aplicación</label>
+          <select id="inc-h-aplicacion" multiple data-vacio="Todas"></select>
+        </div>
+        <div class="campo inc-ancho">
+          <label for="inc-h-texto">Buscar</label>
+          <input id="inc-h-texto" maxlength="100" aria-describedby="inc-h-texto-nota">
+        </div>
+        <div class="campo acciones">
+          <button class="btn" type="submit">Buscar</button>
+          <button class="btn linea" type="button" id="inc-h-descargar">Descargar Excel</button>
+        </div>
+        <p class="inc-nota inc-completo" id="inc-h-texto-nota">Busca en folio, título, tienda, ticket padre, aplicación, categoría y tipo. Periodo de hasta 400 días, por fecha de inicio. Las opciones de los filtros son las del periodo.</p>
+      </form>
+      <!-- Confirmacion de la descarga: con los filtros del formulario. -->
+      <div class="inc-descarga" id="inc-h-confirmar" role="alertdialog" aria-labelledby="inc-h-conf-tit" aria-describedby="inc-h-conf-aviso" hidden>
+        <p class="inc-descarga-tit" id="inc-h-conf-tit"></p>
+        <ul class="inc-descarga-lista" id="inc-h-conf-lista"></ul>
+        <p class="inc-descarga-aviso" id="inc-h-conf-aviso" hidden></p>
+        <div class="inc-descarga-acciones">
+          <button class="btn" type="button" id="inc-h-conf-si">Descargar</button>
+          <button class="btn linea" type="button" id="inc-h-conf-no">Cerrar</button>
+          <span class="inc-nota" id="inc-h-conf-estado" role="status"></span>
+        </div>
+      </div>
+      <div class="inc-aviso inc-aviso-error" id="inc-hist-error" role="alert" hidden>
+        <span id="inc-hist-error-msg"></span>
+        <button type="button" class="btn linea chico" id="inc-hist-reintentar">Reintentar</button>
+      </div>
+      <p class="inc-nota" id="inc-hist-estado" role="status"></p>
+      <!-- Scroll propio (.tabla-alta, de dashboard.css) para que Anterior /
+           Siguiente queden a la vista sin bajar las 100 filas de la pagina. -->
+      <div class="inc-tabla-caja tabla-alta" id="inc-hist-caja">
+        <table id="inc-hist-tabla" hidden>
+          <thead>
+            <tr>
+              <th scope="col" class="inc-chev-col" aria-label="Detalle"></th>
+              <th scope="col">Origen</th>
+              <th scope="col">Fecha inicio</th>
+              <th scope="col">Fecha fin</th>
+              <th scope="col" class="num">Duración (min)</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Severidad</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Tienda</th>
+              <th scope="col">Aplicación</th>
+              <th scope="col">Categoría</th>
+              <th scope="col">Ticket padre</th>
+              <th scope="col" class="num">Tickets</th>
+            </tr>
+          </thead>
+          <tbody id="inc-hist-tbody"></tbody>
+        </table>
+      </div>
+      <!-- 100 por pagina; las corta el servidor. El detalle del registro
+           elegido va debajo del paginador, fuera del scroll de la tabla. -->
+      <nav class="inc-hist-paginas" id="inc-hist-paginas" aria-label="Páginas de la lista" hidden>
+        <button type="button" class="btn linea chico" id="inc-hist-ant">Anterior</button>
+        <span class="inc-hist-pagina" id="inc-hist-pagina" aria-live="polite"></span>
+        <button type="button" class="btn linea chico" id="inc-hist-sig">Siguiente</button>
+      </nav>
+      <div class="inc-hist-exp-caja" id="inc-hist-detalle" role="region" aria-label="Detalle del registro" hidden></div>
+      <div class="vacio" id="inc-hist-vacio" hidden></div>
+      <p class="inc-nota" id="inc-hist-sinfecha" hidden></p>
+    </section>
+
+    <!-- Solo ADMIN del modulo (la sesion lo dice; incidentes_roles lo exige). -->
+    <section class="card" id="inc-roles" aria-labelledby="inc-tit-roles" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-tit-roles">Roles del módulo</h3>
+        <span class="inc-nota">Nadie cambia su propia cuenta.</span>
+      </div>
+      <form id="inc-rol-alta" class="inc-rol-form" autocomplete="off">
+        <div class="campo"><label for="inc-ra-usuario">Cuenta (DOMINIO\cuenta)</label><input id="inc-ra-usuario" maxlength="256" required></div>
+        <div class="campo"><label for="inc-ra-nombre">Nombre</label><input id="inc-ra-nombre" maxlength="200"></div>
+        <div class="campo"><label for="inc-ra-rol">Rol</label>
+          <select id="inc-ra-rol">
+            <option value="LECTOR">Solo consulta</option>
+            <option value="RESPONDEDOR">Resolutor</option>
+            <option value="SUPERVISOR">Supervisor</option>
+            <option value="COORDINADOR">Incident manager</option>
+            <option value="ADMIN">Administrador del módulo</option>
+          </select>
+        </div>
+        <div class="campo inc-check"><label><input type="checkbox" id="inc-ra-restr"> Ve incidentes de seguridad y restringidos</label></div>
+        <div class="campo inc-ancho"><label for="inc-ra-motivo">Motivo</label><input id="inc-ra-motivo" maxlength="500" required></div>
+        <div class="campo acciones"><button class="btn" type="submit">Dar de alta</button></div>
+      </form>
+      <p class="inc-msg" id="inc-roles-msg" role="status"></p>
+      <div class="inc-tabla-caja">
+        <table>
+          <thead>
+            <tr><th scope="col">Cuenta</th><th scope="col">Nombre</th><th scope="col">Rol</th><th scope="col">Ve incidentes de seguridad y restringidos</th><th scope="col">Activo</th><th scope="col">Motivo del cambio</th><th scope="col"></th></tr>
+          </thead>
+          <tbody id="inc-roles-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+</div>
+<script src="incidentes.js"></script>
+</body>
+</html>

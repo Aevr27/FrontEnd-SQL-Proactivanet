@@ -4389,6 +4389,20 @@ const TableroOrquestacion = moduloEmbebido({
   refresco: refrescoDe('TableroOrquestacionModulo'),
 });
 
+/* Gestion de incidentes: mismo trato que Tecnicos. El modulo pide
+   incidentes_sesion.ashx y despues incidentes_lista.ashx; sin graficas, asi
+   que al volver no hay nada que remedir. El refresco automatico vuelve a
+   pedir la lista (y el detalle abierto). */
+const TableroIncidentes = moduloEmbebido({
+  nombre: 'Gestión de incidentes',
+  base: 'incidentes/',
+  id: 'tab-incidentes',
+  pagina: 'incidentes.html',
+  hoja: 'incidentes.css',
+  guion: 'incidentes.js',
+  refresco: refrescoDe('TableroIncidentesModulo'),
+});
+
 /* =======================================================================
    Pestanas de SLA y Call Center: un solo tablero en dos vistas
    -----------------------------------------------------------------------
@@ -4492,6 +4506,7 @@ const MODULOS = {
   analisis: TableroAnalisis,
   concentracion: TableroConcentracion,
   orquestacion: TableroOrquestacion,
+  incidentes: TableroIncidentes,
   call: pestanaSla('tab-call'),
   tablero: TableroExterno,
 };
