@@ -137,6 +137,12 @@ Solo con las cuentas ya verificadas.
 | t_mariajl, t_karenvc, t_genovevarm, t_angeloi, t_koraymarg | COORDINADOR |
 | t_jorgeah, t_miltonsv, t_dulcega | SUPERVISOR |
 
+O con `sql/65_incidentes_roles_iniciales.sql` (aprobación `65`). Llama al
+mismo procedimiento que la pantalla y lleva el mismo motivo y la misma
+bitácora. Es todo o nada y se puede correr dos veces. Antes hay que poner en
+el script las cuentas verificadas. Prueba:
+`IncidentesRolesInicialesSqlLocalDbSmoke` (OK 29).
+
 - **Esperado:** cada persona entra con su rol. Un supervisor ve el alta sin
   bitácora ni «Restringido», con el aviso de que queda como registro de
   supervisor. Lo que registra sale con la insignia «Supervisor» y solo
