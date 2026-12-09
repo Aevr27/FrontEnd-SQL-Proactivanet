@@ -68,8 +68,12 @@ check('historico periodo por omision es valido', null, (function (p) { return V.
 check('historico consulta con filtros repetidos (sql/60)', 'desde=2026-01-01&hasta=2026-01-31&estado=Resuelto&estado=Pendiente&aplicacion=Intelexi%C3%B3n%20%26%20POS&pagina=1',
   V.consultaHistorico({ desde: '2026-01-01', hasta: '2026-01-31', estado: ['Resuelto', 'Pendiente'], severidad: [], aplicacion: ['Intelexión & POS'] }, 1));
 var rf = V.resumenFiltrosHistorico({ desde: '2026-11-01', hasta: '2026-12-08', texto: '  ', severidad: [], estado: [] });
-check('descarga sin filtros: solo periodo -> aviso', [true, ['Periodo', 'Del 01/11/2026 al 08/12/2026'], ['Severidad', 'Todas'], ['Búsqueda', 'Sin búsqueda']],
-  [rf.sinFiltros, rf.lineas[0], rf.lineas[1], rf.lineas[5]]);
+check('descarga sin filtros: solo periodo -> aviso', [true, ['Periodo', 'Del 01/11/2026 al 08/12/2026'], ['Severidad', 'Todas'], ['Registrado por', 'Todos'], ['Búsqueda', 'Sin búsqueda']],
+  [rf.sinFiltros, rf.lineas[0], rf.lineas[1], rf.lineas[5], rf.lineas[6]]);
+var rf3 = V.resumenFiltrosHistorico({ desde: '2026-11-01', hasta: '2026-12-08', registro: 'SUPERVISOR' });
+check('descarga solo de supervisores: cuenta como filtro (sql/63)', [false, ['Registrado por', 'Supervisores']], [rf3.sinFiltros, rf3.lineas[5]]);
+check('consulta con registro; valor desconocido no viaja', ['desde=a&hasta=b&registro=SUPERVISOR&pagina=1', 'desde=a&hasta=b&pagina=1'],
+  [V.consultaHistorico({ desde: 'a', hasta: 'b', registro: 'SUPERVISOR' }, 1), V.consultaHistorico({ desde: 'a', hasta: 'b', registro: 'OTRO' }, 1)]);
 var rf2 = V.resumenFiltrosHistorico({ desde: '2026-11-01', hasta: '2026-12-08', estado: ['Resuelto', 'Pendiente'] });
 check('descarga con un filtro: sin aviso, valores en la linea', [false, ['Estado', 'Resuelto, Pendiente']], [rf2.sinFiltros, rf2.lineas[2]]);
 check('descarga solo con texto: cuenta como filtro', false, V.resumenFiltrosHistorico({ desde: '2026-11-01', hasta: '2026-12-08', texto: 'pos' }).sinFiltros);
@@ -77,11 +81,14 @@ check('nombre del archivo', 'incidentes_criticos_2026-11-01_a_2026-12-08.xlsx', 
 check('serial de Excel: fecha sin zona y hora', [46091 + 10 / 24, 46023, (9 * 60 + 55) / 1440, null, null],
   [V.serialFecha('2026-03-10T10:00:00'), V.serialFecha('2026-01-01T00:00'), V.serialHora('09:55:00'), V.serialFecha(''), V.serialHora('-')]);
 var cols = V.columnasExcel(false);
-check('columnas: 26 sin bitacora, 28 con ella; Folio y luego Tipo', [26, 28, 'Folio', 'Tipo', 'IM'], [cols.length, V.columnasExcel(true).length, cols[0][0], cols[1][0], cols[25][0]]);
+check('columnas: 27 sin bitacora, 29 con ella; Folio, Registrado por y luego Tipo', [27, 29, 'Folio', 'Registrado por', 'Tipo', 'IM'],
+  [cols.length, V.columnasExcel(true).length, cols[0][0], cols[1][0], cols[2][0], cols[26][0]]);
 var fx = V.filaExcelHistorico({ Tipo: 'Masivo', Mes: null, FechaInicio: '2026-03-10T10:00:00', DuracionMin: 90, Tienda: '', CantidadSucursales: 0 }, cols);
 check('fila: sin Folio (Excel) = null, Mes del inicio si falta, duracion en dias, vacio = null, 0 se queda', [null, 'Masivo', '03 MAR', 46091 + 10 / 24, 90 / 1440, null, 0],
-  [fx[0], fx[1], fx[3], fx[7], fx[9], fx[10], fx[11]]);
+  [fx[0], fx[2], fx[4], fx[8], fx[10], fx[11], fx[12]]);
 check('fila capturada: Folio primero', 'INC-000007', V.filaExcelHistorico({ Folio: 'INC-000007', Tipo: 'Puntual' }, cols)[0]);
+check('fila: Registrado por legible; sin dato (base sin sql/63) vacio', ['Supervisores', 'Equipo de Incidentes', null],
+  ['SUPERVISOR', 'INCIDENTES', undefined].map(function (t) { return V.filaExcelHistorico({ TipoRegistro: t }, cols)[1]; }));
 check('historico consulta con pagina', 'desde=2026-01-01&hasta=2026-01-31&texto=x&pagina=3', V.consultaHistorico({ desde: '2026-01-01', hasta: '2026-01-31', texto: 'x' }, 3));
 check('historico consulta: pagina rara = 1', ['pagina=1', 'pagina=1', 'pagina=1', 'pagina=2'],
   [0, -4, 'x', 2.7].map(function (p) { return V.consultaHistorico({ desde: 'a', hasta: 'b' }, p).split('&').pop(); }));

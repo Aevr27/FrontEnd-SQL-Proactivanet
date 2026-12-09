@@ -3,9 +3,9 @@
 
    1. Puro (IncidentesVista): formato y armado de consultas, sin DOM; lo
       prueba tools/tests/IncidentesVistaSmoke.js.
-   2. Tablero: sesion -> lista -> detalle, alta para COORDINADOR / ADMIN y
-      roles para ADMIN del modulo; vista aparte del historico (crit, solo
-      lectura, fechas sin zona).
+   2. Tablero: sesion -> lista unica (Excel + capturados) -> detalle, alta
+      para SUPERVISOR / COORDINADOR / ADMIN (bitacora y restringido solo
+      el equipo) y roles para ADMIN del modulo.
 
    Lo que la sesion dice solo esconde controles: cada handler decide de nuevo
    en el servidor. Todo texto del servidor entra por Escape.html o
@@ -41,7 +41,9 @@
     TIENDA: 'Tienda', CITY_CLUB: 'City Club', CEDIS: 'CEDIS', CAD: 'CAD',
     CORPORATIVO: 'Corporativo', SISTEMA: 'Sistema', SERVICIO: 'Servicio', OTRO: 'Otro',
   };
-  var ROLES = { LECTOR: 'Lector', RESPONDEDOR: 'Respondedor', COORDINADOR: 'Coordinador', ADMIN: 'Administrador' };
+  var ROLES = { LECTOR: 'Lector', RESPONDEDOR: 'Respondedor', SUPERVISOR: 'Supervisor', COORDINADOR: 'Coordinador', ADMIN: 'Administrador' };
+  // Tipo de registro (sql/63): lo fija la base al registrar, por el rol.
+  var REGISTROS = { INCIDENTES: 'Equipo de Incidentes', SUPERVISOR: 'Supervisores' };
 
   function estadoTexto(e) { return ESTADOS[e] || (e || NULO); }
   function tipoAfectado(t) { return TIPOS_AFECTADO[t] || (t || NULO); }
@@ -116,6 +118,7 @@
   // De donde salen los KPIs (resumen.Excel / Capturados de incidentes_lista).
   function textoFuenteKpis(r) {
     r = r || {};
+    if (r.TipoRegistro === 'SUPERVISOR') return 'Solo registros de supervisores. El Excel es del equipo de Incidentes y no se suma aquí.';
     var cap = r.Capturados || r;
     if (!r.Excel) return 'Solo lo capturado en este módulo: la base todavía no da los indicadores del Excel.';
     return 'Suma lo capturado en este módulo (' + (Number(cap.Activos) || 0) + ' activos) y el histórico del Excel (' +
@@ -207,6 +210,7 @@
     FILTROS_HISTORICO.forEach(function (k) {
       (f[k] || []).forEach(function (v) { p.push(k + '=' + encodeURIComponent(v)); });
     });
+    if (REGISTROS[f.registro]) p.push('registro=' + f.registro);
     if (pagina !== undefined) p.push('pagina=' + (Math.floor(Number(pagina)) >= 1 ? Math.floor(Number(pagina)) : 1));
     return p.join('&');
   }
@@ -218,7 +222,7 @@
   // DuracionFact (casi vacias y sin columna en crit). [encabezado, campo,
   // ancho, formato, solo equipo].
   var COLUMNAS_EXCEL = [
-    ['Folio', 'Folio', 13], ['Tipo', 'Tipo', 12], ['Quien notifico', 'QuienNotifico', 18], ['Mes', 'Mes', 9],
+    ['Folio', 'Folio', 13], ['Registrado por', 'TipoRegistro', 18, 'registro'], ['Tipo', 'Tipo', 12], ['Quien notifico', 'QuienNotifico', 18], ['Mes', 'Mes', 9],
     ['Hora en que paso el incidente', 'HoraIncidente', 13, 'hora'], ['Hora en que se aviso al IM', 'HoraAvisoIM', 13, 'hora'],
     ['Hora en que se subieron a WR', 'HoraWR', 13, 'hora'], ['Fecha inicio', 'FechaInicio', 16, 'fecha'],
     ['Fecha fin', 'FechaFin', 16, 'fecha'], ['Duración', 'DuracionMin', 11, 'duracion'], ['Tienda', 'Tienda', 28],
@@ -248,6 +252,8 @@
       if (v.length) sinFiltros = false;
       lineas.push([ROTULOS_FILTRO[k][0], v.length ? v.join(', ') : ROTULOS_FILTRO[k][1]]);
     });
+    if (REGISTROS[f.registro]) sinFiltros = false;
+    lineas.push(['Registrado por', REGISTROS[f.registro] || 'Todos']);
     lineas.push(['Búsqueda', texto ? '“' + texto + '”' : 'Sin búsqueda']);
     return { lineas: lineas, sinFiltros: sinFiltros };
   }
@@ -282,6 +288,7 @@
       if (c[3] === 'fecha') return serialFecha(v);
       if (c[3] === 'hora') return serialHora(v);
       if (c[3] === 'duracion') return Number(v) / 1440;
+      if (c[3] === 'registro') return REGISTROS[v] || v;
       return v;
     });
   }
@@ -325,7 +332,7 @@
     duracionTexto: duracionTexto, textoFuenteKpis: textoFuenteKpis, minutosEntre: minutosEntre,
     tituloIncidente: tituloIncidente, resumenFiltrosHistorico: resumenFiltrosHistorico,
     nombreArchivoHistorico: nombreArchivoHistorico, serialFecha: serialFecha, serialHora: serialHora,
-    filaExcelHistorico: filaExcelHistorico, columnasExcel: columnasExcel,
+    filaExcelHistorico: filaExcelHistorico, columnasExcel: columnasExcel, REGISTROS: REGISTROS,
   };
 
   // ============================================================ 2. tablero
@@ -390,6 +397,7 @@
   }
 
   var sesion = null;
+  var kpiRegistro = 'INCIDENTES';
   var enVuelo = 0, cargadoUnaVez = false, catalogosPuestos = false;
   var detalleAbierto = null;
   var categoriasSeguridad = {};
@@ -468,7 +476,7 @@
     $('k-resolucion').textContent = duracionTexto(r.ResolucionMin);
     $('k-resolucion-nota').textContent = r.Excel
       ? 'resueltos del Excel, últimos 30 días (' + (Number(r.Resueltos30) || 0) + ')'
-      : 'requiere los indicadores del Excel';
+      : r.TipoRegistro === 'SUPERVISOR' ? 'solo con los indicadores del Excel (equipo)' : 'requiere los indicadores del Excel';
     $('k-fuente').textContent = textoFuenteKpis(r);
     var t = textoCriticos(r.Criticos);
     $('banner-critico').hidden = !t;
@@ -486,7 +494,7 @@
   function cargar(fondo) {
     enVuelo++;
     if (!fondo) raiz.DatosInfo && DatosInfo.mensaje($('estado'), 'Cargando…');
-    return pedir(API_LISTA)
+    return pedir(API_LISTA + (kpiRegistro === 'SUPERVISOR' ? '?registro=SUPERVISOR' : ''))
       .then(function (r) {
         $('error').hidden = true;
         ponerCatalogos(r.datos.catalogos);
@@ -564,6 +572,7 @@
       ['Ticket de problema', esc(i.TicketProblema || NULO)],
       ['Locución de IVR', i.LocucionIvr === true ? 'Sí' : i.LocucionIvr === false ? 'No' : NULO],
       ['Registrado', esc(fechaHora(i.CreadoUtc)) + ' por ' + esc(i.CreadoPor)],
+      ['Registro de', esc(REGISTROS[i.TipoRegistro] || 'Equipo de Incidentes')],
       ['Última modificación', i.ModificadoUtc ? esc(fechaHora(i.ModificadoUtc)) + ' por ' + esc(i.ModificadoPor) : NULO],
     ];
     var html = '<dl class="inc-campos">' + campos.map(function (c) { return '<dt>' + c[0] + '</dt><dd>' + c[1] + '</dd>'; }).join('') + '</dl>';
@@ -644,8 +653,12 @@
       : 'Solo lo ven quienes tienen «Ve restringidos», quien lo registra y sus participantes.';
   }
 
+  function veBitacora() { return !!(sesion && sesion.permisos && sesion.permisos.verBitacoraHistorica); }
+
   function abrirAlta() {
     $('alta-ok').hidden = true;
+    Array.prototype.forEach.call($('alta-form').querySelectorAll('.inc-solo-equipo'), function (el) { el.hidden = !veBitacora(); });
+    $('alta-como').hidden = !(sesion && sesion.rol === 'SUPERVISOR');
     $('alta').hidden = false;
     var tope = ahoraMexicoLocal(Date.now());
     Array.prototype.forEach.call($('alta-form').querySelectorAll('[data-tope]'), function (el) { el.max = tope; });
@@ -704,8 +717,9 @@
       tickets_relacionados: $('al-relacionados').value, ticket_problema: $('al-problema').value,
       locucion_ivr: $('al-ivr').value, solucion: $('al-solucion').value, ocurrio: $('al-ocurrio').value,
       aviso_im: $('al-aviso').value, war_room: $('al-wr').value, fin_impacto: $('al-fin').value,
-      bitacora: $('al-bitacora').value, bitacora_obs: $('al-bitacora-obs').value,
-      restringido: $('al-restr').checked ? '1' : '0', afectados: afectadosJson(elegidos('al-afectados')),
+      // Solo el equipo la manda; el servidor rechaza la de otro rol (403).
+      bitacora: veBitacora() ? $('al-bitacora').value : '', bitacora_obs: veBitacora() ? $('al-bitacora-obs').value : '',
+      restringido: veBitacora() && $('al-restr').checked ? '1' : '0', afectados: afectadosJson(elegidos('al-afectados')),
     }).then(function (r) {
       var d = r.datos || {};
       $('alta-form').reset();
@@ -797,7 +811,7 @@
   var histAbierto = null, histDetTurno = 0;
 
   function filtrosHistorico() {
-    var f = { desde: $('h-desde').value, hasta: $('h-hasta').value, texto: $('h-texto').value };
+    var f = { desde: $('h-desde').value, hasta: $('h-hasta').value, texto: $('h-texto').value, registro: $('h-registro').value };
     FILTROS_HISTORICO.forEach(function (k) { f[k] = elegidos('h-' + k); });
     return f;
   }
@@ -971,6 +985,10 @@
     // Sin consulta valida, Reintentar vuelve a leer el formulario.
     if (invalido) { histConsulta = null; histError(invalido); return Promise.resolve(null); }
     histConsulta = f;
+    // Los KPIs siguen al filtro "Registrado por": Supervisores = solo los
+    // suyos; Todos o Equipo = los del equipo (con el Excel).
+    var kpi = f.registro === 'SUPERVISOR' ? 'SUPERVISOR' : 'INCIDENTES';
+    if (kpi !== kpiRegistro) { kpiRegistro = kpi; if (cargadoUnaVez) cargar(false); }
     return cargarHistorico(1);
   }
 
@@ -1044,7 +1062,8 @@
         '<td class="inc-chev-col"><button type="button" class="inc-chev" data-hist-exp="' + llave + '" aria-expanded="false"' +
           ' aria-controls="inc-hist-detalle" aria-label="Ver detalle del registro ' + nombre + '">' + CHEVRON + '</button></td>' +
         '<td class="inc-origen">' + (cap
-          ? esc(r.Folio) + (r.Restringido ? ' <span class="inc-restr" title="Visibilidad restringida">Restringido</span>' : '')
+          ? esc(r.Folio) + (r.Restringido ? ' <span class="inc-restr" title="Visibilidad restringida">Restringido</span>' : '') +
+            (r.TipoRegistro === 'SUPERVISOR' ? ' <span class="inc-sup" title="Registrado por un supervisor">Supervisor</span>' : '')
           : '<span class="inc-origen-excel">Excel</span>') + '</td>' +
         '<td class="inc-fecha">' + esc(fechaSinZona(r.FechaInicio)) + '</td>' +
         '<td class="inc-fecha">' + esc(fechaSinZona(r.FechaFin)) + '</td>' +

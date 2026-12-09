@@ -20,10 +20,13 @@ public static class RolIncidentes
 {
     public const string Lector = "LECTOR";
     public const string Respondedor = "RESPONDEDOR";
+    // sql/63: registra como supervisor y edita solo registros de supervisores
+    // (eso lo decide la base por fila).
+    public const string Supervisor = "SUPERVISOR";
     public const string Coordinador = "COORDINADOR";
     public const string Admin = "ADMIN";
 
-    public static readonly string[] Todos = { Lector, Respondedor, Coordinador, Admin };
+    public static readonly string[] Todos = { Lector, Respondedor, Supervisor, Coordinador, Admin };
 
     public static bool Valido(string rol)
     {
@@ -57,7 +60,7 @@ public static class PermisosIncidentes
         {
             case AccionIncidentes.Ver: return true;
             case AccionIncidentes.Actualizar: return rol != RolIncidentes.Lector;
-            case AccionIncidentes.Crear:
+            case AccionIncidentes.Crear: return rol == RolIncidentes.Supervisor || rol == RolIncidentes.Coordinador || rol == RolIncidentes.Admin;
             case AccionIncidentes.Asignar:
             case AccionIncidentes.VerBitacoraHistorica: return rol == RolIncidentes.Coordinador || rol == RolIncidentes.Admin;
             case AccionIncidentes.AdministrarRoles: return rol == RolIncidentes.Admin;
@@ -103,6 +106,9 @@ public sealed class FiltrosIncidentes
     public List<string> Categorias = new List<string>();
     public DateTime? DesdeUtc;
     public DateTime? HastaUtc;     // exclusivo
+    // sql/63: de quien son los KPIs. null = equipo de Incidentes (el default
+    // de la base); asi el sitio no manda el parametro a una base sin sql/63.
+    public string TipoRegistro;
 }
 
 public sealed class AfectadoIncidente
@@ -431,6 +437,21 @@ public static class IncidentesContrato
         return v.ToUpperInvariant();
     }
 
+    // sql/63. Vacio = null (sin filtro, o el default de quien lo use).
+    public static readonly string[] TiposRegistro = { "INCIDENTES", "SUPERVISOR" };
+    public static string TipoRegistro(string crudo)
+    {
+        var v = (crudo ?? "").Trim().ToUpperInvariant();
+        if (v.Length == 0) return null;
+        if (Array.IndexOf(TiposRegistro, v) < 0) throw IncidentesError.Invalida("Registrado por: INCIDENTES o SUPERVISOR.");
+        return v;
+    }
+
+    public static IncidentesError SinSql63()
+    {
+        return new IncidentesError(501, "SinMigracion", "El filtro por tipo de registro aun no esta instalado en la base (sql/63).");
+    }
+
     public static string Rol(string crudo)
     {
         var v = (crudo ?? "").Trim().ToUpperInvariant();
@@ -457,10 +478,15 @@ public static class IncidentesContrato
     public static IncidentesError DesdeSql(SqlException ex)
     {
         if (ex == null || ex.Number < 51600 || ex.Number > 51699) return null;
+        return DesdeNumero(ex.Number, ex.Message);
+    }
+
+    public static IncidentesError DesdeNumero(int numero, string mensaje)
+    {
         int estado; string tipo;
-        switch (ex.Number)
+        switch (numero)
         {
-            case 51601: case 51610: case 51612: estado = 403; tipo = "SinPermiso"; break;
+            case 51601: case 51610: case 51612: case 51655: case 51656: estado = 403; tipo = "SinPermiso"; break;
             case 51606: case 51620: estado = 404; tipo = "NoEncontrado"; break;
             case 51607: estado = 409; tipo = "Desactualizado"; break;
             case 51604: case 51611: case 51629: estado = 409; tipo = "Duplicado"; break;
@@ -468,7 +494,7 @@ public static class IncidentesContrato
             case 51631: estado = 409; tipo = "IncidenteCerrado"; break;
             default: estado = 400; tipo = "SolicitudInvalida"; break;
         }
-        return new IncidentesError(estado, tipo, ex.Message);
+        return new IncidentesError(estado, tipo, mensaje);
     }
 }
 

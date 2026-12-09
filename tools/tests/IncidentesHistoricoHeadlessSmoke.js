@@ -24,6 +24,8 @@
 //          manda a incidentes_guardar; LECTOR no ve el boton.
 //   V1-V3  lista unica (sql/62): Excel y capturados juntos; el mismo id no
 //          se confunde y cada origen abre su propio detalle.
+//   U1-U4  supervisor (sql/63): alta sin bitacora ni restringido, ni aunque
+//          se llenen a mano; "Registrado por" en la lista y en los KPIs.
 //   S1-S2  la tabla tiene su propio scroll (encabezado fijo) y Anterior /
 //          Siguiente quedan fuera de el; otra pagina empieza arriba.
 //
@@ -46,21 +48,22 @@ if (!Banco.CHROME) { console.log('SKIP  sin Chrome/Edge (CHROME=<ruta> para indi
 // otro texto. Ids del mas reciente (234) al mas viejo (1). El detalle 150
 // falla; el 140 tarda (para probar la respuesta que llega tarde).
 var ANTES = '<script>\n' +
-  'window.__urls = []; window.__detalles = [];\n' +
-  'var __equipo = /equipo=1/.test(location.search);\n' +
+  'window.__urls = []; window.__detalles = []; window.__listas = [];\n' +
+  'var __equipo = /equipo=1/.test(location.search), __sup = /sup=1/.test(location.search);\n' +
   'function __resp(estado, j, ms) { return new Promise(function (r) { setTimeout(function () { r({ ok: estado < 400, status: estado,\n' +
   '  text: function () { return Promise.resolve(JSON.stringify(j)); }, json: function () { return Promise.resolve(j); } }); }, ms || 10); }); }\n' +
   'window.fetch = function (u, o) { u = String(u && u.url || u);\n' +
-  '  if (/incidentes_sesion\\.ashx/.test(u)) return __resp(200, __equipo ? { rol: "COORDINADOR", permisos: { ver: true, crear: true } } : { rol: "LECTOR", permisos: { ver: true } });\n' +
-  '  if (/incidentes_lista\\.ashx/.test(u)) return __resp(200, { incidentes: [], resumen: { Total: 0 }, catalogos: { severidades: [{ Codigo: "SEV2", Nombre: "Alta" }],\n' +
-  '    categorias: [{ Clave: "RED", Nombre: "Red" }] }, sugerencias: __equipo ? { APLICACION: ["POS", "Intelexion"], UBICACION: ["Varias sucursales"] } : undefined });\n' +
+  '  if (/incidentes_sesion\\.ashx/.test(u)) return __resp(200, __sup ? { rol: "SUPERVISOR", permisos: { ver: true, crear: true, actualizar: true } } : __equipo ? { rol: "COORDINADOR", permisos: { ver: true, crear: true, verBitacoraHistorica: true } } : { rol: "LECTOR", permisos: { ver: true } });\n' +
+  '  if (/incidentes_lista\\.ashx/.test(u)) { window.__listas.push(u.split("?")[1] || ""); return __resp(200, { incidentes: [],\n' +
+  '    resumen: /registro=SUPERVISOR/.test(u) ? { Total: 0, TipoRegistro: "SUPERVISOR", Excel: null } : { Total: 0 }, catalogos: { severidades: [{ Codigo: "SEV2", Nombre: "Alta" }],\n' +
+  '    categorias: [{ Clave: "RED", Nombre: "Red" }] }, sugerencias: __equipo || __sup ? { APLICACION: ["POS", "Intelexion"], UBICACION: ["Varias sucursales"] } : undefined }); }\n' +
   '  if (/incidentes_guardar\\.ashx/.test(u)) { window.__alta = String(o && o.body || ""); return __resp(200, { idIncidente: 7, nuevo: true }); }\n' +
   '  if (/incidentes_detalle\\.ashx/.test(u)) return __resp(200, { incidente: { IdIncidente: 7, Folio: "INC-000007", Titulo: null, Aplicacion: "POS", Ubicacion: "Varias sucursales",\n' +
   '    Severidad: "SEV2", SeveridadNombre: "Alta", Estado: "RESUELTO", DuracionMin: 120 }, afectados: [], participantes: [], eventos: [], bitacora: { Estado: "REVISAR", Observaciones: "NotaEquipo" } });\n' +
   '  if (/incidentes_historico\\.ashx/.test(u)) { window.__urls.push(u.split("?")[1]);\n' +
   '    var t = decodeURIComponent((/texto=([^&]*)/.exec(u) || [])[1] || ""), total = t ? (t === "zeta" ? 7 : 0) : 234;\n' +
   '    if (t === "cap") return __resp(200, { capturados: true, resumen: { Total: 2, Pagina: 1, Paginas: 1, PorPagina: 100, SinFecha: 0 }, registros: [\n' +
-  '      { IncidenteId: 7, Captura: true, Folio: "INC-000007", Restringido: true, FechaInicio: "2026-12-08T08:00:00", Severidad: "S2", Estado: "Resuelto", Aplicacion: "POS" },\n' +
+  '      { IncidenteId: 7, Captura: true, Folio: "INC-000007", Restringido: !/registro=SUPERVISOR/.test(u), TipoRegistro: /registro=SUPERVISOR/.test(u) ? "SUPERVISOR" : "INCIDENTES", FechaInicio: "2026-12-08T08:00:00", Severidad: "S2", Estado: "Resuelto", Aplicacion: "POS" },\n' +
   '      { IncidenteId: 7, FechaInicio: "2026-03-10T10:00:00", Severidad: "S2", Estado: "Resuelto", TiendaNumero: 7, TiendaNombre: "Tienda 7", Aplicacion: "POS" }] });\n' +
   '    var paginas = Math.ceil(total / 100), p = Math.min(Number((/pagina=(\\d+)/.exec(u) || [])[1]), Math.max(paginas, 1)), l = [];\n' +
   '    for (var i = total - (p - 1) * 100; i > Math.max(0, total - p * 100); i--)\n' +
@@ -199,9 +202,9 @@ function sonda() {
         var hj = wb.getWorksheet('Incidentes'), fl = wb.getWorksheet('Filtros');
         var cab = []; hj.getRow(1).eachCell(function (c) { cab.push(c.value); });
         libro = { hojas: wb.worksheets.map(function (s) { return s.name; }), columnas: cab.length, primera: cab[0], ultima: cab[cab.length - 1],
-                  filas: hj.rowCount - 1, inicio: hj.getCell('H2').value, fmt: hj.getCell('H2').numFmt, dur: hj.getCell('J2').numFmt,
-                  mes: hj.getCell('D2').value, sev: hj.getCell('P2').fill && hj.getCell('P2').fill.fgColor.argb,
-                  filtro: !!hj.autoFilter, periodo: fl.getCell('B2').value, registros: fl.getCell('B8').value };
+                  filas: hj.rowCount - 1, inicio: hj.getCell('I2').value, fmt: hj.getCell('I2').numFmt, dur: hj.getCell('K2').numFmt,
+                  mes: hj.getCell('E2').value, sev: hj.getCell('Q2').fill && hj.getCell('Q2').fill.fgColor.argb,
+                  filtro: !!hj.autoFilter, periodo: fl.getCell('B2').value, registros: fl.getCell('B9').value };
       }
       apunta('descarga', { conf1: conf1, url: window.__exportar, estado: $('h-conf-estado').textContent, libro: libro });
       $('h-texto').value = 'zeta';
@@ -266,11 +269,54 @@ function sonda() {
   })();
 }
 
-var paginas = { '/incidentes/__hist.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sonda) };
+// Supervisor (sql/63): el alta sin bitacora ni restringido (y sin mandarlos
+// aunque alguien los llene); "Registrado por" en la lista y en los KPIs.
+function sondaSup() {
+  var R = [];
+  function espera(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function apunta(caso, v) { R.push([caso, v]); }
+  function $(id) { return document.getElementById('inc-' + id); }
+  function clic(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+  (async function () {
+    try {
+      await espera(1500);
+      clic($('btn-nuevo'));
+      await espera(100);
+      var ocultos = Array.prototype.map.call(document.querySelectorAll('#inc-alta-form .inc-solo-equipo'), function (el) { return el.hidden; });
+      apunta('altaSup', { ocultos: ocultos, nota: !$('alta-como').hidden });
+      var pon = function (id, v) { var el = $(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+      pon('al-estado', 'ABIERTO'); pon('al-severidad', 'SEV2'); pon('al-categoria', 'RED'); pon('al-aplicacion', 'POS');
+      pon('al-inicio', '2026-12-08T08:00');
+      // Campos ocultos llenados a mano (como desde DevTools): no viajan.
+      $('al-bitacora').value = 'REVISAR'; $('al-bitacora-obs').value = 'intento'; $('al-restr').checked = true;
+      $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await espera(400);
+      var q = new URLSearchParams(window.__alta || '');
+      apunta('altaSupEnvio', { bitacora: q.get('bitacora'), obs: q.get('bitacora_obs'), restringido: q.get('restringido'), aplicacion: q.get('aplicacion') });
+      var listasAntes = window.__listas.length;
+      $('h-registro').value = 'SUPERVISOR';
+      $('h-texto').value = 'cap';
+      $('hist-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await espera(400);
+      apunta('filtroSup', { url: window.__urls[window.__urls.length - 1], kpis: window.__listas.slice(listasAntes),
+                            fuente: $('k-fuente').textContent, insignia: !!document.querySelector('#inc-hist-tbody .inc-sup'),
+                            montado: $('h-registro').hasAttribute('data-dd-montado') });
+      $('h-registro').value = '';
+      $('hist-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await espera(400);
+      apunta('filtroTodos', { url: window.__urls[window.__urls.length - 1], kpis: window.__listas.slice(-1)[0] });
+    } catch (e) { apunta('error-sonda', String(e && e.stack || e)); }
+    var pre = document.createElement('pre'); pre.id = '__res';
+    pre.textContent = JSON.stringify({ r: R }); document.body.appendChild(pre);
+  })();
+}
 
-Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1'], 20000).then(function (res) {
-  var L = Banco.mapa(res[0]), E = Banco.mapa(res[1]);
-  [['lector', res[0], L], ['equipo', res[1], E]].forEach(function (x) {
+var paginas = { '/incidentes/__hist.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sonda),
+                '/incidentes/__sup.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sondaSup) };
+
+Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1', '/incidentes/__sup.html?sup=1'], 20000).then(function (res) {
+  var L = Banco.mapa(res[0]), E = Banco.mapa(res[1]), U = Banco.mapa(res[2]);
+  [['lector', res[0], L], ['equipo', res[1], E], ['supervisor', res[2], U]].forEach(function (x) {
     if (!x[1]) console.log('ERROR sin resultado de la sonda (' + x[0] + ')');
     if (x[2]['error-sonda']) console.log('ERROR en la sonda (' + x[0] + '): ' + x[2]['error-sonda']);
   });
@@ -322,18 +368,18 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('D1 sin filtros: confirmacion con los filtros, aviso con el total y "Descargar todo"',
     { visible: true, tit: 'Vas a descargar la información que corresponde a los filtros actuales:', clase: true, boton: 'Descargar todo',
       aviso: 'Atención: no elegiste ningún filtro. Se descargarán todos los incidentes del periodo (234 registros). Si solo necesitas una parte, cancela y elige filtros.',
-      lineas: 6, ultima: 'Búsqueda: Sin búsqueda' },
-    { visible: c1.visible, tit: c1.tit, clase: c1.clase, boton: c1.boton, aviso: c1.aviso, lineas: (c1.lineas || []).length, ultima: (c1.lineas || [])[5] });
+      lineas: 7, ultima: 'Búsqueda: Sin búsqueda' },
+    { visible: c1.visible, tit: c1.tit, clase: c1.clase, boton: c1.boton, aviso: c1.aviso, lineas: (c1.lineas || []).length, ultima: (c1.lineas || [])[6] });
   Check('D2 pide el exportador con los mismos filtros, sin pagina', [true, false], [/^desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2}$/.test(D.url || ''), /pagina/.test(D.url || '')]);
-  Check('D3 el libro: hojas, Folio + columnas de Masivo sin bitacora (LECTOR), fechas como en el Excel',
-    { hojas: ['Incidentes', 'Filtros'], columnas: 26, primera: 'Folio', ultima: 'IM', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
+  Check('D3 el libro: hojas, Folio, Registrado por + columnas de Masivo sin bitacora (LECTOR), fechas como en el Excel',
+    { hojas: ['Incidentes', 'Filtros'], columnas: 27, primera: 'Folio', ultima: 'IM', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
       mes: '03 MAR', sev: 'FFF4CCCC', filtro: true, registros: 2 },
     { hojas: lb.hojas, columnas: lb.columnas, primera: lb.primera, ultima: lb.ultima, filas: lb.filas, inicio: lb.inicio, fmt: lb.fmt, dur: lb.dur,
       mes: lb.mes, sev: lb.sev, filtro: lb.filtro, registros: lb.registros });
   Check('D4 aviso de listo', 'Listo: se descargaron 2 registros.', D.estado);
   Check('D5 con texto (sin buscar): cuenta como filtro, sin aviso; Cerrar oculta', [false, 'Descargar', 'Búsqueda: “zeta”', true],
     [(L.descarga2 || {}).aviso, (L.descarga2 || {}).boton, (L.descarga2 || {}).busqueda, L.descarga3]);
-  Check('D6 equipo: el libro trae Bitacora IM y Observaciones', [28, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
+  Check('D6 equipo: el libro trae Bitacora IM y Observaciones', [29, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
   Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
   Check('A3 equipo: aplicacion = desplegable del tablero con lo del Excel y "Otro"; tienda = texto; fin obligatorio con Resuelto',
     [['Elige…', 'POS', 'Intelexion', 'Otro (escribir)…'], true, 'INPUT', true], E.sugerencias);
@@ -350,6 +396,13 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('S2 otra pagina vuelve arriba de la caja', { bajado: true, arriba: 0 }, L.scrollPag);
   Check('B1 LECTOR (bitacora: false): sin seccion de bitacora, con el aviso', { seccion: false, valor: false, aviso: true }, L.bitacora);
   Check('B2 equipo (bitacora: true): seccion con sus valores, sin el aviso', { seccion: true, valor: true, aviso: false }, E.bitacora);
+  Check('U1 supervisor: el alta oculta bitacora, observaciones y restringido; avisa como queda', { ocultos: [true, true, true, true], nota: true }, U.altaSup);
+  Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { bitacora: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
+  var fs = U.filtroSup || {};
+  Check('U3 Registrado por = Supervisores: va en la lista, los KPIs se piden de supervisores, insignia; desplegable del tablero',
+    [true, ['registro=SUPERVISOR'], 'Solo registros de supervisores. El Excel es del equipo de Incidentes y no se suma aquí.', true, true],
+    [/&registro=SUPERVISOR&pagina=1$/.test(fs.url || ''), fs.kpis, fs.fuente, fs.insignia, fs.montado]);
+  Check('U4 Todos: sin registro en la URL y los KPIs vuelven a los del equipo', [false, ''], [/registro=/.test((U.filtroTodos || {}).url || 'registro='), (U.filtroTodos || {}).kpis]);
   console.log(fallos ? fallos + ' FALLO(S)' : 'TODO PASO');
   process.exit(fallos ? 1 : 0);
 });

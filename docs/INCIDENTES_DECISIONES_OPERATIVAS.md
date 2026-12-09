@@ -40,20 +40,28 @@ con `AccesoModulo.RolEnIncidentes` y la base con `inc.tvf_Acceso`. Un ADM
 global entra como `ADMIN` y ve restringidos. Un rol de Iniciativas o GLPI no
 da nada aquí.
 
-| Operación actual | LECTOR | RESPONDEDOR | COORDINADOR | ADMIN | Dónde se decide |
-|---|---|---|---|---|---|
-| Ver lista y detalle | Sí | Sí | Sí | Sí | `PermisosIncidentes`, `inc.tvf_Acceso` |
-| Ver histórico (Excel) | Sí | Sí | Sí | Sí | `inc.usp_Historico_*` |
-| Registrar incidente | No | No | Sí | Sí | `usp_Incidente_Crear` |
-| Editar título, descripción, impacto | No | Solo si es participante vigente | Sí | Sí | `usp_Incidente_Actualizar` (sin interfaz) |
-| Asignar responsable o apoyo | No | No | Sí | Sí | `usp_Incidente_Asignar` (sin interfaz) |
-| Ser asignado como participante | No | Sí | Sí | Sí | `usp_Incidente_Asignar` (51628) |
-| Administrar roles del módulo | No | No | No | Sí | `incidentes_roles.ashx` → `adm.usp_Autorizacion_Asignar` |
+| Operación actual | LECTOR | RESPONDEDOR | SUPERVISOR (sql/63, sin aplicar) | COORDINADOR | ADMIN | Dónde se decide |
+|---|---|---|---|---|---|---|
+| Ver lista y detalle | Sí | Sí | Sí | Sí | Sí | `PermisosIncidentes`, `inc.tvf_Acceso` |
+| Ver histórico (Excel) | Sí | Sí | Sí, sin bitácora IM | Sí | Sí | `inc.usp_Historico_*` |
+| Registrar incidente | No | No | Sí, siempre como registro de supervisor; sin bitácora, restringidos ni de seguridad | Sí | Sí | `usp_Incidente_Crear` |
+| Editar título, descripción, impacto | No | Solo si es participante vigente | Solo registros de supervisor | Sí | Sí | `usp_Incidente_Actualizar` (sin interfaz) |
+| Asignar responsable o apoyo | No | No | No | Sí | Sí | `usp_Incidente_Asignar` (sin interfaz) |
+| Ser asignado como participante | No | Sí | Solo en registros de supervisor | Sí | Sí | `usp_Incidente_Asignar` (51628, 51658) |
+| Administrar roles del módulo | No | No | No | No | Sí | `incidentes_roles.ashx` → `adm.usp_Autorizacion_Asignar` |
+
+**Tipo de registro (sql/63).** Cada incidente capturado es del equipo de
+Incidentes o de supervisor, según el rol de quien lo registró. Lo fija la base
+al registrarlo y no cambia después (trigger, 51659), aunque lo edite o asigne
+el equipo. Es distinto de quién lo registró (`CreadoPor`) y de a quién se
+asignó (participantes). Los KPIs son del equipo por omisión; el filtro
+«Registrado por: Supervisores» muestra solo los de supervisor, sin el Excel.
 
 `VER_RESTRINGIDOS` es un permiso que se suma (no abre el módulo solo): da
 acceso a los incidentes restringidos. Sin él, un restringido lo ven solo su
 creador y sus participantes vigentes; el `ADMIN` del módulo **no** lo ve por
-serlo. Nadie cambia su propia cuenta.
+serlo. Un `SUPERVISOR` sin el permiso no ve ninguno, ni como creador ni como
+participante (sql/63). Nadie cambia su propia cuenta.
 
 ### 0.3 Lo que hoy no existe
 

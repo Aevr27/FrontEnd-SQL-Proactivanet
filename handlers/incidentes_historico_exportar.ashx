@@ -23,6 +23,7 @@ public class IncidentesHistoricoExportar : IHttpHandler
             var periodo = IncidentesHistorico.Periodo(q["desde"], q["hasta"], q["texto"]);
             foreach (var c in IncidentesHistorico.CamposFiltro)
                 periodo.Valores[c[0]] = IncidentesHistorico.Valores(q.GetValues(c[0]), c[0]);
+            periodo.TipoRegistro = IncidentesContrato.TipoRegistro(q["registro"]);
             var verBitacora = PermisosIncidentes.Puede(AccesoIncidentes.Rol(context).Rol, AccionIncidentes.VerBitacoraHistorica);
             var d = IncidentesHistorico.Exportar(AccesoIncidentes.Identidad(context).Original, periodo, verBitacora);
             if (d == null) throw new IncidentesError(501, "SinMigracion", "La descarga en Excel aun no esta instalada en la base (sql/61).");

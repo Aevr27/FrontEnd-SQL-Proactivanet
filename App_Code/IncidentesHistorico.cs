@@ -36,6 +36,8 @@ public sealed class PeriodoHistorico
     public string Texto;
     // Filtros de sql/60 (vacios = sin filtro). Llaves: CamposFiltro.
     public Dictionary<string, List<string>> Valores = new Dictionary<string, List<string>>();
+    // sql/63: null = todo; INCIDENTES = Excel y lo del equipo; SUPERVISOR.
+    public string TipoRegistro;
 }
 
 public static class IncidentesHistorico
@@ -132,7 +134,7 @@ public static class IncidentesHistorico
             cmd.Parameters.Add("@Texto", SqlDbType.NVarChar, 4000).Value = (object)p.Texto ?? DBNull.Value;
             cmd.Parameters.Add("@Pagina", SqlDbType.Int).Value = pagina;
             Filtros(cmd, p);
-        }, out capturados);
+        }, p.TipoRegistro != null, out capturados);
         var salida = ArmarLista(sets);
         salida["capturados"] = capturados;
         return salida;
@@ -142,7 +144,9 @@ public static class IncidentesHistorico
     // sql/62 lo rechaza (8145: @OffsetMin no es parametro suyo): se repite sin el y la
     // lista sale solo con el Excel, avisando (capturados = false) en vez de
     // fallar entera.
-    private static List<List<Dictionary<string, object>>> ConCapturados(string proc, Action<SqlCommand> armar, out bool capturados)
+    // conTipo: va @TipoRegistro (sql/63); sin esa migracion no hay a que
+    // volver (los capturados sin filtrar serian otra respuesta): 501.
+    private static List<List<Dictionary<string, object>>> ConCapturados(string proc, Action<SqlCommand> armar, bool conTipo, out bool capturados)
     {
         try
         {
@@ -156,6 +160,7 @@ public static class IncidentesHistorico
         catch (SqlException ex)
         {
             if (ex.Number != 8145) throw;
+            if (conTipo) throw IncidentesContrato.SinSql63();
         }
         capturados = false;
         return IncidentesQueries.Ejecutar(proc, delegate (SqlCommand cmd) { armar(cmd); }, Fila);
@@ -166,6 +171,7 @@ public static class IncidentesHistorico
     // permite cuando la base no manda las opciones).
     private static void Filtros(SqlCommand cmd, PeriodoHistorico p)
     {
+        if (p.TipoRegistro != null) cmd.Parameters.Add("@TipoRegistro", SqlDbType.VarChar, 12).Value = p.TipoRegistro;
         foreach (var c in CamposFiltro)
         {
             List<string> valores;
@@ -195,7 +201,7 @@ public static class IncidentesHistorico
                 cmd.Parameters.Add("@Hasta", SqlDbType.Date).Value = p.HastaExclusivo;
                 cmd.Parameters.Add("@Texto", SqlDbType.NVarChar, 4000).Value = (object)p.Texto ?? DBNull.Value;
                 Filtros(cmd, p);
-            }, out capturados);
+            }, p.TipoRegistro != null, out capturados);
         }
         catch (SqlException ex)
         {

@@ -5,6 +5,7 @@
 //
 //   GET ?desde=aaaa-mm-dd&hasta=aaaa-mm-dd&texto=...&pagina=n
 //       [&severidad=..&estado=..&tipo=..&aplicacion=.. , cada uno repetible]
+//       [&registro=INCIDENTES|SUPERVISOR] (sql/63; sin ella 501 si se manda)
 //   -> { registros: [ ... hasta 100, mas reciente primero ],
 //        resumen: { Total, Pagina, Paginas, PorPagina, SinFecha },
 //        opciones: { severidad|estado|tipo|aplicacion: [{Valor, N}] } | null }
@@ -32,6 +33,7 @@ public class IncidentesHistoricoLista : IHttpHandler
             var pagina = IncidentesHistorico.Pagina(q["pagina"]);
             foreach (var c in IncidentesHistorico.CamposFiltro)
                 periodo.Valores[c[0]] = IncidentesHistorico.Valores(q.GetValues(c[0]), c[0]);
+            periodo.TipoRegistro = IncidentesContrato.TipoRegistro(q["registro"]);
             return IncidentesHistorico.Listar(AccesoIncidentes.Identidad(context).Original, periodo, pagina);
         });
     }

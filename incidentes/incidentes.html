@@ -66,13 +66,16 @@
       <span id="inc-banner-texto"></span>
     </div>
 
-    <!-- Solo COORDINADOR y ADMIN (permisos.crear; usp_Incidente_Crear lo exige).
+    <!-- SUPERVISOR, COORDINADOR y ADMIN (permisos.crear; usp_Incidente_Crear lo
+         exige). La bitacora (inc-solo-equipo) se oculta a quien no es del
+         equipo; el servidor la rechaza igual.
          Los catalogos salen de la primera respuesta de la lista. -->
     <section class="card inc-alta" id="inc-alta" aria-labelledby="inc-tit-alta" hidden>
       <div class="inc-cab">
         <h3 id="inc-tit-alta">Registrar incidente</h3>
         <button type="button" class="btn linea chico" id="inc-alta-cerrar" title="Ocultar; lo capturado se conserva">Cerrar</button>
       </div>
+      <p class="inc-nota" id="inc-alta-como" hidden>Lo que registres queda como registro de supervisor. Los incidentes de seguridad o restringidos los registra el equipo de Incidentes.</p>
       <form id="inc-alta-form" class="inc-form" autocomplete="off">
         <!-- Los campos del Excel de incidentes criticos (sql/59). Aplicacion,
              categoria, quien notifico y resolutor: desplegables con lo ya usado
@@ -124,7 +127,7 @@
           <select id="inc-al-resolutor"><option value="">—</option></select>
           <input id="inc-al-resolutor-otro" class="inc-otro" maxlength="150" placeholder="Escribe el resolutor" aria-label="Otro resolutor" hidden>
         </div>
-        <div class="campo inc-check">
+        <div class="campo inc-check inc-solo-equipo">
           <label><input type="checkbox" id="inc-al-restr"> Restringido</label>
           <span class="inc-nota" id="inc-al-restr-nota">Solo lo ven quienes tienen «Ve restringidos», quien lo registra y sus participantes.</span>
         </div>
@@ -207,8 +210,8 @@
           <textarea id="inc-al-impacto" maxlength="1000" rows="2"></textarea>
         </div>
 
-        <h4 class="inc-completo inc-form-grupo">Bitácora (solo la ve el equipo de Incidentes)</h4>
-        <div class="campo">
+        <h4 class="inc-completo inc-form-grupo inc-solo-equipo">Bitácora (solo la ve el equipo de Incidentes)</h4>
+        <div class="campo inc-solo-equipo">
           <label for="inc-al-bitacora">Bitácora IM</label>
           <select id="inc-al-bitacora">
             <option value="">—</option>
@@ -218,7 +221,7 @@
             <option value="OK">OK</option>
           </select>
         </div>
-        <div class="campo inc-completo">
+        <div class="campo inc-completo inc-solo-equipo">
           <label for="inc-al-bitacora-obs">Observaciones de la bitácora</label>
           <textarea id="inc-al-bitacora-obs" maxlength="4000" rows="2"></textarea>
         </div>
@@ -233,7 +236,9 @@
 
     <!-- Activos / Criticos / Altos / Resueltos: conteos del servidor, lo
          capturado visible + el historico del Excel (sql/58). Resolucion: solo
-         del Excel. Atencion: sin dato todavia (no se inventa). -->
+         del Excel. Atencion: sin dato todavia (no se inventa). Siguen al
+         filtro "Registrado por": Supervisores = solo sus registros, sin el
+         Excel (sql/63). -->
     <section class="kpis" id="inc-kpis" aria-label="Indicadores">
       <div class="kpi"><div class="kpi-tit">Activos</div><div class="kpi-val" id="inc-k-activos">—</div><div class="kpi-nota">abiertos, en atención, mitigados o pendientes en el Excel</div></div>
       <div class="kpi sr"><div class="kpi-tit">Críticos (SEV1)</div><div class="kpi-val" id="inc-k-criticos">—</div><div class="kpi-nota">activos (S1 en el Excel)</div></div>
@@ -273,6 +278,14 @@
         <div class="campo">
           <label for="inc-h-hasta">Hasta (incluido)</label>
           <input type="date" id="inc-h-hasta" required>
+        </div>
+        <div class="campo">
+          <label for="inc-h-registro">Registrado por</label>
+          <select id="inc-h-registro">
+            <option value="">Todos</option>
+            <option value="INCIDENTES">Equipo de Incidentes</option>
+            <option value="SUPERVISOR">Supervisores</option>
+          </select>
         </div>
         <div class="campo inc-h-filtro" hidden>
           <label for="inc-h-severidad">Severidad</label>
@@ -365,6 +378,7 @@
           <select id="inc-ra-rol">
             <option value="LECTOR">Lector</option>
             <option value="RESPONDEDOR">Respondedor</option>
+            <option value="SUPERVISOR">Supervisor</option>
             <option value="COORDINADOR">Coordinador</option>
             <option value="ADMIN">Administrador</option>
           </select>

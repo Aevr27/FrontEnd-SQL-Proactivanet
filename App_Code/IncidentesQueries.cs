@@ -27,16 +27,27 @@ public static class IncidentesQueries
     // { incidentes: [...], resumen: { total, activos, criticos, altos, resueltos7 } }
     public static Dictionary<string, object> Listar(string actor, FiltrosIncidentes f)
     {
-        var sets = Ejecutar("inc.usp_Incidente_Listar", delegate (SqlCommand cmd)
+        List<List<Dictionary<string, object>>> sets;
+        try
         {
-            Actor(cmd, actor);
-            Claves(cmd, "@Severidades", f.Severidades);
-            Claves(cmd, "@Estados", f.Estados);
-            Claves(cmd, "@Categorias", f.Categorias);
-            cmd.Parameters.Add("@DesdeUtc", SqlDbType.DateTime2).Value = (object)f.DesdeUtc ?? DBNull.Value;
-            cmd.Parameters.Add("@HastaUtc", SqlDbType.DateTime2).Value = (object)f.HastaUtc ?? DBNull.Value;
-            cmd.Parameters.Add("@Maximo", SqlDbType.Int).Value = 500;
-        });
+            sets = Ejecutar("inc.usp_Incidente_Listar", delegate (SqlCommand cmd)
+            {
+                Actor(cmd, actor);
+                Claves(cmd, "@Severidades", f.Severidades);
+                Claves(cmd, "@Estados", f.Estados);
+                Claves(cmd, "@Categorias", f.Categorias);
+                cmd.Parameters.Add("@DesdeUtc", SqlDbType.DateTime2).Value = (object)f.DesdeUtc ?? DBNull.Value;
+                cmd.Parameters.Add("@HastaUtc", SqlDbType.DateTime2).Value = (object)f.HastaUtc ?? DBNull.Value;
+                cmd.Parameters.Add("@Maximo", SqlDbType.Int).Value = 500;
+                if (f.TipoRegistro != null) cmd.Parameters.Add("@TipoRegistro", SqlDbType.VarChar, 12).Value = f.TipoRegistro;
+            });
+        }
+        catch (SqlException ex)
+        {
+            // Base sin sql/63: @TipoRegistro no es parametro suyo (8144 o 8145).
+            if ((ex.Number == 8144 || ex.Number == 8145) && f.TipoRegistro != null) throw IncidentesContrato.SinSql63();
+            throw;
+        }
         var resumen = sets.Count > 1 && sets[1].Count > 0 ? sets[1][0] : new Dictionary<string, object>();
         return new Dictionary<string, object>
         {

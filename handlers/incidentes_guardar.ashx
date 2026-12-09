@@ -2,12 +2,13 @@
 
 // incidentes_guardar.ashx - escrituras de la fase 1 (sql/51).
 //
-//   POST ?accion=crear       (COORDINADOR, ADMIN)
+//   POST ?accion=crear       (SUPERVISOR, COORDINADOR, ADMIN; bitacora solo el equipo)
 //        token, titulo, severidad, categoria, [descripcion], [impacto],
 //        [inicio_impacto aaaa-mm-ddThh:mm, hora de Mexico], [restringido 1],
 //        [afectados = JSON [{tipo, clave, descripcion}]]
 //        -> { idIncidente, version, nuevo }  (nuevo false = reintento del mismo token)
-//   POST ?accion=actualizar  (RESPONDEDOR en lo suyo, COORDINADOR, ADMIN)
+//   POST ?accion=actualizar  (RESPONDEDOR en lo suyo, SUPERVISOR en registros de
+//        supervisor, COORDINADOR, ADMIN; lo de por fila lo decide la base)
 //        id, version, titulo, [descripcion], [impacto]  -> { version }
 //   POST ?accion=asignar     (COORDINADOR, ADMIN)
 //        id, version, usuario (DOMINIO\cuenta), rol (RESPONSABLE|APOYO) -> { version }
@@ -45,6 +46,10 @@ public class IncidentesGuardar : IHttpHandler
             if (accion == "crear")
             {
                 var s = IncidentesContrato.Crear(delegate (string campo) { return f[campo]; });
+                // La base tambien lo rechaza (51655); aqui, antes de abrir conexion.
+                if ((s.BitacoraEstado != null || s.BitacoraObservaciones != null)
+                    && !PermisosIncidentes.Puede(AccesoIncidentes.Rol(context).Rol, AccionIncidentes.VerBitacoraHistorica))
+                    throw new IncidentesError(403, "SinPermiso", "La bitacora IM y sus observaciones son solo del equipo de Incidentes.");
                 var r = IncidentesAlmacen.Crear(actor, s);
                 return new Dictionary<string, object>
                 {
