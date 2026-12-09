@@ -3,8 +3,8 @@
    lista unica sin error 544 en QA.
                          ROLLBACK: 64_incidentes_historico_identidad_rollback.sql
 
-   ESTADO: PROPUESTA. NO EJECUTADA. Solo en LocalDB desechable
-   (IncidentesHistoricoIdentidadSqlLocalDbSmoke).
+   ESTADO: APLICADA EN QA 2026-12-09 (por el usuario).
+   Prueba: IncidentesHistoricoIdentidadSqlLocalDbSmoke.
 
    Tras sql/62 la lista unica responde 544 en QA: crit.Incidente.IncidenteId
    es IDENTITY alla (en las bases de prueba no lo era), SELECT INTO pasa esa

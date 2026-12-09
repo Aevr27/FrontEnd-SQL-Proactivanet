@@ -3,8 +3,8 @@
    incidentes para el equipo de Incidentes y los supervisores.
    Nadie de la lista administra roles: eso queda en el ADM global.
 
-   ESTADO: PROPUESTA. NO EJECUTADA. Solo en LocalDB desechable
-   (IncidentesRolesInicialesSqlLocalDbSmoke).
+   ESTADO: EJECUTADA EN QA 2026-12-09 (por el usuario).
+   Prueba: IncidentesRolesInicialesSqlLocalDbSmoke.
 
    Llama a adm.usp_Autorizacion_Asignar, lo mismo que la pantalla «Roles del
    modulo»: mismas validaciones, bitacora (adm.UsuarioModuloRolEvento, con el

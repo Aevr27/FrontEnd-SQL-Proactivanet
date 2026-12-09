@@ -4,8 +4,9 @@
    (inc.Incidente), con los mismos filtros, paginas y descarga.
                          ROLLBACK: 62_incidentes_vista_unica_rollback.sql
 
-   ESTADO: PROPUESTA. NO EJECUTADA. Solo se corrio en bases DESECHABLES de
-   LocalDB (GestionAdminPrueba_*): IncidentesHistoricoCentralSqlLocalDbSmoke.
+   ESTADO: APLICADA EN QA 2026-12-09 (por el usuario). En QA la lista dio
+   544 (crit.Incidente.IncidenteId es IDENTITY): lo corrige sql/64.
+   Prueba: IncidentesHistoricoCentralSqlLocalDbSmoke.
 
    QUE CAMBIA (una transaccion; 0 tablas, 0 datos, sin GRANT)
      inc.usp_Historico_Listar y inc.usp_Historico_Exportar reciben

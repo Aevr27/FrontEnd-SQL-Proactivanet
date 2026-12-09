@@ -4,8 +4,8 @@
    supervisor).
                          ROLLBACK: 63_incidentes_supervisor_rollback.sql
 
-   ESTADO: PROPUESTA. NO EJECUTADA. Solo se corrio en bases DESECHABLES de
-   LocalDB (GestionAdminPrueba_*): IncidentesSupervisorSqlLocalDbSmoke.
+   ESTADO: APLICADA EN QA 2026-12-09 (por el usuario).
+   Prueba: IncidentesSupervisorSqlLocalDbSmoke.
 
    REGLAS (decididas por el usuario 2026-12-09)
      - SUPERVISOR ve todo lo que no es restringido y registra. Lo que registra

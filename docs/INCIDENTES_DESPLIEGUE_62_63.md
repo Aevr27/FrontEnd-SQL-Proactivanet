@@ -1,8 +1,9 @@
 # Despliegue de sql/62 y sql/63 (Gestión de incidentes)
 
-Estado: **sql/62 y sql/63 aplicadas en QA el 2026-12-09** (por el usuario).
-Después la lista única respondió 544; la corrige sql/64, **sin aplicar**
-(paso 3b). Sitio de 63 y roles: pendientes. Cada paso necesita la aprobación explícita del responsable. QA es la
+Estado (2026-12-09, aplicado por el usuario en QA): sql/62, sql/63, sql/64
+(la lista única carga) y sql/65 (roles). Pendiente: el sitio de 63 en la VM.
+Las cuentas no se verificaron contra el directorio de Windows. Con
+asignaciones SUPERVISOR, 63R ya no corre. Cada paso necesita la aprobación explícita del responsable. QA es la
 base que usan los usuarios reales.
 
 - sql/62: lista única (Excel + capturados).
