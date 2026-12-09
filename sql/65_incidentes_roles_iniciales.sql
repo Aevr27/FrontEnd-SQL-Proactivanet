@@ -1,6 +1,7 @@
 /* =========================================================================
    sql/65_incidentes_roles_iniciales.sql - alta de los roles de Gestion de
-   incidentes para el equipo, el lider y los supervisores.
+   incidentes para el equipo de Incidentes y los supervisores.
+   Nadie de la lista administra roles: eso queda en el ADM global.
 
    ESTADO: PROPUESTA. NO EJECUTADA. Solo en LocalDB desechable
    (IncidentesRolesInicialesSqlLocalDbSmoke).
@@ -41,13 +42,12 @@ SET XACT_ABORT ON;
 SET NOCOUNT ON;
 
 DECLARE @Actor  nvarchar(256) = N'SORIANA\T_ANDRESVR';
-DECLARE @Motivo nvarchar(500) = N'Alta inicial de Gestion de incidentes: lider, equipo de Incidentes y supervisores.';
+DECLARE @Motivo nvarchar(500) = N'Alta inicial de Gestion de incidentes: equipo de Incidentes y supervisores.';
 
 -- Cuentas segun el correo; CAMBIAR por las que devuelva la verificacion.
--- VeRestringidos del lider: propuesto (ve incidentes de seguridad).
 DECLARE @gente TABLE (Usuario nvarchar(256) PRIMARY KEY, Correo nvarchar(255) NOT NULL, Rol varchar(30) NOT NULL, VeRestringidos bit NOT NULL);
 INSERT @gente VALUES
-    (N'SORIANA\t_gustavona',  N't_gustavona@soriana.com',  'ADMIN',       1),
+    (N'SORIANA\t_gustavona',  N't_gustavona@soriana.com',  'COORDINADOR', 0),
     (N'SORIANA\t_mariajl',    N't_mariajl@soriana.com',    'COORDINADOR', 0),
     (N'SORIANA\t_karenvc',    N't_karenvc@soriana.com',    'COORDINADOR', 0),
     (N'SORIANA\t_genovevarm', N't_genovevarm@soriana.com', 'COORDINADOR', 0),
@@ -124,7 +124,7 @@ EXEC sys.sp_set_session_context N'aprobar_migracion', NULL;
 -- Lo que el sitio leera para cada cuenta.
 SELECT r.Usuario, r.Accion, Pedido = r.Rol, PedidoVe = r.VeRestringidos, EnSitio = a.Rol, VeEnSitio = a.VeRestringidos
 FROM @resultado AS r OUTER APPLY inc.tvf_Acceso(r.Usuario) AS a
-ORDER BY CASE r.Rol WHEN 'ADMIN' THEN 1 WHEN 'COORDINADOR' THEN 2 ELSE 3 END, r.Usuario;
+ORDER BY CASE r.Rol WHEN 'COORDINADOR' THEN 1 ELSE 2 END, r.Usuario;
 GO
 SET NOEXEC OFF;
 GO

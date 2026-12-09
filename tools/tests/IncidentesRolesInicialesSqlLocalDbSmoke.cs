@@ -349,7 +349,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         "FROM (VALUES (N'SORIANA\\T_GUSTAVONA'), (N'SORIANA\\T_MARIAJL'), (N'SORIANA\\T_KARENVC'), (N'SORIANA\\T_GENOVEVARM'), (N'SORIANA\\T_ANGELOI'), " +
         "(N'SORIANA\\T_KORAYMARG'), (N'SORIANA\\T_JORGEAH'), (N'SORIANA\\T_MILTONSV'), (N'SORIANA\\T_DULCEGA')) AS u (Usuario) " +
         "OUTER APPLY inc.tvf_Acceso(u.Usuario) AS a FOR XML PATH('')), 1, 1, N'')";
-    const string Esperado = "T_GUSTAVONA=ADMIN+VR,T_MARIAJL=COORDINADOR,T_KARENVC=COORDINADOR,T_GENOVEVARM=COORDINADOR,T_ANGELOI=COORDINADOR," +
+    const string Esperado = "T_GUSTAVONA=COORDINADOR,T_MARIAJL=COORDINADOR,T_KARENVC=COORDINADOR,T_GENOVEVARM=COORDINADOR,T_ANGELOI=COORDINADOR," +
         "T_KORAYMARG=COORDINADOR,T_JORGEAH=SUPERVISOR,T_MILTONSV=SUPERVISOR,T_DULCEGA=SUPERVISOR";
     const string Nadie = "T_GUSTAVONA=-,T_MARIAJL=-,T_KARENVC=-,T_GENOVEVARM=-,T_ANGELOI=-,T_KORAYMARG=-,T_JORGEAH=-,T_MILTONSV=-,T_DULCEGA=-";
 
@@ -413,7 +413,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("B 65", "sin error", Script("65_incidentes_roles_iniciales.sql"));
         Check("B los nueve con su rol (tvf_Acceso)", Esperado, Uno(Roles));
         Check("B directorio: las nueve con su correo", "9", Uno("SELECT COUNT(*) FROM dbo.UsuariosAdmin WHERE CorreoUsuario LIKE N't[_]%@soriana.com' AND CorreoUsuario <> N't_adm@soriana.com'"));
-        Check("B bitacora con el motivo: 8 altas de directorio + 10 de rol (9 de nivel y VER_RESTRINGIDOS) + 1 baja (LECTOR de karenvc)", "8/10/1",
+        Check("B bitacora con el motivo: 8 altas de directorio + 9 de rol + 1 baja (LECTOR de karenvc)", "8/9/1",
               Uno("SELECT CONVERT(varchar(9), SUM(CASE WHEN Ambito = 'DIRECTORIO' AND Evento = 'ALTA' THEN 1 ELSE 0 END)) + '/' + " +
                   "CONVERT(varchar(9), SUM(CASE WHEN Ambito = 'MODULO' AND Evento IN ('ALTA', 'REACTIVACION') THEN 1 ELSE 0 END)) + '/' + " +
                   "CONVERT(varchar(9), SUM(CASE WHEN Ambito = 'MODULO' AND Evento = 'BAJA' THEN 1 ELSE 0 END)) " +
@@ -423,7 +423,10 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Correr(new IncidentesSesion(), @"SORIANA\t_jorgeah", "", out cuerpo);
         Check("B sesion del sitio: supervisor", true, cuerpo.Contains("\"rol\":\"SUPERVISOR\""));
         Correr(new IncidentesSesion(), @"SORIANA\t_gustavona", "", out cuerpo);
-        Check("B sesion del sitio: lider ADMIN y ve restringidos", true, cuerpo.Contains("\"rol\":\"ADMIN\"") && cuerpo.Contains("\"veRestringidos\":true"));
+        Check("B sesion del sitio: t_gustavona COORDINADOR, sin ver restringidos ni administrar roles", true,
+              cuerpo.Contains("\"rol\":\"COORDINADOR\"") && cuerpo.Contains("\"veRestringidos\":false") && cuerpo.Contains("\"administrarRoles\":false"));
+        Check("B nadie de la lista entra a Roles del modulo (403)", 403, Correr(new IncidentesRoles(), @"SORIANA\t_gustavona", "", out cuerpo));
+        Check("B ... ni un supervisor (403)", 403, Correr(new IncidentesRoles(), @"SORIANA\t_jorgeah", "", out cuerpo));
 
         // ---- C
         var eventos2 = Uno("SELECT COUNT(*) FROM adm.UsuarioModuloRolEvento");

@@ -127,21 +127,20 @@ EXEC sys.sp_set_session_context N'aprobar_migracion', N'64';
   puesta, como prueba el paso 3. El sitio de 63 con una base sin 63 también
   funciona, salvo el filtro, que responde 501.
 
-### 5. Asignar los roles (pantalla «Roles del módulo», ADMIN)
+### 5. Asignar los roles (pantalla «Roles del módulo», solo el ADM global)
 
 Solo con las cuentas ya verificadas.
 
 | Persona | Rol |
 |---|---|
-| t_gustavona | ADMIN + «Ve restringidos» (propuesto) |
-| t_mariajl, t_karenvc, t_genovevarm, t_angeloi, t_koraymarg | COORDINADOR |
+| t_gustavona, t_mariajl, t_karenvc, t_genovevarm, t_angeloi, t_koraymarg | COORDINADOR |
 | t_jorgeah, t_miltonsv, t_dulcega | SUPERVISOR |
 
 O con `sql/65_incidentes_roles_iniciales.sql` (aprobación `65`). Llama al
 mismo procedimiento que la pantalla y lleva el mismo motivo y la misma
 bitácora. Es todo o nada y se puede correr dos veces. Antes hay que poner en
 el script las cuentas verificadas. Prueba:
-`IncidentesRolesInicialesSqlLocalDbSmoke` (OK 29).
+`IncidentesRolesInicialesSqlLocalDbSmoke` (OK 31).
 
 - **Esperado:** cada persona entra con su rol. Un supervisor ve el alta sin
   bitácora ni «Restringido», con el aviso de que queda como registro de
