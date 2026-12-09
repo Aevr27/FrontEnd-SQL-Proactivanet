@@ -86,6 +86,8 @@ header.top #inc-estado:empty { display: none; }
   padding: 6px 8px; border: 1px solid var(--ctrl-line, var(--line)); border-radius: 6px; font: inherit; width: 100%; box-sizing: border-box;
 }
 .inc-form textarea { resize: vertical; }
+.inc-form .inc-otro { margin-top: 6px; }
+.inc-form .inc-otro[hidden] { display: none; }
 .inc-form .inc-form-grupo { margin: 8px 0 -4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .inc-form .inc-form-grupo:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
 .inc-oblig { color: var(--rojo); }

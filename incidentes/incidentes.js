@@ -427,16 +427,43 @@
     $('btn-nuevo').disabled = false;
   }
 
-  // Sugerencias del formulario (lo ya usado en el Excel); solo llegan a quien
-  // puede registrar y solo con sql/59. Una vez por carga de pagina.
+  // Desplegables del alta con lo ya usado en el Excel (usp_Incidente_Sugerencias,
+  // sql/59; solo llega a quien puede registrar). El Excel es texto libre, asi
+  // que cada uno termina en "Otro (escribir)...": abre un campo para un valor
+  // que aun no esta. [id del select, campo de las sugerencias].
+  var OTRO = '__otro__';
+  var CAMPOS_SUGERIDOS = [['al-aplicacion', 'APLICACION'], ['al-ruta', 'CATEGORIA'], ['al-notifico', 'NOTIFICO'], ['al-resolutor', 'RESOLUTOR']];
+
+  function prepararDesplegablesAlta() {
+    CAMPOS_SUGERIDOS.forEach(function (c) {
+      opcion($(c[0]), OTRO, 'Otro (escribir)…');
+      $(c[0]).addEventListener('change', function () { sincronizarOtro(c[0], true); });
+    });
+  }
+
+  function sincronizarOtro(id, enfocar) {
+    var otro = $(id + '-otro'), activo = $(id).value === OTRO;
+    otro.hidden = !activo;
+    otro.required = activo && $(id).required;
+    if (!activo) otro.value = '';
+    else if (enfocar) otro.focus();
+  }
+
+  function valorSugerido(id) {
+    return $(id).value === OTRO ? $(id + '-otro').value : $(id).value;
+  }
+
   var sugerenciasPuestas = false;
   function ponerSugerencias(s) {
     if (sugerenciasPuestas || !s) return;
     sugerenciasPuestas = true;
-    [['APLICACION', 'sug-aplicacion'], ['CATEGORIA', 'sug-categoria'], ['NOTIFICO', 'sug-notifico'],
-     ['RESOLUTOR', 'sug-resolutor'], ['UBICACION', 'sug-ubicacion']].forEach(function (p) {
-      var dl = $(p[1]);
-      (s[p[0]] || []).forEach(function (v) { var o = document.createElement('option'); o.value = v; dl.appendChild(o); });
+    CAMPOS_SUGERIDOS.forEach(function (c) {
+      var sel = $(c[0]), fin = sel.querySelector('option[value="' + OTRO + '"]');
+      (s[c[1]] || []).forEach(function (v) {
+        var o = document.createElement('option');
+        o.value = v; o.textContent = v;
+        sel.insertBefore(o, fin);
+      });
     });
   }
 
@@ -672,6 +699,7 @@
   }
 
   function limpiarAlta() {
+    CAMPOS_SUGERIDOS.forEach(function (c) { sincronizarOtro(c[0], false); });
     if (raiz.Desplegable) Desplegable.repintar();
     sincronizarFin();
     restrAutomatico = false;
@@ -683,6 +711,11 @@
   function registrar(ev) {
     ev.preventDefault();
     if (enviandoAlta) return;
+    // El select montado esta oculto: el aviso nativo de "required" no se ve.
+    if (!valorSugerido('al-aplicacion').trim()) {
+      msgAlta('Elige la aplicación (o escribe una con «Otro»).', true);
+      return;
+    }
     if (!tokenAlta) tokenAlta = nuevoToken();
     enviandoAlta = true;
     $('al-enviar').disabled = true;
@@ -691,8 +724,8 @@
       token: tokenAlta,
       titulo: $('al-titulo').value, severidad: $('al-severidad').value, categoria: $('al-categoria').value,
       descripcion: $('al-desc').value, impacto: $('al-impacto').value, inicio_impacto: $('al-inicio').value,
-      estado: $('al-estado').value, tipo: $('al-tipo').value, aplicacion: $('al-aplicacion').value,
-      categoria_ruta: $('al-ruta').value, notifico: $('al-notifico').value, resolutor: $('al-resolutor').value,
+      estado: $('al-estado').value, tipo: $('al-tipo').value, aplicacion: valorSugerido('al-aplicacion'),
+      categoria_ruta: valorSugerido('al-ruta'), notifico: valorSugerido('al-notifico'), resolutor: valorSugerido('al-resolutor'),
       ubicacion: $('al-ubicacion').value, sucursales: $('al-sucursales').value, ticket_padre: $('al-ticket').value,
       tickets_relacionados: $('al-relacionados').value, ticket_problema: $('al-problema').value,
       locucion_ivr: $('al-ivr').value, solucion: $('al-solucion').value, ocurrio: $('al-ocurrio').value,
@@ -1231,6 +1264,7 @@
     $('al-restr').addEventListener('change', function () { restrAutomatico = false; });
     var tipos = $('al-afectados');
     Object.keys(TIPOS_AFECTADO).forEach(function (k) { opcion(tipos, k, TIPOS_AFECTADO[k]); });
+    prepararDesplegablesAlta();
     if (raiz.Desplegable) raiz.Desplegable.montar($('alta-form'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('hist-form'));
     $('roles-tbody').addEventListener('click', function (ev) {

@@ -215,12 +215,20 @@ function sonda() {
         clic($('btn-nuevo'));
         await espera(100);
         var pon = function (id, v) { var el = $(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
-        apunta('sugerencias', [$('sug-aplicacion').options.length, $('sug-ubicacion').options.length, $('al-fin').required]);
+        var textos = function (id) { return Array.prototype.map.call($(id).options, function (o) { return o.text; }); };
+        apunta('sugerencias', [textos('al-aplicacion'), $('al-aplicacion').hasAttribute('data-dd-montado'), $('al-ubicacion').tagName, $('al-fin').required]);
+        // Sin aplicacion: aviso propio (el select montado no muestra el de required) y no se envia.
+        $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await espera(100);
+        apunta('sinAplicacion', [$('alta-msg').textContent, window.__alta === undefined]);
         pon('al-estado', 'ABIERTO');
         var finPendiente = $('al-fin').required;
         pon('al-estado', 'RESUELTO');
         pon('al-severidad', 'SEV2'); pon('al-categoria', 'RED'); pon('al-tipo', 'MASIVO'); pon('al-aplicacion', 'POS');
-        pon('al-ubicacion', 'Varias sucursales'); pon('al-sucursales', '12'); pon('al-ivr', '1'); pon('al-bitacora', 'REVISAR');
+        pon('al-ubicacion', 'Varias sucursales'); pon('al-sucursales', '12');
+        pon('al-resolutor', '__otro__');
+        var otroVisible = !$('al-resolutor-otro').hidden;
+        $('al-resolutor-otro').value = 'Mesa nueva'; pon('al-ivr', '1'); pon('al-bitacora', 'REVISAR');
         pon('al-inicio', '2026-12-08T08:00'); pon('al-fin', '2026-12-08T10:00'); pon('al-ocurrio', '2026-12-08T07:55');
         var dur = $('al-duracion').textContent;
         ['TIENDA', 'SISTEMA'].forEach(function (t) { $('al-afectados').querySelector('option[value="' + t + '"]').selected = true; });
@@ -230,7 +238,7 @@ function sonda() {
         apunta('alta', { finPendiente: finPendiente, dur: dur, estado: q.get('estado'), tipo: q.get('tipo'), aplicacion: q.get('aplicacion'),
                          ubicacion: q.get('ubicacion'), sucursales: q.get('sucursales'), ivr: q.get('locucion_ivr'), bitacora: q.get('bitacora'),
                          inicio: q.get('inicio_impacto'), fin: q.get('fin_impacto'), ocurrio: q.get('ocurrio'), wr: q.get('war_room'),
-                         afectados: q.get('afectados'), titulo: q.get('titulo') });
+                         afectados: q.get('afectados'), titulo: q.get('titulo'), resolutor: q.get('resolutor'), otroVisible: otroVisible });
         await espera(300);
         apunta('altaDetalle', { titulo: $('det-titulo').textContent, bitacora: $('det-cuerpo').textContent.indexOf('NotaEquipo') >= 0,
                                 duracion: $('det-cuerpo').textContent.indexOf('2 h') >= 0 });
@@ -304,11 +312,13 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
     [(L.descarga2 || {}).aviso, (L.descarga2 || {}).boton, (L.descarga2 || {}).busqueda, L.descarga3]);
   Check('D6 equipo: el libro trae Bitacora IM y Observaciones', [27, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
   Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
-  Check('A3 equipo: sugerencias del Excel en las listas; fin obligatorio con Resuelto', [2, 1, true], E.sugerencias);
+  Check('A3 equipo: aplicacion = desplegable del tablero con lo del Excel y "Otro"; tienda = texto; fin obligatorio con Resuelto',
+    [['Elige…', 'POS', 'Intelexion', 'Otro (escribir)…'], true, 'INPUT', true], E.sugerencias);
+  Check('A3b sin aplicacion: aviso y no se envia', ['Elige la aplicación (o escribe una con «Otro»).', true], E.sinAplicacion);
   Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',
     { finPendiente: false, dur: 'Duración: 2 h', estado: 'RESUELTO', tipo: 'MASIVO', aplicacion: 'POS', ubicacion: 'Varias sucursales', sucursales: '12',
       ivr: '1', bitacora: 'REVISAR', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',
-      afectados: '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SISTEMA","clave":null,"descripcion":"Sistema"}]', titulo: '' }, E.alta);
+      afectados: '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SISTEMA","clave":null,"descripcion":"Sistema"}]', titulo: '', resolutor: 'Mesa nueva', otroVisible: true }, E.alta);
   Check('A5 detalle tras el alta: titulo de aplicacion · ubicacion, bitacora del equipo, duracion',
     { titulo: 'INC-000007 · POS · Varias sucursales', bitacora: true, duracion: true }, E.altaDetalle);
   Check('S1 la tabla desplaza dentro de su caja (cabe en la ventana, encabezado fijo); el paginador va fuera, despues',

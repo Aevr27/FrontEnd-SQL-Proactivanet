@@ -80,9 +80,11 @@
         <button type="button" class="btn linea chico" id="inc-alta-cerrar" title="Ocultar; lo capturado se conserva">Cerrar</button>
       </div>
       <form id="inc-alta-form" class="inc-form" autocomplete="off">
-        <!-- Los campos del Excel de incidentes criticos (sql/59). Las listas de
-             sugerencias salen de lo ya capturado en el Excel; se puede escribir
-             otro valor. Horas en hora de Mexico. -->
+        <!-- Los campos del Excel de incidentes criticos (sql/59). Aplicacion,
+             categoria, quien notifico y resolutor: desplegables con lo ya usado
+             en el Excel y "Otro (escribir)..." para un valor nuevo. Tienda /
+             ubicacion: texto, la tienda puntual (el tipo va en Afectados).
+             Horas en hora de Mexico. -->
         <h4 class="inc-completo inc-form-grupo">Clasificación</h4>
         <div class="campo">
           <label for="inc-al-estado">Estado <span class="inc-oblig" aria-hidden="true">*</span></label>
@@ -110,19 +112,23 @@
         </div>
         <div class="campo">
           <label for="inc-al-aplicacion">Aplicación <span class="inc-oblig" aria-hidden="true">*</span></label>
-          <input id="inc-al-aplicacion" maxlength="120" list="inc-sug-aplicacion" required>
+          <select id="inc-al-aplicacion" required><option value="">Elige…</option></select>
+          <input id="inc-al-aplicacion-otro" class="inc-otro" maxlength="120" placeholder="Escribe la aplicación" aria-label="Otra aplicación" hidden>
         </div>
         <div class="campo">
           <label for="inc-al-ruta">Categoría (como en el Excel)</label>
-          <input id="inc-al-ruta" maxlength="400" list="inc-sug-categoria" placeholder="/app/servicio/falla">
+          <select id="inc-al-ruta"><option value="">—</option></select>
+          <input id="inc-al-ruta-otro" class="inc-otro" maxlength="400" placeholder="/app/servicio/falla" aria-label="Otra categoría" hidden>
         </div>
         <div class="campo">
           <label for="inc-al-notifico">Quién notificó</label>
-          <input id="inc-al-notifico" maxlength="80" list="inc-sug-notifico">
+          <select id="inc-al-notifico"><option value="">—</option></select>
+          <input id="inc-al-notifico-otro" class="inc-otro" maxlength="80" placeholder="Escribe quién notificó" aria-label="Otro notificador" hidden>
         </div>
         <div class="campo">
           <label for="inc-al-resolutor">Resolutor</label>
-          <input id="inc-al-resolutor" maxlength="150" list="inc-sug-resolutor">
+          <select id="inc-al-resolutor"><option value="">—</option></select>
+          <input id="inc-al-resolutor-otro" class="inc-otro" maxlength="150" placeholder="Escribe el resolutor" aria-label="Otro resolutor" hidden>
         </div>
         <div class="campo inc-check">
           <label><input type="checkbox" id="inc-al-restr"> Restringido</label>
@@ -156,7 +162,8 @@
         <h4 class="inc-completo inc-form-grupo">Dónde y tickets</h4>
         <div class="campo">
           <label for="inc-al-ubicacion">Tienda / ubicación</label>
-          <input id="inc-al-ubicacion" maxlength="200" list="inc-sug-ubicacion">
+          <input id="inc-al-ubicacion" maxlength="200" placeholder="Ej. Sucursal 680, Sucursal 112">
+          <span class="inc-nota">Solo si son 1 a 3 tiendas; si son más, usa Afectados y Cantidad de sucursales.</span>
         </div>
         <div class="campo">
           <label for="inc-al-sucursales">Cantidad de sucursales</label>
@@ -221,11 +228,6 @@
           <label for="inc-al-bitacora-obs">Observaciones de la bitácora</label>
           <textarea id="inc-al-bitacora-obs" maxlength="4000" rows="2"></textarea>
         </div>
-        <datalist id="inc-sug-aplicacion"></datalist>
-        <datalist id="inc-sug-categoria"></datalist>
-        <datalist id="inc-sug-notifico"></datalist>
-        <datalist id="inc-sug-resolutor"></datalist>
-        <datalist id="inc-sug-ubicacion"></datalist>
         <div class="inc-completo inc-form-acciones">
           <button class="btn" type="submit" id="inc-al-enviar">Registrar</button>
           <button class="btn gris" type="reset">Limpiar</button>
