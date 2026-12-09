@@ -75,7 +75,7 @@
         <h3 id="inc-tit-alta">Registrar incidente</h3>
         <button type="button" class="btn linea chico" id="inc-alta-cerrar" title="Ocultar; lo capturado se conserva">Cerrar</button>
       </div>
-      <p class="inc-nota" id="inc-alta-como" hidden>Lo que registres queda como registro de supervisor. Los incidentes de seguridad o restringidos los registra el equipo de Incidentes.</p>
+      <p class="inc-nota" id="inc-alta-como" hidden>Lo que registres queda como registro de supervisor. Los incidentes de seguridad o restringidos los registran los Incident managers.</p>
       <form id="inc-alta-form" class="inc-form" autocomplete="off">
         <!-- Los campos del Excel de incidentes criticos (sql/59). Aplicacion,
              categoria, quien notifico y resolutor: desplegables con lo ya usado
@@ -129,7 +129,7 @@
         </div>
         <div class="campo inc-check inc-solo-equipo">
           <label><input type="checkbox" id="inc-al-restr"> Restringido</label>
-          <span class="inc-nota" id="inc-al-restr-nota">Solo lo ven quienes tienen «Ve restringidos», quien lo registra y sus participantes.</span>
+          <span class="inc-nota" id="inc-al-restr-nota">Solo lo ven quienes tienen «Ve incidentes de seguridad y restringidos», quien lo registra y sus participantes.</span>
         </div>
 
         <h4 class="inc-completo inc-form-grupo">Tiempos (hora de México)</h4>
@@ -210,7 +210,7 @@
           <textarea id="inc-al-impacto" maxlength="1000" rows="2"></textarea>
         </div>
 
-        <h4 class="inc-completo inc-form-grupo inc-solo-equipo">Bitácora (solo la ve el equipo de Incidentes)</h4>
+        <h4 class="inc-completo inc-form-grupo inc-solo-equipo">Bitácora (solo la ven los Incident managers)</h4>
         <div class="campo inc-solo-equipo">
           <label for="inc-al-bitacora">Bitácora IM</label>
           <select id="inc-al-bitacora">
@@ -283,7 +283,7 @@
           <label for="inc-h-registro">Registrado por</label>
           <select id="inc-h-registro">
             <option value="">Todos</option>
-            <option value="INCIDENTES">Equipo de Incidentes</option>
+            <option value="INCIDENTES">Incident managers</option>
             <option value="SUPERVISOR">Supervisores</option>
           </select>
         </div>
@@ -369,21 +369,21 @@
     <section class="card" id="inc-roles" aria-labelledby="inc-tit-roles" hidden>
       <div class="inc-cab">
         <h3 id="inc-tit-roles">Roles del módulo</h3>
-        <span class="inc-nota">Nadie cambia su propia cuenta. «Ve restringidos» permite ver incidentes de seguridad.</span>
+        <span class="inc-nota">Nadie cambia su propia cuenta.</span>
       </div>
       <form id="inc-rol-alta" class="inc-rol-form" autocomplete="off">
         <div class="campo"><label for="inc-ra-usuario">Cuenta (DOMINIO\cuenta)</label><input id="inc-ra-usuario" maxlength="256" required></div>
         <div class="campo"><label for="inc-ra-nombre">Nombre</label><input id="inc-ra-nombre" maxlength="200"></div>
         <div class="campo"><label for="inc-ra-rol">Rol</label>
           <select id="inc-ra-rol">
-            <option value="LECTOR">Lector</option>
-            <option value="RESPONDEDOR">Respondedor</option>
+            <option value="LECTOR">Solo consulta</option>
+            <option value="RESPONDEDOR">Resolutor</option>
             <option value="SUPERVISOR">Supervisor</option>
-            <option value="COORDINADOR">Coordinador</option>
-            <option value="ADMIN">Administrador</option>
+            <option value="COORDINADOR">Incident manager</option>
+            <option value="ADMIN">Administrador del módulo</option>
           </select>
         </div>
-        <div class="campo inc-check"><label><input type="checkbox" id="inc-ra-restr"> Ve restringidos</label></div>
+        <div class="campo inc-check"><label><input type="checkbox" id="inc-ra-restr"> Ve incidentes de seguridad y restringidos</label></div>
         <div class="campo inc-ancho"><label for="inc-ra-motivo">Motivo</label><input id="inc-ra-motivo" maxlength="500" required></div>
         <div class="campo acciones"><button class="btn" type="submit">Dar de alta</button></div>
       </form>
@@ -391,7 +391,7 @@
       <div class="inc-tabla-caja">
         <table>
           <thead>
-            <tr><th scope="col">Cuenta</th><th scope="col">Nombre</th><th scope="col">Rol</th><th scope="col">Ve restringidos</th><th scope="col">Activo</th><th scope="col">Motivo del cambio</th><th scope="col"></th></tr>
+            <tr><th scope="col">Cuenta</th><th scope="col">Nombre</th><th scope="col">Rol</th><th scope="col">Ve incidentes de seguridad y restringidos</th><th scope="col">Activo</th><th scope="col">Motivo del cambio</th><th scope="col"></th></tr>
           </thead>
           <tbody id="inc-roles-tbody"></tbody>
         </table>

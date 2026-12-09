@@ -117,7 +117,7 @@ EXEC sys.sp_set_session_context N'aprobar_migracion', N'64';
 ### 4. Subir a la VM el sitio de sql/63 (commit `b60ab2b` o el que se apruebe)
 
 - **Esperado:**
-  - Filtro «Registrado por» (Todos, Equipo de Incidentes, Supervisores) en
+  - Filtro «Registrado por» (Todos, Incident managers, Supervisores) en
     la lista, la descarga y los KPIs.
   - Columna «Registrado por» en el Excel.
   - `Supervisor` en el combo de roles.

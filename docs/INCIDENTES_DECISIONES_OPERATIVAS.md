@@ -75,6 +75,11 @@ equipo de Incidentes. Mientras no exista:
 El supervisor sí puede ver la lista, el detalle y el histórico (sin bitácora
 IM), registrar, filtrar por «Registrado por» y descargar el Excel.
 
+En la pantalla los roles se llaman distinto (solo el rótulo; los códigos de
+la base no cambian): `LECTOR` = Solo consulta, `RESPONDEDOR` = Resolutor,
+`COORDINADOR` = Incident manager, `ADMIN` = Administrador del módulo,
+`VER_RESTRINGIDOS` = «Ve incidentes de seguridad y restringidos».
+
 `VER_RESTRINGIDOS` es un permiso que se suma (no abre el módulo solo): da
 acceso a los incidentes restringidos. Sin él, un restringido lo ven solo su
 creador y sus participantes vigentes; el `ADMIN` del módulo **no** lo ve por

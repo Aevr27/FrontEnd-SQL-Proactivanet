@@ -87,7 +87,7 @@ var fx = V.filaExcelHistorico({ Tipo: 'Masivo', Mes: null, FechaInicio: '2026-03
 check('fila: sin Folio (Excel) = null, Mes del inicio si falta, duracion en dias, vacio = null, 0 se queda', [null, 'Masivo', '03 MAR', 46091 + 10 / 24, 90 / 1440, null, 0],
   [fx[0], fx[2], fx[4], fx[8], fx[10], fx[11], fx[12]]);
 check('fila capturada: Folio primero', 'INC-000007', V.filaExcelHistorico({ Folio: 'INC-000007', Tipo: 'Puntual' }, cols)[0]);
-check('fila: Registrado por legible; sin dato (base sin sql/63) vacio', ['Supervisores', 'Equipo de Incidentes', null],
+check('fila: Registrado por legible; sin dato (base sin sql/63) vacio', ['Supervisores', 'Incident managers', null],
   ['SUPERVISOR', 'INCIDENTES', undefined].map(function (t) { return V.filaExcelHistorico({ TipoRegistro: t }, cols)[1]; }));
 check('historico consulta con pagina', 'desde=2026-01-01&hasta=2026-01-31&texto=x&pagina=3', V.consultaHistorico({ desde: '2026-01-01', hasta: '2026-01-31', texto: 'x' }, 3));
 check('historico consulta: pagina rara = 1', ['pagina=1', 'pagina=1', 'pagina=1', 'pagina=2'],

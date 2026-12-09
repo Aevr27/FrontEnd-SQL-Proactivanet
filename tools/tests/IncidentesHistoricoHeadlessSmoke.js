@@ -126,8 +126,8 @@ function sonda() {
                            controla: chev(234).getAttribute('aria-controls') === 'inc-hist-detalle',
                            tiene: ['Tienda 234', 'Caida del POS 234', 'S2L-234', 'Tickets ligados'].filter(function (t) { return texto().indexOf(t) < 0; }),
                            tapado: texto().indexOf('password=****') >= 0, abierta: fila(234).classList.contains('abierta') });
-      apunta('bitacora', { seccion: texto().indexOf('Bitácora (equipo de Incidentes)') >= 0, valor: texto().indexOf('Nota del equipo 234') >= 0,
-                           aviso: texto().indexOf('solo las ve el equipo de Incidentes') >= 0 });
+      apunta('bitacora', { seccion: texto().indexOf('Bitácora (Incident managers)') >= 0, valor: texto().indexOf('Nota del equipo 234') >= 0,
+                           aviso: texto().indexOf('solo las ven los Incident managers') >= 0 });
       clic(chev(230));
       await espera(150);
       apunta('otra', { ubic: ubicacion(), a234: chev(234).getAttribute('aria-expanded'), a230: chev(230).getAttribute('aria-expanded'),
@@ -400,7 +400,7 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { bitacora: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
   var fs = U.filtroSup || {};
   Check('U3 Registrado por = Supervisores: va en la lista, los KPIs se piden de supervisores, insignia; desplegable del tablero',
-    [true, ['registro=SUPERVISOR'], 'Solo registros de supervisores. El Excel es del equipo de Incidentes y no se suma aquí.', true, true],
+    [true, ['registro=SUPERVISOR'], 'Solo registros de supervisores. El Excel es de los Incident managers y no se suma aquí.', true, true],
     [/&registro=SUPERVISOR&pagina=1$/.test(fs.url || ''), fs.kpis, fs.fuente, fs.insignia, fs.montado]);
   Check('U4 Todos: sin registro en la URL y los KPIs vuelven a los del equipo', [false, ''], [/registro=/.test((U.filtroTodos || {}).url || 'registro='), (U.filtroTodos || {}).kpis]);
   console.log(fallos ? fallos + ' FALLO(S)' : 'TODO PASO');

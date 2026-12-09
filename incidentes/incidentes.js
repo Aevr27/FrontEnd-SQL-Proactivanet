@@ -41,9 +41,10 @@
     TIENDA: 'Tienda', CITY_CLUB: 'City Club', CEDIS: 'CEDIS', CAD: 'CAD',
     CORPORATIVO: 'Corporativo', SISTEMA: 'Sistema', SERVICIO: 'Servicio', OTRO: 'Otro',
   };
-  var ROLES = { LECTOR: 'Lector', RESPONDEDOR: 'Respondedor', SUPERVISOR: 'Supervisor', COORDINADOR: 'Coordinador', ADMIN: 'Administrador' };
+  // Solo el rotulo: los codigos (COORDINADOR...) son los de la base y los procedimientos.
+  var ROLES = { LECTOR: 'Solo consulta', RESPONDEDOR: 'Resolutor', SUPERVISOR: 'Supervisor', COORDINADOR: 'Incident manager', ADMIN: 'Administrador del módulo' };
   // Tipo de registro (sql/63): lo fija la base al registrar, por el rol.
-  var REGISTROS = { INCIDENTES: 'Equipo de Incidentes', SUPERVISOR: 'Supervisores' };
+  var REGISTROS = { INCIDENTES: 'Incident managers', SUPERVISOR: 'Supervisores' };
 
   function estadoTexto(e) { return ESTADOS[e] || (e || NULO); }
   function tipoAfectado(t) { return TIPOS_AFECTADO[t] || (t || NULO); }
@@ -118,7 +119,7 @@
   // De donde salen los KPIs (resumen.Excel / Capturados de incidentes_lista).
   function textoFuenteKpis(r) {
     r = r || {};
-    if (r.TipoRegistro === 'SUPERVISOR') return 'Solo registros de supervisores. El Excel es del equipo de Incidentes y no se suma aquí.';
+    if (r.TipoRegistro === 'SUPERVISOR') return 'Solo registros de supervisores. El Excel es de los Incident managers y no se suma aquí.';
     var cap = r.Capturados || r;
     if (!r.Excel) return 'Solo lo capturado en este módulo: la base todavía no da los indicadores del Excel.';
     return 'Suma lo capturado en este módulo (' + (Number(cap.Activos) || 0) + ' activos) y el histórico del Excel (' +
@@ -572,7 +573,7 @@
       ['Ticket de problema', esc(i.TicketProblema || NULO)],
       ['Locución de IVR', i.LocucionIvr === true ? 'Sí' : i.LocucionIvr === false ? 'No' : NULO],
       ['Registrado', esc(fechaHora(i.CreadoUtc)) + ' por ' + esc(i.CreadoPor)],
-      ['Registro de', esc(REGISTROS[i.TipoRegistro] || 'Equipo de Incidentes')],
+      ['Registro de', esc(REGISTROS[i.TipoRegistro] || REGISTROS.INCIDENTES)],
       ['Última modificación', i.ModificadoUtc ? esc(fechaHora(i.ModificadoUtc)) + ' por ' + esc(i.ModificadoPor) : NULO],
     ];
     var html = '<dl class="inc-campos">' + campos.map(function (c) { return '<dt>' + c[0] + '</dt><dd>' + c[1] + '</dd>'; }).join('') + '</dl>';
@@ -581,7 +582,7 @@
     html += '<h4>Impacto en el negocio</h4><p class="inc-texto">' + esc(i.ImpactoNegocio || NULO) + '</p>';
     // Solo llega al equipo (sql/59 y el handler); a los demas, null.
     if (d.bitacora) {
-      html += '<h4>Bitácora (equipo de Incidentes)</h4><dl class="inc-campos"><dt>Bitácora IM</dt><dd>' +
+      html += '<h4>Bitácora (Incident managers)</h4><dl class="inc-campos"><dt>Bitácora IM</dt><dd>' +
         esc({ APLICA: 'Aplica', NA: 'N/A', REVISAR: 'Revisar', OK: 'OK' }[d.bitacora.Estado] || NULO) +
         '</dd><dt>Observaciones</dt><dd><span class="inc-texto">' + esc(d.bitacora.Observaciones || NULO) + '</span></dd></dl>';
     }
@@ -650,7 +651,7 @@
     restr.disabled = seg;
     $('al-restr-nota').textContent = seg
       ? 'Los incidentes de seguridad siempre son restringidos.'
-      : 'Solo lo ven quienes tienen «Ve restringidos», quien lo registra y sus participantes.';
+      : 'Solo lo ven quienes tienen «Ve incidentes de seguridad y restringidos», quien lo registra y sus participantes.';
   }
 
   function veBitacora() { return !!(sesion && sesion.permisos && sesion.permisos.verBitacoraHistorica); }
@@ -763,11 +764,11 @@
       var propia = String(f.Usuario).toUpperCase() === yo;
       var dis = propia ? ' disabled title="Tu propia cuenta la cambia otro administrador"' : '';
       // ADM global: ADMIN con restringidos aunque su fila diga otra cosa.
-      var global = f.AdmGlobal ? ' <span class="inc-nota" title="Administrador global: es ADMIN y ve restringidos en todo modulo">(ADM global)</span>' : '';
+      var global = f.AdmGlobal ? ' <span class="inc-nota" title="Administrador global: administra y ve todo en cada modulo">(ADM global)</span>' : '';
       return '<tr data-usuario="' + esc(f.Usuario) + '" data-version="' + esc(f.Version || '') + '">' +
         '<td>' + esc(f.Usuario) + global + '</td><td>' + esc(f.Nombre || NULO) + '</td>' +
         '<td><select data-campo="rol"' + dis + ' aria-label="Rol">' + opcionesRol(f.Rol) + '</select></td>' +
-        '<td><input type="checkbox" data-campo="restr"' + (f.VeRestringidos ? ' checked' : '') + dis + ' aria-label="Ve restringidos"></td>' +
+        '<td><input type="checkbox" data-campo="restr"' + (f.VeRestringidos ? ' checked' : '') + dis + ' aria-label="Ve incidentes de seguridad y restringidos"></td>' +
         '<td><input type="checkbox" data-campo="activo"' + (f.Activo ? ' checked' : '') + dis + ' aria-label="Activo"></td>' +
         '<td><input data-campo="motivo" maxlength="500"' + dis + ' aria-label="Motivo del cambio"></td>' +
         '<td><button type="button" class="btn linea chico" data-guardar' + dis + '>Guardar</button></td></tr>';
@@ -947,7 +948,7 @@
     resumenFiltrosHistorico(f).lineas.forEach(function (l) { info.addRow(l); });
     info.addRow(['Registros', filas.length]);
     info.addRow(['Generado', ahoraMexicoLocal(Date.now()).replace('T', ' ') + ' (hora de México)']);
-    info.addRow(['Nota', 'Contraseñas y claves en texto libre van tapadas.' + (d.bitacora ? '' : ' Sin Bitácora IM: es solo del equipo de Incidentes.') +
+    info.addRow(['Nota', 'Contraseñas y claves en texto libre van tapadas.' + (d.bitacora ? '' : ' Sin Bitácora IM: es solo de los Incident managers.') +
       (d.capturados === false ? ' Solo el Excel: falta sql/62 para sumar lo registrado en el módulo.' : '')]);
 
     return libro.xlsx.writeBuffer().then(function (buf) {
@@ -1098,8 +1099,8 @@
       ['C1', 'C1'], ['C2', 'C2'], ['C3', 'C3'], ['C4', 'C4']]],
     ['Texto libre', [['Descripcion', 'Descripción', 'texto'], ['Solucion', 'Solución', 'texto'], ['Avisos', 'Avisos', 'texto']]],
   ];
-  // Solo llega si el servidor dice bitacora: true (equipo de Incidentes).
-  var GRUPO_BITACORA = ['Bitácora (equipo de Incidentes)', [['BitacoraIM', 'Bitácora IM', 'texto'], ['Observaciones', 'Observaciones', 'texto']]];
+  // Solo llega si el servidor dice bitacora: true (COORDINADOR / ADMIN).
+  var GRUPO_BITACORA = ['Bitácora (Incident managers)', [['BitacoraIM', 'Bitácora IM', 'texto'], ['Observaciones', 'Observaciones', 'texto']]];
 
   function enLista(lista, clave) { return !!lista && lista.indexOf(clave) >= 0; }
 
@@ -1127,7 +1128,7 @@
     var html = '<h4 class="inc-hist-exp-tit"><span class="inc-hist-rotulo">Excel</span> ' + esc(tiendaTexto(r)) + ' · ' + esc(fechaSinZona(r.FechaInicio)) + '</h4>';
     html += GRUPOS_HISTORICO.map(function (g) { return htmlGrupoHistorico(r, g); }).join('');
     html += d.bitacora === true ? htmlGrupoHistorico(r, GRUPO_BITACORA)
-      : '<p class="inc-nota">La bitácora IM y las observaciones solo las ve el equipo de Incidentes.</p>';
+      : '<p class="inc-nota">La bitácora IM y las observaciones solo las ven los Incident managers.</p>';
     html += '<h4>Procedencia</h4><dl class="inc-campos">' +
       '<dt>Origen</dt><dd>' + esc('Excel: hoja ' + (r.Hoja || NULO) + ', fila ' + (r.Fila != null ? r.Fila : NULO)) + '</dd>' +
       '<dt>Fuente</dt><dd>' + esc(r.Fuente || NULO) + '</dd>' +
