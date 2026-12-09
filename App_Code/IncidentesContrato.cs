@@ -239,9 +239,14 @@ public static class IncidentesContrato
     // deriva de ahi para no repetir el desfase.
     public static DateTime MexicoAUtc(DateTime local)
     {
+        return DateTime.SpecifyKind(local - DesfaseMexico(), DateTimeKind.Utc);
+    }
+
+    // Hora de Mexico menos UTC (-6 h).
+    public static TimeSpan DesfaseMexico()
+    {
         var ancla = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var desfase = DashboardDataInfo.UtcAPresentacion(ancla) - ancla;
-        return DateTime.SpecifyKind(local - desfase, DateTimeKind.Utc);
+        return DashboardDataInfo.UtcAPresentacion(ancla) - ancla;
     }
 
     // ---------------- Alta de incidente ----------------

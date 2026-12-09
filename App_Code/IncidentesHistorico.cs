@@ -1,13 +1,15 @@
-// Historico de solo lectura de la pestaña Incidentes: los registros de
-// crit.Incidente (Excel de incidentes criticos) por inc.usp_Historico_Listar
-// y _Detalle (sql/52). Nada aqui escribe. Sus indicadores (sql/58) se suman
-// a los de los capturados en el resumen de la vista En vivo (ConExcel).
+// Lista unica de la pestaña Incidentes: los registros de crit.Incidente
+// (Excel de incidentes criticos) y, desde sql/62, los capturados en el sitio
+// (Captura = 1), por inc.usp_Historico_Listar / _Exportar; el detalle del
+// Excel por _Detalle (sql/52). Nada aqui escribe. Los indicadores del Excel
+// (sql/58) se suman a los de los capturados (ConExcel).
 //
 // Dos diferencias con IncidentesQueries que no deben perderse:
 //   - Fechas SIN zona: crit guarda datetime2 de un reloj no verificado. Salen
 //     "aaaa-mm-ddThh:mm:ss" sin "Z" (con ella el navegador las tomaria como
 //     UTC y las moveria 6 horas) y el periodo se compara contra ese valor,
-//     sin MexicoAUtc.
+//     sin MexicoAUtc. Los capturados (UTC) los pasa la base a hora de Mexico
+//     con @OffsetMin para que las dos fuentes se ordenen y filtren igual.
 //   - Tapado de contraseñas ANTES de serializar (OcultarClaves): el texto del
 //     Excel puede traerlas en claro y el JSON es visible en DevTools. Falla
 //     cerrado: lo que no se pudo revisar sale null y nombrado en SinRevisar;
@@ -116,11 +118,13 @@ public static class IncidentesHistorico
         return dia;
     }
 
-    // { registros: [... hasta 100], resumen: { Total, Pagina, Paginas, PorPagina, SinFecha } }.
+    // { registros: [... hasta 100], resumen: { Total, Pagina, Paginas, PorPagina, SinFecha },
+    //   opciones, capturados: bool }.
     // Siempre con @Pagina: sin ella la base usa el contrato de sql/52 (500).
     public static Dictionary<string, object> Listar(string actor, PeriodoHistorico p, int pagina)
     {
-        var sets = IncidentesQueries.Ejecutar("inc.usp_Historico_Listar", delegate (SqlCommand cmd)
+        bool capturados;
+        var sets = ConCapturados("inc.usp_Historico_Listar", delegate (SqlCommand cmd)
         {
             IncidentesQueries.Actor(cmd, actor);
             cmd.Parameters.Add("@Desde", SqlDbType.Date).Value = p.Desde;
@@ -128,8 +132,33 @@ public static class IncidentesHistorico
             cmd.Parameters.Add("@Texto", SqlDbType.NVarChar, 4000).Value = (object)p.Texto ?? DBNull.Value;
             cmd.Parameters.Add("@Pagina", SqlDbType.Int).Value = pagina;
             Filtros(cmd, p);
-        }, Fila);
-        return ArmarLista(sets);
+        }, out capturados);
+        var salida = ArmarLista(sets);
+        salida["capturados"] = capturados;
+        return salida;
+    }
+
+    // Con @OffsetMin la base suma los capturados (sql/62). Una base sin
+    // sql/62 lo rechaza (8145: @OffsetMin no es parametro suyo): se repite sin el y la
+    // lista sale solo con el Excel, avisando (capturados = false) en vez de
+    // fallar entera.
+    private static List<List<Dictionary<string, object>>> ConCapturados(string proc, Action<SqlCommand> armar, out bool capturados)
+    {
+        try
+        {
+            capturados = true;
+            return IncidentesQueries.Ejecutar(proc, delegate (SqlCommand cmd)
+            {
+                armar(cmd);
+                cmd.Parameters.Add("@OffsetMin", SqlDbType.Int).Value = (int)IncidentesContrato.DesfaseMexico().TotalMinutes;
+            }, Fila);
+        }
+        catch (SqlException ex)
+        {
+            if (ex.Number != 8145) throw;
+        }
+        capturados = false;
+        return IncidentesQueries.Ejecutar(proc, delegate (SqlCommand cmd) { armar(cmd); }, Fila);
     }
 
     // Solo los filtros con valores: asi una base sin sql/60 sigue
@@ -150,44 +179,56 @@ public static class IncidentesHistorico
         }
     }
 
-    // Todo lo filtrado, para el Excel (sql/61): { registros, bitacora, total }.
-    // null = base sin sql/61 (2812). verBitacora lo decide el handler con el
-    // rol del servidor; la base tampoco la manda a los demas.
+    // Todo lo filtrado, para el Excel (sql/61): { registros, bitacora, total,
+    // capturados }. null = base sin sql/61 (2812). verBitacora lo decide el
+    // handler con el rol del servidor; la base tampoco la manda a los demas.
     public static Dictionary<string, object> Exportar(string actor, PeriodoHistorico p, bool verBitacora)
     {
         List<List<Dictionary<string, object>>> sets;
+        bool capturados;
         try
         {
-            sets = IncidentesQueries.Ejecutar("inc.usp_Historico_Exportar", delegate (SqlCommand cmd)
+            sets = ConCapturados("inc.usp_Historico_Exportar", delegate (SqlCommand cmd)
             {
                 IncidentesQueries.Actor(cmd, actor);
                 cmd.Parameters.Add("@Desde", SqlDbType.Date).Value = p.Desde;
                 cmd.Parameters.Add("@Hasta", SqlDbType.Date).Value = p.HastaExclusivo;
                 cmd.Parameters.Add("@Texto", SqlDbType.NVarChar, 4000).Value = (object)p.Texto ?? DBNull.Value;
                 Filtros(cmd, p);
-            }, Fila);
+            }, out capturados);
         }
         catch (SqlException ex)
         {
             if (ex.Number == 2812) return null;
             throw;
         }
-        return ArmarExportacion(sets, verBitacora);
+        var salida = ArmarExportacion(sets, verBitacora);
+        salida["capturados"] = capturados;
+        return salida;
+    }
+
+    // Excel y capturados pueden repetir IncidenteId: la llave lleva Captura
+    // (sin sql/62 no viene y todo es del Excel).
+    private static string Llave(Dictionary<string, object> fila)
+    {
+        object c;
+        var captura = fila.TryGetValue("Captura", out c) && c is bool && (bool)c;
+        return (captura ? "C" : "X") + Convert.ToInt32(fila["IncidenteId"], CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
     }
 
     public static Dictionary<string, object> ArmarExportacion(List<List<Dictionary<string, object>>> sets, bool verBitacora)
     {
         var filas = sets.Count > 0 ? sets[0] : new List<Dictionary<string, object>>();
-        var bitacora = new Dictionary<int, Dictionary<string, object>>();
+        var bitacora = new Dictionary<string, Dictionary<string, object>>();
         var entregada = verBitacora && sets.Count > 1;
         if (entregada)
-            foreach (var b in sets[1]) bitacora[Convert.ToInt32(b["IncidenteId"], CultureInfo.InvariantCulture)] = b;
+            foreach (var b in sets[1]) bitacora[Llave(b)] = b;
         foreach (var f in filas)
         {
             Dictionary<string, object> b;
             if (entregada)
             {
-                bitacora.TryGetValue(Convert.ToInt32(f["IncidenteId"], CultureInfo.InvariantCulture), out b);
+                bitacora.TryGetValue(Llave(f), out b);
                 foreach (var campo in CamposBitacora) f[campo] = b == null ? null : b[campo];
             }
             else foreach (var campo in CamposBitacora) f.Remove(campo);

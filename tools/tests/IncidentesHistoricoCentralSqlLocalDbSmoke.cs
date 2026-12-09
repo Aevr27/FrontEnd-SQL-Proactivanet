@@ -52,6 +52,10 @@
 //   X  sql/61: descarga del historico con los mismos filtros, sin paginar,
 //      cronologica; bitacora solo al equipo; contraseñas tapadas; sin sql/61
 //      = null (el handler responde 501); 61R y sus guardas.
+//   V  sql/62: lista y descarga unicas (Excel + capturados): hora de Mexico,
+//      valores del Excel, restringidos ocultos, mismos filtros y opciones,
+//      bitacora sin cruzar ids iguales; sin sql/62 el sitio repite sin
+//      @OffsetMin (8145) y avisa; el contrato de antes no cambia; 62R.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo (Git Bash: MSYS_NO_PATHCONV=1):
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -480,7 +484,8 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("R tras 57R: sin @Pagina", "0", Uno("SELECT COUNT(*) FROM sys.parameters WHERE object_id = OBJECT_ID(N'inc.usp_Historico_Listar') AND name = N'@Pagina'"));
         Check("R tras 57R: el detalle vuelve a dar la bitacora a todos (sql/52)", "ok/True", Detalle(Lector, 1) + "/" + Resultado.Tables[0].Columns.Contains("BitacoraIM"));
         Check("R tras 57R: el sitio la sigue quitando a LECTOR", false, Json(IncidentesHistorico.Detalle(Lector, 1, false)).Contains("NotaPrivadaXYZ"));
-        Check("R tras 57R: el sitio nuevo no lista (falla cerrado, 8145)", "sql 8145", Http(() => IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", null), 1), out json));
+        // 8145 por @OffsetMin; el reintento sin el, 8144 por @Pagina y lo demas de sql/57.
+        Check("R tras 57R: el sitio nuevo no lista (falla cerrado)", "sql 8144", Http(() => IncidentesHistorico.Listar(Lector, IncidentesHistorico.Periodo("2026-03-01", "2026-03-31", null), 1), out json));
         Check("R 57R otra vez se niega", true, Script("57_incidentes_historico_pagina_bitacora_rollback.sql").StartsWith("50000:Rollback 57: 2 de los 2"));
         Clave();
         Check("R 57 de nuevo", "sin error", Script(Migracion57));
@@ -581,6 +586,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("F 60R otra vez se niega", true, Script(Rollback60).StartsWith("50000:Rollback 60: inc.usp_Historico_Listar no esta o no es el de sql/60"));
         Check("F 60 de nuevo", "sin error", Script(Migracion60));
         Exportacion();
+        VistaUnica();
         Exec(Base, "DELETE crit.Incidente WHERE Hoja = N'FIL';");
     }
 
@@ -620,6 +626,105 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("X tras 61R: null otra vez", true, IncidentesHistorico.Exportar(Lector, PeriodoF(), false) == null);
         Check("X 61R otra vez se niega", true, Script(Rollback61).StartsWith("50000:Rollback 61: inc.usp_Historico_Exportar no esta"));
         Check("X 61 de nuevo", "sin error", Script(Migracion61));
+    }
+
+    const string Migracion62 = "62_incidentes_vista_unica.sql";
+    const string Rollback62 = "62_incidentes_vista_unica_rollback.sql";
+
+    // Ids con el origen: C = capturado, sin letra = Excel.
+    static string IdsV(Dictionary<string, object> lista)
+    {
+        return string.Join(",", ((List<Dictionary<string, object>>)lista["registros"]).Select(f =>
+            (f.ContainsKey("Captura") && f["Captura"] is bool && (bool)f["Captura"] ? "C" : "") + Convert.ToString(f["IncidenteId"], CultureInfo.InvariantCulture)));
+    }
+
+    // ---- V lista unica (sql/62), sobre las filas de F
+    static void VistaUnica()
+    {
+        string json;
+        Dictionary<string, object> l = null;
+        Check("V sin sql/62: el sitio repite sin @OffsetMin; solo Excel y lo avisa", "200/9105,9104,9103,9102,9101/False",
+              Http(() => l = IncidentesHistorico.Listar(Lector, PeriodoF(), 1), out json) + "/" + (l == null ? "" : IdsV(l) + "/" + l["capturados"]));
+        Check("V sin sql/62: la descarga tambien", "False", IncidentesHistorico.Exportar(Lector, PeriodoF(), false)["capturados"]);
+
+        // Capturados en UTC (Mexico = UTC-6). 9103 repite a proposito un id
+        // del Excel. 9201 cae el 31 de enero en Mexico (fuera); 9202 en marzo.
+        var rojo = Uno("SELECT IdCategoria FROM inc.CatCategoria WHERE Clave = 'RED'");
+        Exec(Base, "SET IDENTITY_INSERT inc.Incidente ON; " +
+            "INSERT inc.Incidente (IdIncidente, Titulo, Severidad, IdCategoria, Estado, Restringido, InicioImpactoUtc, FinImpactoUtc, CreadoPor, Token, " +
+            " Tipo, Aplicacion, CategoriaRuta, Ubicacion, TicketPadre, QuienNotifico, Resolutor, LocucionIvr, OcurrioUtc, TicketsRelacionados, Solucion) VALUES " +
+            "(9103, NULL, 'SEV1', " + rojo + ", 'ABIERTO', 0, '2028-02-10T07:30:00', NULL, N'SORIANA\\T_MOD', NEWID(), " +
+            " 'MASIVO', N'POS', N'/POS/Caida', N'Sucursal 112', N'S2L-77', N'Tienda', N'Mesa POS', 1, '2028-02-10T07:20:00', 4, N'clave: Zz88'), " +
+            "(9200, N'Fuga de datos', 'SEV2', " + rojo + ", 'RESUELTO', 1, '2028-02-12T18:00:00', '2028-02-12T19:00:00', N'" + Coord + "', NEWID(), " +
+            " 'PUNTUAL', N'SAP', NULL, N'Sucursal 680', NULL, NULL, NULL, NULL, NULL, NULL, NULL), " +
+            "(9201, NULL, 'SEV3', " + rojo + ", 'ABIERTO', 0, '2028-02-01T03:00:00', NULL, N'" + Coord + "', NEWID(), " +
+            " NULL, N'POS', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL), " +
+            "(9202, NULL, 'SEV3', " + rojo + ", 'ABIERTO', 0, '2028-03-01T07:00:00', NULL, N'" + Coord + "', NEWID(), " +
+            " NULL, N'POS', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL); " +
+            "SET IDENTITY_INSERT inc.Incidente OFF; " +
+            "INSERT inc.IncidenteBitacora (IdIncidente, Estado, Observaciones, ModificadoPor) VALUES (9103, 'APLICA', N'NotaCapturado', N'prueba');");
+
+        Check("V 62", "sin error", Script(Migracion62));
+        Check("V 62 otra vez se niega", true, Script(Migracion62).StartsWith("50000:Migracion 62: inc.usp_Historico_Listar no esta o no es el de sql/60"));
+
+        Check("V LECTOR: las dos fuentes en un orden; hora de Mexico; sin el restringido ni lo de fuera", "200/9105,9104,9103,9102,C9103,9101/True",
+              Http(() => l = IncidentesHistorico.Listar(Lector, PeriodoF(), 1), out json) + "/" + IdsV(l) + "/" + l["capturados"]);
+        Check("V el total cuenta las dos fuentes", "6", Convert.ToString(((Dictionary<string, object>)l["resumen"])["Total"], CultureInfo.InvariantCulture));
+        var cap = ((List<Dictionary<string, object>>)l["registros"]).First(f => (bool)f["Captura"]);
+        Check("V capturado con los valores del Excel", "INC-009103/SITIO/S1/Pendiente/Masivo/2028-02-10T01:30:00/Sucursal 112/S2L-77//POS/Caida/null",
+              cap["Folio"] + "/" + cap["Fuente"] + "/" + cap["Severidad"] + "/" + cap["Estado"] + "/" + cap["Tipo"] + "/" + cap["FechaInicio"] + "/" +
+              cap["Tienda"] + "/" + cap["TicketPadreCodigo"] + "/" + cap["Categoria"] + "/" + (cap["TicketsMA"] ?? "null"));
+        Check("V el Excel sigue con sus tickets y Captura = false", "False/0",
+              ((List<Dictionary<string, object>>)l["registros"]).First(f => Convert.ToInt32(f["IncidenteId"]) == 9103 && !(bool)f["Captura"])["Captura"] + "/" +
+              ((List<Dictionary<string, object>>)l["registros"]).First(f => Convert.ToInt32(f["IncidenteId"]) == 9103 && !(bool)f["Captura"])["TicketsMA"]);
+        Check("V quien lo registro ve su restringido (con hora de Mexico)", "C9200,9105,9104,9103,9102,C9103,9101",
+              IdsV(IncidentesHistorico.Listar(Coord, PeriodoF(), 1)));
+        Check("V ADM global ve el restringido", true, IdsV(IncidentesHistorico.Listar(Global, PeriodoF(), 1)).StartsWith("C9200,"));
+        Check("V filtro estado Pendiente: las dos fuentes", "C9103,9101", IdsV(IncidentesHistorico.Listar(Lector, PeriodoF("estado", "pendiente"), 1)));
+        Check("V filtro severidad S1", "9105,C9103,9101", IdsV(IncidentesHistorico.Listar(Lector, PeriodoF("severidad", "S1"), 1)));
+        Check("V filtro tipo Puntual: el restringido no se cuela", "9102", IdsV(IncidentesHistorico.Listar(Lector, PeriodoF("tipo", "Puntual"), 1)));
+        var pt = PeriodoF(); pt.Texto = "Sucursal 680";
+        Check("V texto en la ubicacion del capturado", "C9200", IdsV(IncidentesHistorico.Listar(Coord, pt, 1)));
+        pt.Texto = "INC-009103";
+        Check("V texto por folio", "C9103", IdsV(IncidentesHistorico.Listar(Lector, pt, 1)));
+        var op = (Dictionary<string, object>)IncidentesHistorico.Listar(Lector, PeriodoF(), 1)["opciones"];
+        Func<string, string> ops = k => string.Join(",", ((List<Dictionary<string, object>>)op[k]).Select(o => o["Valor"] + ":" + o["N"]));
+        Check("V opciones de las dos fuentes, sin el restringido", "Resuelto:4,Pendiente:2|S1:3,S2:2,S3:1|Masivo:4,Puntual:1|POS:4,Intelexión:1,SAP:1",
+              ops("estado") + "|" + ops("severidad") + "|" + ops("tipo") + "|" + ops("aplicacion"));
+
+        using (var cn = Abrir(Base))
+        using (var c = new SqlCommand("EXEC inc.usp_Historico_Listar @Actor = @a, @Desde = '2028-02-01', @Hasta = '2028-03-01', @Pagina = 1", cn))
+        {
+            c.Parameters.Add("@a", SqlDbType.NVarChar, 4000).Value = Lector;
+            var t = new DataSet();
+            new SqlDataAdapter(c).Fill(t);
+            Check("V sin @OffsetMin (sitio de antes): solo el Excel", "5", Convert.ToString(t.Tables[1].Rows[0]["Total"], CultureInfo.InvariantCulture));
+        }
+        Check("V desfase fuera de rango = 51646", true,
+              ComoSitio("EXEC inc.usp_Historico_Listar @Actor = N'" + Lector + "', @Desde = '2028-02-01', @Hasta = '2028-03-01', @Pagina = 1, @OffsetMin = 900;") == "51646");
+        Check("V la cuenta del sitio puede ejecutarlos", "ok/ok",
+              ComoSitio("EXEC inc.usp_Historico_Listar @Actor = N'" + Lector + "', @Desde = '2028-02-01', @Hasta = '2028-03-01', @Pagina = 1, @OffsetMin = -360;") + "/" +
+              ComoSitio("EXEC inc.usp_Historico_Exportar @Actor = N'" + Coord + "', @Desde = '2028-02-01', @Hasta = '2028-03-01', @OffsetMin = -360;"));
+
+        Dictionary<string, object> x = null;
+        Check("V descarga: las dos fuentes en orden cronologico", "200/9101,C9103,9102,9103,9104,9105/True",
+              Http(() => x = IncidentesHistorico.Exportar(Lector, PeriodoF(), false), out json) + "/" + IdsV(x) + "/" + x["capturados"]);
+        var fx = ((List<Dictionary<string, object>>)x["registros"]).First(f => (bool)f["Captura"]);
+        Check("V descarga del capturado: columnas de la hoja; IM = nombre del directorio; clave tapada", "INC-009103/Tienda/01:20:00/4/Sí/Gestor/False/False",
+              fx["Folio"] + "/" + fx["QuienNotifico"] + "/" + fx["HoraIncidente"] + "/" + fx["TicketsRelacionados"] + "/" + fx["LocucionIVR"] + "/" + fx["IM"] + "/" +
+              Convert.ToString(fx["Solucion"]).Contains("Zz88") + "/" + fx.ContainsKey("BitacoraIM"));
+        var xe = IncidentesHistorico.Exportar(Coord, PeriodoF(), true);
+        Func<bool, Dictionary<string, object>> de = capt => ((List<Dictionary<string, object>>)xe["registros"]).First(f => Convert.ToInt32(f["IncidenteId"]) == 9103 && (bool)f["Captura"] == capt);
+        Check("V bitacora: el mismo id en las dos fuentes no se cruza", "Aplica/NotaCapturado|Revisar/NotaEquipo",
+              de(true)["BitacoraIM"] + "/" + de(true)["Observaciones"] + "|" + de(false)["BitacoraIM"] + "/" + de(false)["Observaciones"]);
+        Check("V descarga de quien lo registro incluye su restringido", true, IdsV(xe).EndsWith(",C9200"));
+
+        Check("V 62R", "sin error", Script(Rollback62));
+        Check("V tras 62R: solo Excel otra vez", "9105,9104,9103,9102,9101/False",
+              IdsV(l = IncidentesHistorico.Listar(Lector, PeriodoF(), 1)) + "/" + l["capturados"]);
+        Check("V 62R otra vez se niega", true, Script(Rollback62).StartsWith("50000:Rollback 62:"));
+        Check("V 62 de nuevo", "sin error", Script(Migracion62));
+        Exec(Base, "DELETE inc.IncidenteBitacora WHERE IdIncidente = 9103; DELETE inc.Incidente WHERE IdIncidente IN (9103, 9200, 9201, 9202);");
     }
 
     const string Migracion59 = "59_incidentes_captura_excel.sql";
