@@ -4,6 +4,10 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-09 · PR #58 · Nueva pestaña Gestión de incidentes: registrar incidentes con los campos del Excel y verlos junto con el histórico en una sola lista, con filtros, detalle y descarga en Excel
+- 2026-12-09 · PR #58 · Incidentes: rol Supervisor (sus registros quedan marcados y se filtran con «Registrado por») y roles con nombres del equipo (Incident manager, Solo consulta)
+- 2026-12-09 · PR #58 · Permisos de Iniciativas, Incidentes y GLPI en un solo lugar; el rol de Iniciativas se llama Gestor
+- 2026-12-09 · PR #58 · Módulo de prueba de GLPI para cargar catálogos de categorías, solo para ADM
 - 2026-12-04 · PR #56 · Experiencia: lecturas de volumen más rápidas (una pasada con TI a TI y caché)
 - 2026-12-03 · PR #54 · Backlog: tendencia por líder, agrupación al cierre del periodo y carga más rápida
 - 2026-12-03 · PR #52 · Panel de prueba de avisos de Teams solo para ADM; se quita el empaquetador
