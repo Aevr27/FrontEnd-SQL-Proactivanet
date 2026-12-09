@@ -57,6 +57,24 @@ el equipo. Es distinto de quién lo registró (`CreadoPor`) y de a quién se
 asignó (participantes). Los KPIs son del equipo por omisión; el filtro
 «Registrado por: Supervisores» muestra solo los de supervisor, sin el Excel.
 
+**Lo que el supervisor todavía no puede hacer desde la pestaña.** No hay
+pantalla para editar, asignar ni cambiar el estado; eso es igual para el
+equipo de Incidentes. Mientras no exista:
+
+- Editar un registro de supervisor, aunque la regla ya está en
+  `usp_Incidente_Actualizar`. Ese procedimiento solo cambia título,
+  descripción e impacto.
+- Corregir lo que se capturó mal: severidad, categoría, aplicación,
+  ubicación, tickets, horas. No hay procedimiento para eso, para nadie.
+- Cambiar el estado, poner el fin del impacto o cerrar un incidente después
+  de registrarlo, ni el supervisor ni el equipo. El estado y el fin solo se
+  ponen al registrar.
+- Asignar responsable o apoyo. El supervisor nunca puede; el equipo solo
+  por procedimiento, sin pantalla.
+
+El supervisor sí puede ver la lista, el detalle y el histórico (sin bitácora
+IM), registrar, filtrar por «Registrado por» y descargar el Excel.
+
 `VER_RESTRINGIDOS` es un permiso que se suma (no abre el módulo solo): da
 acceso a los incidentes restringidos. Sin él, un restringido lo ven solo su
 creador y sus participantes vigentes; el `ADMIN` del módulo **no** lo ve por
