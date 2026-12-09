@@ -1,7 +1,8 @@
 # Despliegue de sql/62 y sql/63 (Gestión de incidentes)
 
-Estado: **nada aplicado en QA.** Este documento es la lista para cuando se
-apruebe. Cada paso necesita la aprobación explícita del responsable. QA es la
+Estado: **sql/62 y sql/63 aplicadas en QA el 2026-12-09** (por el usuario).
+Después la lista única respondió 544; la corrige sql/64, **sin aplicar**
+(paso 3b). Sitio de 63 y roles: pendientes. Cada paso necesita la aprobación explícita del responsable. QA es la
 base que usan los usuarios reales.
 
 - sql/62: lista única (Excel + capturados).
@@ -89,6 +90,28 @@ EXEC sys.sp_set_session_context N'aprobar_migracion', N'63';
   hacia adelante, no 63R.
 - **Orden para deshacer los dos:** 63R y después 62R. 62R con 63 puesta se
   niega.
+
+### 3b. Aplicar sql/64 (la lista única con 544 en QA)
+
+En QA, `crit.Incidente.IncidenteId` es IDENTITY; en las bases de prueba no lo
+era. `SELECT INTO #filtro` hereda esa propiedad, y el INSERT de los
+capturados falla con 544. sql/64 solo convierte esa columna en el
+`SELECT INTO`; no toca datos ni permisos. La prueba es
+`IncidentesHistoricoIdentidadSqlLocalDbSmoke` (OK 45): reproduce el 544 con
+crit como en QA y muestra que 64 lo quita.
+
+```sql
+SELECT COLUMNPROPERTY(OBJECT_ID(N'crit.Incidente'), N'IncidenteId', N'IsIdentity');   -- antes, solo lectura: 1
+EXEC sys.sp_set_session_context N'aprobar_migracion', N'64';
+-- y el script 64_incidentes_historico_identidad.sql completo
+```
+
+- **Esperado:** `Migracion = 64, Resultado = APLICADA`. La pestaña carga la
+  lista (Excel y capturados) sin el error 544. Se niega sin tocar nada si
+  `inc.usp_Historico_Listar` no es el de sql/63.
+- **Regreso:** `aprobar_migracion = '64R'` y
+  `64_incidentes_historico_identidad_rollback.sql`. Vuelve el 544. Para
+  deshacer más: 64R, luego 63R, luego 62R; con 64 puesta, 63R se niega.
 
 ### 4. Subir a la VM el sitio de sql/63 (commit `b60ab2b` o el que se apruebe)
 
