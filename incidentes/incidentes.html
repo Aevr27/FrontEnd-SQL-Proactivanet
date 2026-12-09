@@ -7,11 +7,12 @@
   (dashboard.js) le quita <script> y <link>, desarma #tab-incidentes y lo
   monta en su contenedor. Ids con prefijo "inc-" (incidentes.js: $()).
 
-  Lee handlers/incidentes_sesion, _lista, _detalle y _roles, y registra con
-  incidentes_guardar. La vista "Histórico (Excel)" lee incidentes_historico y
-  incidentes_historico_detalle (crit, solo lectura): sus fechas no tienen zona.
-  Sus indicadores se suman a los KPIs en vivo (resumen de incidentes_lista). Todo lo que se ve aqui sale del servidor: no hay datos
-  de ejemplo. Lo que la sesion dice que no se puede (registrar, administrar
+  Una sola lista: el Excel historico (crit) y lo capturado en el sitio, por
+  incidentes_historico (sql/62), con su detalle por incidentes_historico_detalle
+  o incidentes_detalle segun el origen. incidentes_lista solo da los KPIs, el
+  aviso de criticos y los catalogos del alta; registra con incidentes_guardar
+  y los roles con incidentes_roles. Todo lo que se ve aqui sale del servidor:
+  no hay datos de ejemplo. Lo que la sesion dice que no se puede (registrar, administrar
   roles) solo se esconde; cada handler vuelve a decidir
   (App_Code/AccesoIncidentes.cs).
 
@@ -53,13 +54,6 @@
       </div>
     </header>
 
-    <!-- Aparece cuando la sesion confirma un rol del modulo. -->
-    <div class="inc-vistas" id="inc-vistas" role="tablist" aria-label="Vista" hidden>
-      <button type="button" role="tab" id="inc-vista-vivo" aria-selected="true" aria-controls="inc-vivo">En vivo</button>
-      <button type="button" role="tab" id="inc-vista-hist" aria-selected="false" aria-controls="inc-hist-vista" tabindex="-1">Histórico (Excel)</button>
-    </div>
-
-    <div id="inc-vivo" role="tabpanel" aria-labelledby="inc-vista-vivo">
     <div class="inc-aviso inc-aviso-error" id="inc-error" role="alert" hidden>
       <strong>No se pudieron cargar los incidentes.</strong>
       <span id="inc-error-msg"></span>
@@ -250,67 +244,9 @@
     </section>
     <p class="inc-nota" id="inc-k-fuente"></p>
 
-    <section class="filtros" id="inc-filtros">
-      <div class="campo">
-        <label for="inc-f-severidad">Severidad (elige varias)</label>
-        <select id="inc-f-severidad" multiple data-vacio="Todas"></select>
-      </div>
-      <div class="campo">
-        <label for="inc-f-estado">Estado (elige varios)</label>
-        <select id="inc-f-estado" multiple data-vacio="Todos">
-          <option value="ABIERTO">Abierto</option>
-          <option value="EN_ATENCION">En atención</option>
-          <option value="MITIGADO">Mitigado</option>
-          <option value="RESUELTO">Resuelto</option>
-          <option value="CERRADO">Cerrado</option>
-          <option value="CANCELADO">Cancelado</option>
-        </select>
-      </div>
-      <div class="campo">
-        <label for="inc-f-categoria">Categoría (elige varias)</label>
-        <select id="inc-f-categoria" multiple data-vacio="Todas"></select>
-      </div>
-      <div class="campo">
-        <label for="inc-f-desde">Registrado desde</label>
-        <input type="date" id="inc-f-desde">
-      </div>
-      <div class="campo">
-        <label for="inc-f-hasta">Registrado hasta</label>
-        <input type="date" id="inc-f-hasta">
-      </div>
-      <div class="campo acciones">
-        <button class="btn gris" id="inc-btn-limpiar" type="button">Limpiar</button>
-      </div>
-    </section>
-
-    <section class="card" aria-labelledby="inc-tit-lista">
-      <div class="inc-cab">
-        <h3 id="inc-tit-lista">Incidentes</h3>
-        <span class="inc-total" id="inc-total"></span>
-      </div>
-      <div class="inc-tabla-caja">
-        <table id="inc-tabla" hidden>
-          <thead>
-            <tr>
-              <th scope="col">Folio</th>
-              <th scope="col">Severidad</th>
-              <th scope="col">Título</th>
-              <th scope="col">Categoría</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Responsable</th>
-              <th scope="col" class="num">Afectados</th>
-              <th scope="col">Registrado</th>
-            </tr>
-          </thead>
-          <tbody id="inc-tbody"></tbody>
-        </table>
-      </div>
-      <div class="vacio" id="inc-vacio" hidden></div>
-    </section>
-
-    <!-- Detalle de solo lectura. Las acciones (actualizar, asignar, cambiar
-         estado) llegan con la siguiente fase; el servidor ya dice si se
-         podran (PuedeEditar / PuedeAsignar). -->
+    <!-- Detalle del incidente recien registrado (el de una fila de la lista
+         se abre debajo de la tabla). Solo lectura: actualizar, asignar y
+         cambiar estado llegan con la siguiente fase. -->
     <section class="card inc-detalle" id="inc-detalle" aria-labelledby="inc-det-titulo" hidden>
       <div class="inc-cab">
         <h3 id="inc-det-titulo">Detalle</h3>
@@ -319,49 +255,16 @@
       <div id="inc-det-cuerpo"></div>
     </section>
 
-    <!-- Solo ADMIN del modulo (la sesion lo dice; incidentes_roles lo exige). -->
-    <section class="card" id="inc-roles" aria-labelledby="inc-tit-roles" hidden>
-      <div class="inc-cab">
-        <h3 id="inc-tit-roles">Roles del módulo</h3>
-        <span class="inc-nota">Nadie cambia su propia cuenta. «Ve restringidos» permite ver incidentes de seguridad.</span>
-      </div>
-      <form id="inc-rol-alta" class="inc-rol-form" autocomplete="off">
-        <div class="campo"><label for="inc-ra-usuario">Cuenta (DOMINIO\cuenta)</label><input id="inc-ra-usuario" maxlength="256" required></div>
-        <div class="campo"><label for="inc-ra-nombre">Nombre</label><input id="inc-ra-nombre" maxlength="200"></div>
-        <div class="campo"><label for="inc-ra-rol">Rol</label>
-          <select id="inc-ra-rol">
-            <option value="LECTOR">Lector</option>
-            <option value="RESPONDEDOR">Respondedor</option>
-            <option value="COORDINADOR">Coordinador</option>
-            <option value="ADMIN">Administrador</option>
-          </select>
-        </div>
-        <div class="campo inc-check"><label><input type="checkbox" id="inc-ra-restr"> Ve restringidos</label></div>
-        <div class="campo inc-ancho"><label for="inc-ra-motivo">Motivo</label><input id="inc-ra-motivo" maxlength="500" required></div>
-        <div class="campo acciones"><button class="btn" type="submit">Dar de alta</button></div>
-      </form>
-      <p class="inc-msg" id="inc-roles-msg" role="status"></p>
-      <div class="inc-tabla-caja">
-        <table>
-          <thead>
-            <tr><th scope="col">Cuenta</th><th scope="col">Nombre</th><th scope="col">Rol</th><th scope="col">Ve restringidos</th><th scope="col">Activo</th><th scope="col">Motivo del cambio</th><th scope="col"></th></tr>
-          </thead>
-          <tbody id="inc-roles-tbody"></tbody>
-        </table>
-      </div>
-    </section>
-    </div>
-
-    <!-- Historico: registros de crit.Incidente (Excel de incidentes criticos).
-         Solo lectura, sin restringidos ni KPIs. Las fechas se muestran tal
-         como estan guardadas: de que reloj salen no esta verificado. -->
-    <div id="inc-hist-vista" role="tabpanel" aria-labelledby="inc-vista-hist" hidden>
+    <!-- Lista unica: Excel historico (crit, solo lectura; sus fechas tal como
+         estan guardadas) y lo capturado aqui (con folio; restringidos solo
+         para quien puede verlos), en hora de Mexico. -->
     <section class="card inc-hist" aria-labelledby="inc-hist-tit">
       <div class="inc-cab">
-        <h3 id="inc-hist-tit"><span class="inc-hist-rotulo">Histórico</span> Incidentes críticos (Excel)</h3>
+        <h3 id="inc-hist-tit">Incidentes</h3>
         <span class="inc-total" id="inc-hist-total"></span>
       </div>
-      <p class="inc-hist-aviso">Registro histórico de incidentes críticos (Excel). Solo lectura; sus pendientes y resueltos se suman a los indicadores de En vivo.</p>
+      <p class="inc-hist-aviso">El Excel de incidentes críticos y lo registrado en este módulo, en una sola lista. Lo registrado aquí lleva folio; lo del Excel es de solo lectura.</p>
+      <p class="inc-aviso" id="inc-hist-sincap" role="status" hidden>Por ahora la lista muestra solo el Excel: falta instalar en la base la parte que suma lo registrado aquí (sql/62). Los indicadores sí lo incluyen.</p>
       <form id="inc-hist-form" class="inc-hist-filtros" autocomplete="off">
         <div class="campo">
           <label for="inc-h-desde">Desde</label>
@@ -395,7 +298,7 @@
           <button class="btn" type="submit">Buscar</button>
           <button class="btn linea" type="button" id="inc-h-descargar">Descargar Excel</button>
         </div>
-        <p class="inc-nota inc-completo" id="inc-h-texto-nota">Busca en tienda, ticket padre, aplicación, categoría y tipo. Periodo de hasta 400 días; las fechas son las del Excel, sin convertir. Las opciones de los filtros son las del periodo.</p>
+        <p class="inc-nota inc-completo" id="inc-h-texto-nota">Busca en folio, título, tienda, ticket padre, aplicación, categoría y tipo. Periodo de hasta 400 días, por fecha de inicio. Las opciones de los filtros son las del periodo.</p>
       </form>
       <!-- Confirmacion de la descarga: con los filtros del formulario. -->
       <div class="inc-descarga" id="inc-h-confirmar" role="alertdialog" aria-labelledby="inc-h-conf-tit" aria-describedby="inc-h-conf-aviso" hidden>
@@ -420,6 +323,7 @@
           <thead>
             <tr>
               <th scope="col" class="inc-chev-col" aria-label="Detalle"></th>
+              <th scope="col">Origen</th>
               <th scope="col">Fecha inicio</th>
               <th scope="col">Fecha fin</th>
               <th scope="col" class="num">Duración (min)</th>
@@ -438,7 +342,7 @@
       </div>
       <!-- 100 por pagina; las corta el servidor. El detalle del registro
            elegido va debajo del paginador, fuera del scroll de la tabla. -->
-      <nav class="inc-hist-paginas" id="inc-hist-paginas" aria-label="Páginas del histórico" hidden>
+      <nav class="inc-hist-paginas" id="inc-hist-paginas" aria-label="Páginas de la lista" hidden>
         <button type="button" class="btn linea chico" id="inc-hist-ant">Anterior</button>
         <span class="inc-hist-pagina" id="inc-hist-pagina" aria-live="polite"></span>
         <button type="button" class="btn linea chico" id="inc-hist-sig">Siguiente</button>
@@ -447,7 +351,38 @@
       <div class="vacio" id="inc-hist-vacio" hidden></div>
       <p class="inc-nota" id="inc-hist-sinfecha" hidden></p>
     </section>
-    </div>
+
+    <!-- Solo ADMIN del modulo (la sesion lo dice; incidentes_roles lo exige). -->
+    <section class="card" id="inc-roles" aria-labelledby="inc-tit-roles" hidden>
+      <div class="inc-cab">
+        <h3 id="inc-tit-roles">Roles del módulo</h3>
+        <span class="inc-nota">Nadie cambia su propia cuenta. «Ve restringidos» permite ver incidentes de seguridad.</span>
+      </div>
+      <form id="inc-rol-alta" class="inc-rol-form" autocomplete="off">
+        <div class="campo"><label for="inc-ra-usuario">Cuenta (DOMINIO\cuenta)</label><input id="inc-ra-usuario" maxlength="256" required></div>
+        <div class="campo"><label for="inc-ra-nombre">Nombre</label><input id="inc-ra-nombre" maxlength="200"></div>
+        <div class="campo"><label for="inc-ra-rol">Rol</label>
+          <select id="inc-ra-rol">
+            <option value="LECTOR">Lector</option>
+            <option value="RESPONDEDOR">Respondedor</option>
+            <option value="COORDINADOR">Coordinador</option>
+            <option value="ADMIN">Administrador</option>
+          </select>
+        </div>
+        <div class="campo inc-check"><label><input type="checkbox" id="inc-ra-restr"> Ve restringidos</label></div>
+        <div class="campo inc-ancho"><label for="inc-ra-motivo">Motivo</label><input id="inc-ra-motivo" maxlength="500" required></div>
+        <div class="campo acciones"><button class="btn" type="submit">Dar de alta</button></div>
+      </form>
+      <p class="inc-msg" id="inc-roles-msg" role="status"></p>
+      <div class="inc-tabla-caja">
+        <table>
+          <thead>
+            <tr><th scope="col">Cuenta</th><th scope="col">Nombre</th><th scope="col">Rol</th><th scope="col">Ve restringidos</th><th scope="col">Activo</th><th scope="col">Motivo del cambio</th><th scope="col"></th></tr>
+          </thead>
+          <tbody id="inc-roles-tbody"></tbody>
+        </table>
+      </div>
+    </section>
 
   </div>
 </div>

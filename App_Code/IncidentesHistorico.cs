@@ -274,7 +274,7 @@ public static class IncidentesHistorico
 
     public static readonly string[] IndicadoresSumados = { "Activos", "Criticos", "Altos", "Resueltos7" };
 
-    // Resumen de la vista En vivo = capturados + Excel en los cuatro conteos.
+    // KPIs de la pestaña = capturados + Excel en los cuatro conteos.
     // Capturados y Excel quedan aparte para decir de donde sale cada numero;
     // ResolucionMin es solo del Excel (los capturados aun no guardan cuando se
     // resolvieron). excel null = sin sql/58: los conteos quedan como estaban.

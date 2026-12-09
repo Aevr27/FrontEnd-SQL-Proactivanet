@@ -77,10 +77,11 @@ check('nombre del archivo', 'incidentes_criticos_2026-11-01_a_2026-12-08.xlsx', 
 check('serial de Excel: fecha sin zona y hora', [46091 + 10 / 24, 46023, (9 * 60 + 55) / 1440, null, null],
   [V.serialFecha('2026-03-10T10:00:00'), V.serialFecha('2026-01-01T00:00'), V.serialHora('09:55:00'), V.serialFecha(''), V.serialHora('-')]);
 var cols = V.columnasExcel(false);
-check('columnas: 25 sin bitacora, 27 con ella; empieza en Tipo', [25, 27, 'Tipo', 'IM'], [cols.length, V.columnasExcel(true).length, cols[0][0], cols[24][0]]);
+check('columnas: 26 sin bitacora, 28 con ella; Folio y luego Tipo', [26, 28, 'Folio', 'Tipo', 'IM'], [cols.length, V.columnasExcel(true).length, cols[0][0], cols[1][0], cols[25][0]]);
 var fx = V.filaExcelHistorico({ Tipo: 'Masivo', Mes: null, FechaInicio: '2026-03-10T10:00:00', DuracionMin: 90, Tienda: '', CantidadSucursales: 0 }, cols);
-check('fila: Mes del inicio si falta, duracion en dias, vacio = null, 0 se queda', ['Masivo', '03 MAR', 46091 + 10 / 24, 90 / 1440, null, 0],
-  [fx[0], fx[2], fx[6], fx[8], fx[9], fx[10]]);
+check('fila: sin Folio (Excel) = null, Mes del inicio si falta, duracion en dias, vacio = null, 0 se queda', [null, 'Masivo', '03 MAR', 46091 + 10 / 24, 90 / 1440, null, 0],
+  [fx[0], fx[1], fx[3], fx[7], fx[9], fx[10], fx[11]]);
+check('fila capturada: Folio primero', 'INC-000007', V.filaExcelHistorico({ Folio: 'INC-000007', Tipo: 'Puntual' }, cols)[0]);
 check('historico consulta con pagina', 'desde=2026-01-01&hasta=2026-01-31&texto=x&pagina=3', V.consultaHistorico({ desde: '2026-01-01', hasta: '2026-01-31', texto: 'x' }, 3));
 check('historico consulta: pagina rara = 1', ['pagina=1', 'pagina=1', 'pagina=1', 'pagina=2'],
   [0, -4, 'x', 2.7].map(function (p) { return V.consultaHistorico({ desde: 'a', hasta: 'b' }, p).split('&').pop(); }));

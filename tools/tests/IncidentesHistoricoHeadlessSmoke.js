@@ -22,6 +22,8 @@
 //          con sesion de equipo, el formulario con los campos del Excel
 //          (sugerencias, fin obligatorio salvo Pendiente, duracion) y lo que
 //          manda a incidentes_guardar; LECTOR no ve el boton.
+//   V1-V3  lista unica (sql/62): Excel y capturados juntos; el mismo id no
+//          se confunde y cada origen abre su propio detalle.
 //   S1-S2  la tabla tiene su propio scroll (encabezado fijo) y Anterior /
 //          Siguiente quedan fuera de el; otra pagina empieza arriba.
 //
@@ -57,6 +59,9 @@ var ANTES = '<script>\n' +
   '    Severidad: "SEV2", SeveridadNombre: "Alta", Estado: "RESUELTO", DuracionMin: 120 }, afectados: [], participantes: [], eventos: [], bitacora: { Estado: "REVISAR", Observaciones: "NotaEquipo" } });\n' +
   '  if (/incidentes_historico\\.ashx/.test(u)) { window.__urls.push(u.split("?")[1]);\n' +
   '    var t = decodeURIComponent((/texto=([^&]*)/.exec(u) || [])[1] || ""), total = t ? (t === "zeta" ? 7 : 0) : 234;\n' +
+  '    if (t === "cap") return __resp(200, { capturados: true, resumen: { Total: 2, Pagina: 1, Paginas: 1, PorPagina: 100, SinFecha: 0 }, registros: [\n' +
+  '      { IncidenteId: 7, Captura: true, Folio: "INC-000007", Restringido: true, FechaInicio: "2026-12-08T08:00:00", Severidad: "S2", Estado: "Resuelto", Aplicacion: "POS" },\n' +
+  '      { IncidenteId: 7, FechaInicio: "2026-03-10T10:00:00", Severidad: "S2", Estado: "Resuelto", TiendaNumero: 7, TiendaNombre: "Tienda 7", Aplicacion: "POS" }] });\n' +
   '    var paginas = Math.ceil(total / 100), p = Math.min(Number((/pagina=(\\d+)/.exec(u) || [])[1]), Math.max(paginas, 1)), l = [];\n' +
   '    for (var i = total - (p - 1) * 100; i > Math.max(0, total - p * 100); i--)\n' +
   '      l.push({ IncidenteId: i, FechaInicio: "2026-03-10T10:00:00", FechaFin: null, DuracionMin: 30, Tipo: "Caida", Severidad: "S2",\n' +
@@ -105,8 +110,6 @@ function sonda() {
       await espera(1500);
       var af = $('al-afectados');
       apunta('afectados', { multiple: af.multiple, opciones: af.options.length, montado: af.hasAttribute('data-dd-montado') });
-      clic($('vista-hist'));
-      await espera(300);
       apunta('inicio', { url: window.__urls[0], total: $('hist-total').textContent, filas: filas().length, primera: filas()[0], ultima: filas()[99],
                          pager: pager(), detalles: window.__detalles.length, chevrones: document.querySelectorAll('#inc-hist-tbody .inc-chev').length });
       var hc = $('hist-caja'), th = document.querySelector('#inc-hist-tabla thead th');
@@ -161,6 +164,19 @@ function sonda() {
       await espera(300);
       apunta('vacio', { url: window.__urls[5], total: $('hist-total').textContent, tabla: $('hist-tabla').hidden,
                         vacio: !$('hist-vacio').hidden && $('hist-vacio').textContent, pager: pager() });
+      // Excel y capturado con el mismo id (sql/62): cada uno abre su detalle.
+      buscar('cap');
+      await espera(300);
+      var pedidosAntes = window.__detalles.length, cf = document.querySelector('#inc-hist-tbody tr[data-captura="1"]');
+      var ex = document.querySelector('#inc-hist-tbody tr.inc-hist-fila:not([data-captura])');
+      var origen = [cf && cf.querySelector('.inc-origen').textContent, ex && ex.querySelector('.inc-origen').textContent];
+      clic(cf.children[3]);
+      await espera(150);
+      var capDet = { texto: texto().slice(0, 40), excelPedidos: window.__detalles.length - pedidosAntes, abierta: cf.classList.contains('abierta') };
+      clic(ex.children[3]);
+      await espera(150);
+      apunta('capturado', { origen: origen, llaves: [cf.getAttribute('data-llave'), ex.getAttribute('data-llave')], cap: capDet,
+                            excel: { ubic: ubicacion(), pedidos: window.__detalles.slice(pedidosAntes), rotulo: texto().indexOf('Excel') === 0 } });
       apunta('urls', window.__urls.slice());
       // ---- descarga en Excel: confirmacion con los filtros del formulario
       var blobs = [];
@@ -183,8 +199,8 @@ function sonda() {
         var hj = wb.getWorksheet('Incidentes'), fl = wb.getWorksheet('Filtros');
         var cab = []; hj.getRow(1).eachCell(function (c) { cab.push(c.value); });
         libro = { hojas: wb.worksheets.map(function (s) { return s.name; }), columnas: cab.length, primera: cab[0], ultima: cab[cab.length - 1],
-                  filas: hj.rowCount - 1, inicio: hj.getCell('G2').value, fmt: hj.getCell('G2').numFmt, dur: hj.getCell('I2').numFmt,
-                  mes: hj.getCell('C2').value, sev: hj.getCell('O2').fill && hj.getCell('O2').fill.fgColor.argb,
+                  filas: hj.rowCount - 1, inicio: hj.getCell('H2').value, fmt: hj.getCell('H2').numFmt, dur: hj.getCell('J2').numFmt,
+                  mes: hj.getCell('D2').value, sev: hj.getCell('P2').fill && hj.getCell('P2').fill.fgColor.argb,
                   filtro: !!hj.autoFilter, periodo: fl.getCell('B2').value, registros: fl.getCell('B8').value };
       }
       apunta('descarga', { conf1: conf1, url: window.__exportar, estado: $('h-conf-estado').textContent, libro: libro });
@@ -208,8 +224,6 @@ function sonda() {
                               url: visibles ? window.__urls[window.__urls.length - 1] : null,
                               sigueElegido: visibles ? $('h-estado').querySelector('option[value="Pendiente"]').selected : null });
       // ---- alta con los campos del Excel (solo la sesion de equipo puede)
-      clic($('vista-vivo'));
-      await espera(200);
       apunta('altaVisible', !!$('btn-nuevo') && !$('btn-nuevo').hidden);
       if ($('btn-nuevo') && !$('btn-nuevo').hidden) {
         clic($('btn-nuevo'));
@@ -254,7 +268,7 @@ function sonda() {
 
 var paginas = { '/incidentes/__hist.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sonda) };
 
-Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1']).then(function (res) {
+Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1'], 20000).then(function (res) {
   var L = Banco.mapa(res[0]), E = Banco.mapa(res[1]);
   [['lector', res[0], L], ['equipo', res[1], E]].forEach(function (x) {
     if (!x[1]) console.log('ERROR sin resultado de la sonda (' + x[0] + ')');
@@ -292,6 +306,12 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('G6 vacio: aviso, sin tabla ni paginador', { total: '0 registros', tabla: true, vacio: 'Ningún registro en ese periodo con esa búsqueda.', visible: false },
     { total: (L.vacio || {}).total, tabla: (L.vacio || {}).tabla, vacio: (L.vacio || {}).vacio, visible: ((L.vacio || {}).pager || {}).visible });
   Check('G6 toda consulta lleva pagina (nunca la lista de 500 de antes)', [], (L.urls || ['sin urls']).filter(function (u) { return !/&pagina=\d+$/.test(u); }));
+  var cp = L.capturado || {};
+  Check('V1 lista unica: capturado con Folio (y Restringido), Excel rotulado; llaves distintas con el mismo id',
+    { origen: ['INC-000007 Restringido', 'Excel'], llaves: ['C7', '7'] }, { origen: cp.origen, llaves: cp.llaves });
+  Check('V2 capturado: detalle del modulo (incidentes_detalle), no el del Excel', { texto: 'Registrado aquí INC-000007 · POS · Varia', excelPedidos: 0, abierta: true }, cp.cap);
+  Check('V3 la fila del Excel con el mismo id reemplaza el panel y pide su propio detalle',
+    { ubic: { n: 1, fila: 7, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 2 }, pedidos: [7], rotulo: true }, cp.excel);
   Check('A1 alta: afectados es un selector multiple de los 8 tipos, con el desplegable del tablero', { multiple: true, opciones: 8, montado: true }, L.afectados);
   Check('H1 sin opciones de la base (sin sql/60): no hay filtros extra', 0, (L.filtrosHist || {}).visibles);
   var fh = E.filtrosHist || {};
@@ -301,19 +321,19 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   var D = L.descarga || {}, c1 = D.conf1 || {}, lb = D.libro || {};
   Check('D1 sin filtros: confirmacion con los filtros, aviso con el total y "Descargar todo"',
     { visible: true, tit: 'Vas a descargar la información que corresponde a los filtros actuales:', clase: true, boton: 'Descargar todo',
-      aviso: 'Atención: no elegiste ningún filtro. Se descargará todo el histórico del periodo (234 registros). Si solo necesitas una parte, cancela y elige filtros.',
+      aviso: 'Atención: no elegiste ningún filtro. Se descargarán todos los incidentes del periodo (234 registros). Si solo necesitas una parte, cancela y elige filtros.',
       lineas: 6, ultima: 'Búsqueda: Sin búsqueda' },
     { visible: c1.visible, tit: c1.tit, clase: c1.clase, boton: c1.boton, aviso: c1.aviso, lineas: (c1.lineas || []).length, ultima: (c1.lineas || [])[5] });
   Check('D2 pide el exportador con los mismos filtros, sin pagina', [true, false], [/^desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2}$/.test(D.url || ''), /pagina/.test(D.url || '')]);
-  Check('D3 el libro: hojas, columnas de Masivo sin bitacora (LECTOR), fechas como en el Excel',
-    { hojas: ['Incidentes', 'Filtros'], columnas: 25, primera: 'Tipo', ultima: 'IM', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
+  Check('D3 el libro: hojas, Folio + columnas de Masivo sin bitacora (LECTOR), fechas como en el Excel',
+    { hojas: ['Incidentes', 'Filtros'], columnas: 26, primera: 'Folio', ultima: 'IM', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
       mes: '03 MAR', sev: 'FFF4CCCC', filtro: true, registros: 2 },
     { hojas: lb.hojas, columnas: lb.columnas, primera: lb.primera, ultima: lb.ultima, filas: lb.filas, inicio: lb.inicio, fmt: lb.fmt, dur: lb.dur,
       mes: lb.mes, sev: lb.sev, filtro: lb.filtro, registros: lb.registros });
   Check('D4 aviso de listo', 'Listo: se descargaron 2 registros.', D.estado);
   Check('D5 con texto (sin buscar): cuenta como filtro, sin aviso; Cerrar oculta', [false, 'Descargar', 'Búsqueda: “zeta”', true],
     [(L.descarga2 || {}).aviso, (L.descarga2 || {}).boton, (L.descarga2 || {}).busqueda, L.descarga3]);
-  Check('D6 equipo: el libro trae Bitacora IM y Observaciones', [27, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
+  Check('D6 equipo: el libro trae Bitacora IM y Observaciones', [28, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
   Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
   Check('A3 equipo: aplicacion = desplegable del tablero con lo del Excel y "Otro"; tienda = texto; fin obligatorio con Resuelto',
     [['Elige…', 'POS', 'Intelexion', 'Otro (escribir)…'], true, 'INPUT', true], E.sugerencias);

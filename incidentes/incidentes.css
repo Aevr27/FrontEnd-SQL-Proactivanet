@@ -110,20 +110,9 @@ header.top #inc-estado:empty { display: none; }
 .inc-msg { min-height: 16px; font-size: 12px; color: var(--verde); margin: 4px 0 8px; }
 .inc-msg.inc-msg-error { color: var(--rojo); }
 
-/* ---- Vistas: en vivo / historico ---- */
-.inc-vistas { display: flex; gap: 4px; margin: 0 0 var(--gap-bloque, 16px); border-bottom: 1px solid var(--line); }
-.inc-vistas[hidden], #inc-vivo[hidden], #inc-hist-vista[hidden] { display: none; }
-.inc-vistas [role="tab"] {
-  font: inherit; font-size: 13px; font-weight: 700; color: var(--muted); background: none; cursor: pointer;
-  border: 0; border-bottom: 3px solid transparent; padding: 8px 14px; margin-bottom: -1px;
-}
-.inc-vistas [role="tab"][aria-selected="true"] { color: var(--ink-2); border-bottom-color: var(--accent); }
-.inc-vistas [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-/* ---- Historico (crit) ----
+/* ---- Lista unica (Excel + capturados) ----
    Sin las clases inc-sev-*: la severidad del Excel es texto libre, no SEV1..9.
-   El rotulo "Historico" va en el titulo de la tarjeta y del detalle para que
-   no se confunda con la vista en vivo. */
+   El rotulo del detalle dice de que origen es el registro. */
 .inc-hist-rotulo {
   display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; vertical-align: middle;
   padding: 2px 7px; border-radius: 4px; background: var(--bg-2); color: var(--ink-2); border: 1px dashed var(--ink-2); margin-right: 6px;
@@ -185,3 +174,7 @@ header.top #inc-estado:empty { display: none; }
 .inc-no-revisado { font-style: italic; color: var(--rojo); }
 /* .btn fija display: sin esto hidden no esconde Actualizar en la vista historica. */
 #inc-btn-actualizar[hidden], #inc-estado[hidden] { display: none; }
+
+.inc-origen { white-space: nowrap; }
+.inc-origen-excel { color: var(--muted); }
+#inc-hist-sincap[hidden] { display: none; }
