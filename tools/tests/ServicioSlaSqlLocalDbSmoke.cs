@@ -3,21 +3,24 @@
 // DashboardCatalogos.Servicios) contra una base DESECHABLE de LocalDB que se
 // crea y se borra en cada corrida. Nunca toca QA.
 //
-// LIMITE DECLARADO: vw_Dash_ProductividadBase, vw_ServicioTickets y
-// CatServicioCorreo son REPLICAS (tablas) con solo las columnas que se leen;
-// que en QA vw_ServicioTickets.CodigoTicket case con el de la vista del
-// tablero y el costo del EXISTS lo mide sql/diag/diag_66_problem_rca.sql (S1-S3).
+// LIMITE DECLARADO: vw_Dash_ProductividadBase, CatServicioCategoria y
+// CatServicioCorreo son REPLICAS (tablas) con solo las columnas que se leen,
+// y fn_RutaServicio una replica que solo recorta. Que el predicado de en QA
+// los mismos tickets que dbo.vw_ServicioTickets, y lo que tarda, lo mide
+// sql/diag/diag_66b_filtro_servicio.sql (F1, F2).
 //
 //   S1 Filtros.Desde: ?servicios= con | , recorta y descarta vacios; sin el
 //      parametro, lista vacia.
 //   S2 sin servicios (y "Limpiar") Predicados arma EXACTAMENTE el texto de
-//      antes: ni vw_ServicioTickets ni parametros @sv.
+//      antes: ni el catalogo de servicios ni parametros @sv.
 //   S3 con servicios: un EXISTS con un parametro por codigo, en los tres
 //      predicados (resueltos, creados y rechazados).
-//   S4 en SQL: un servicio deja solo sus tickets; dos servicios = la union
-//      sin duplicar el ticket que tiene los dos; el codigo con espacios
-//      guardado igual casa; un ticket sin servicio solo sale sin filtro; el
-//      filtro respeta las fechas y los demas filtros (Grupo).
+//   S4 en SQL: la categoria casa si ES el prefijo o cuelga de el (RAX no
+//      cuelga de RA); un servicio deja solo sus tickets; dos servicios = la
+//      union sin duplicar el ticket que tiene los dos; el codigo con espacios
+//      guardado igual casa; un ticket sin servicio y uno de un servicio
+//      deshabilitado solo salen sin filtro; el filtro respeta las fechas y
+//      los demas filtros (Grupo).
 //   S5 catalogo: solo habilitados, codigo recortado y Descripcion (o el
 //      codigo si no tiene), ordenado por nombre.
 //
@@ -115,7 +118,7 @@ public static class ServicioSlaSqlLocalDbSmoke
             string[] sin, antes;
             using (var cmd = new SqlCommand()) { sin = Predicados(Rango(), cmd); Chk("S2 sin servicios: sin parametros @sv", 0, cmd.Parameters.Cast<SqlParameter>().Count(x => x.ParameterName.StartsWith("@sv"))); }
             using (var cmd = new SqlCommand()) { var f = Rango(); f.Servicios = null; antes = Predicados(f, cmd); }
-            Chk("S2b sin servicios: ni rastro de vw_ServicioTickets", false, string.Join(" ", sin).Contains("vw_ServicioTickets"));
+            Chk("S2b sin servicios: ni rastro del catalogo de servicios", false, string.Join(" ", sin).Contains("CatServicio"));
             Chk("S2c lista null (antes del filtro) = lista vacia: mismo texto", string.Join("#", antes), string.Join("#", sin));
 
             // ---- S3
@@ -125,7 +128,7 @@ public static class ServicioSlaSqlLocalDbSmoke
                 Chk("S3 dos servicios: @sv0 y @sv1", "@sv0=A|@sv1=B",
                     string.Join("|", cmd.Parameters.Cast<SqlParameter>().Where(x => x.ParameterName.StartsWith("@sv")).Select(x => x.ParameterName + "=" + x.Value)));
                 Chk("S3b EXISTS en resueltos, creados y rechazados", "True|True|True",
-                    string.Join("|", p.Select(x => x.Contains("EXISTS (SELECT 1 FROM dbo.vw_ServicioTickets AS st WHERE st.CodigoTicket = b.CodigoTicket AND LTRIM(RTRIM(st.Servicio)) IN (@sv0, @sv1))"))));
+                    string.Join("|", p.Select(x => x.Contains("EXISTS (SELECT 1 FROM (SELECT Ruta = dbo.fn_RutaServicio(b.Categoria)) AS svr") && x.Contains("AND LTRIM(RTRIM(svc.Servicio)) IN (@sv0, @sv1))") && !x.Contains("vw_ServicioTickets"))));
             }
 
             // ---- S4
@@ -134,29 +137,34 @@ public static class ServicioSlaSqlLocalDbSmoke
             {
                 Exec(cn, @"
 CREATE TABLE dbo.vw_Dash_ProductividadBase (CodigoTicket nvarchar(50) NOT NULL, FechaFirmaSolucion datetime NULL, FechaRegistro datetime NULL,
-  Grupo nvarchar(200) NULL, Tecnico nvarchar(200) NULL, Estado nvarchar(50) NULL, Tipo nvarchar(50) NULL);
-CREATE TABLE dbo.vw_ServicioTickets (CodigoTicket nvarchar(50) NOT NULL, Servicio nvarchar(50) NULL);
-CREATE TABLE dbo.CatServicioCorreo (Servicio nvarchar(50) NULL, Descripcion nvarchar(200) NULL, Habilitado bit NOT NULL);
+  Grupo nvarchar(200) NULL, Tecnico nvarchar(200) NULL, Estado nvarchar(50) NULL, Tipo nvarchar(50) NULL, Categoria nvarchar(1000) NULL);
+CREATE TABLE dbo.CatServicioCategoria (Servicio nvarchar(50) NOT NULL, PrefijoCategoria nvarchar(500) NOT NULL);
+CREATE TABLE dbo.CatServicioCorreo (Servicio nvarchar(50) NULL, Descripcion nvarchar(200) NULL, Habilitado bit NOT NULL);");
+                Exec(cn, "CREATE FUNCTION dbo.fn_RutaServicio (@Categoria nvarchar(1000)) RETURNS nvarchar(1000) AS BEGIN RETURN LTRIM(RTRIM(@Categoria)); END");
+                Exec(cn, @"
 INSERT dbo.vw_Dash_ProductividadBase VALUES
- (N'T1', '2026-11-05', '2026-11-01', N'G1', N'X', N'Cerrada', N'Incidencia'),
- (N'T2', '2026-11-06', '2026-11-02', N'G2', N'X', N'Cerrada', N'Incidencia'),
- (N'T3', '2026-11-07', '2026-11-03', N'G1', N'X', N'Cerrada', N'Incidencia'),
- (N'T4', '2026-11-08', '2026-11-04', N'G1', N'X', N'Cerrada', N'Incidencia'),
- (N'T5', '2026-10-08', '2026-10-04', N'G1', N'X', N'Cerrada', N'Incidencia'),
- (N'T6', '2026-11-09', '2026-11-05', N'G1', N'X', N'Rechazada', N'Incidencia');
-INSERT dbo.vw_ServicioTickets VALUES
- (N'T1', N'A'), (N'T2', N'B'), (N'T3', N'A'), (N'T3', N'B'), (N'T4', N' C '), (N'T5', N'A'), (N'T6', N'A');
+ (N'T1', '2026-11-05', '2026-11-01', N'G1', N'X', N'Cerrada', N'Incidencia', N'RA/Uno'),
+ (N'T2', '2026-11-06', '2026-11-02', N'G2', N'X', N'Cerrada', N'Incidencia', N'RB'),
+ (N'T3', '2026-11-07', '2026-11-03', N'G1', N'X', N'Cerrada', N'Incidencia', N'RA/Dos/X'),
+ (N'T4', '2026-11-08', '2026-11-04', N'G1', N'X', N'Cerrada', N'Incidencia', N'RC/Z'),
+ (N'T5', '2026-10-08', '2026-10-04', N'G1', N'X', N'Cerrada', N'Incidencia', N'RA'),
+ (N'T6', '2026-11-09', '2026-11-05', N'G1', N'X', N'Rechazada', N'Incidencia', N'RA'),
+ (N'T7', '2026-11-10', '2026-11-06', N'G1', N'X', N'Cerrada', N'Incidencia', N'RAX/Y'),
+ (N'T8', '2026-11-11', '2026-11-07', N'G1', N'X', N'Cerrada', N'Incidencia', N'RD/1');
+-- T3 cuelga de RA (A) y de RA/Dos (B): tiene los dos servicios.
+INSERT dbo.CatServicioCategoria VALUES
+ (N'A', N'RA'), (N'B', N'RB'), (N'B', N'RA/Dos'), (N' C ', N'RC'), (N'D', N'RD');
 INSERT dbo.CatServicioCorreo VALUES
  (N' C ', N'Zeta', 1), (N'A', N'Alfa', 1), (N'B', NULL, 1), (N'D', N'Apagado', 0);");
             }
-            Chk("S4 sin filtro: todos los resueltos del rango (sin rechazados)", "T1,T2,T3,T4", Quedan(Rango()));
-            Chk("S4b servicio A: sus tickets del rango", "T1,T3", Quedan(Rango("A")));
+            Chk("S4 sin filtro: todos los resueltos del rango (sin rechazados)", "T1,T2,T3,T4,T7,T8", Quedan(Rango()));
+            Chk("S4b servicio A: sus tickets del rango; RAX no cuelga de RA", "T1,T3", Quedan(Rango("A")));
             Chk("S4c A o B: union, T3 (tiene los dos) una sola vez", "T1,T2,T3", Quedan(Rango("A", "B")));
             Chk("S4d codigo guardado con espacios casa con el recortado", "T4", Quedan(Rango("C")));
-            Chk("S4e servicio sin tickets: nada", "", Quedan(Rango("D")));
+            Chk("S4e servicio deshabilitado: nada, aunque su prefijo case", "", Quedan(Rango("D")));
             var conGrupo = Rango("A", "B"); conGrupo.Grupos = new List<string> { "G2" };
             Chk("S4f se suma a los demas filtros (Grupo G2)", "T2", Quedan(conGrupo));
-            Chk("S4g Limpiar (lista vacia otra vez) = sin filtro", "T1,T2,T3,T4", Quedan(Rango()));
+            Chk("S4g Limpiar (lista vacia otra vez) = sin filtro", "T1,T2,T3,T4,T7,T8", Quedan(Rango()));
 
             // ---- S5
             var cat = DashboardCatalogos.Servicios();

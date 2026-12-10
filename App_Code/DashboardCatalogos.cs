@@ -151,7 +151,7 @@ ORDER BY Tecnico;";
     // ---------------------------------------------------------------------
 
     /* El mismo catalogo que la pestana Servicios: el codigo filtra
-       (DashboardQueries.PredicadoServicios contra vw_ServicioTickets.Servicio)
+       (DashboardQueries.PredicadoServicios contra CatServicioCorreo.Servicio)
        y la Descripcion es lo que se lee. [{ servicio, nombre }]. */
     public static List<Dictionary<string, object>> Servicios()
     {
