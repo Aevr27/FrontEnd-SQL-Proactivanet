@@ -1057,6 +1057,10 @@ window.Iniciativas = (function () {
           // El Codigo abre el detalle SIN cambiar de pestaña (como Cambios recientes).
           function (folio, origen) { return abrirIniciativaAqui(regAcuse, folio, origen); }, clienteAcuse);
       }
+      // RCA de un Problem abierto en el detalle (sql/66): el editor decide
+      // con lo que le pase el registro (ADM y rca_problem); el servidor
+      // revalida todo.
+      if (window.RcaProblem) this.registro.rcaProblem = new window.RcaProblem.RcaDetalle(this.doc, null);
       // Cola de ADM de "Solicitar cambios" (pestaña Solicitudes). Clasificar
       // usa los valores que ya existen (del registro); aplicar relee el
       // registro sin recargar la pagina.
@@ -1218,7 +1222,7 @@ window.Iniciativas = (function () {
           return r ? { estados: r.estadosProblem, subestados: r.subestadosProblem,
                        tiposIniciativa: r.valoresTipoIniciativa, tiposAgrupado: r.valoresTipoAgrupado,
                        persiste: r.persistenciaAdmin === true, volumetriaManual: r.volumetriaManual === true,
-                       subestadoAlta: r.subestadoAlta === true } : null;
+                       subestadoAlta: r.subestadoAlta === true, rcaProblem: r.rcaProblem === true } : null;
         });
         // Un alta GUARDADA relee el registro (la lista, la busqueda de
         // "existente" y sus valores) sin recargar la pagina y sin tocar la

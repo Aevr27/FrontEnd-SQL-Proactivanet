@@ -8,12 +8,19 @@
 //
 //   POST ?accion=aprobar    numero, estado (OBLIGATORIO: el Estado inicial de
 //                           la iniciativa; "" = sin estado, queda Incompleta
-//                           como en Crear), comentario (opcional)
+//                           como en Crear), comentario (opcional),
+//                           rca_cuenta (Si | No) y rca_explicacion (opcional,
+//                           solo con No): OBLIGATORIO para un Problem (PRB)
+//                           con sql/66 en la base; prohibido en otro tipo
+//                           (App_Code/RcaProblem.cs)
 //     -> 200 { aprobada: true, numero, estado: APROBADA, codigo,
 //              iniciativa_nueva (false = ya estaba creada: reintento u otro
 //              ADM gano; el MISMO codigo), revisado_por, fecha_revision_utc,
 //              faltantes (lo que la iniciativa no tiene: queda Incompleta),
-//              advertencias }
+//              advertencias, rca_guardado (el RCA quedo con la alta, en la
+//              misma transaccion) }
+//        422 FaltaRca / RcaInvalido / RcaNoAplica / ExplicacionLarga y 501
+//            RcaNoDisponible: antes de la base, nada cambia
 //        422 FaltaEstado; 422 IniciativaInvalida { errores, aprobada: false }
 //            (la alta de Crear no la acepta con los datos guardados)
 //        503 ValidacionNoDisponible (no se pudo leer el catalogo: nada cambia)
@@ -85,7 +92,7 @@ public class AdminIniciativasSolicitudesNuevasRevision : IHttpHandler
             if (!revisor.Disponible())
                 return Error(context, 501, RevisionSolicitudesIniciativa.MotivoSinRevision, "RevisionNoDisponible");
 
-            if (accion == "aprobar") return Aprobar(context, revisor, numero, id.Original, comentario, estado.Trim());
+            if (accion == "aprobar") return Aprobar(context, revisor, numero, id.Original, comentario, estado.Trim(), req.Form);
 
             DateTime fecha;
             try
@@ -113,7 +120,8 @@ public class AdminIniciativasSolicitudesNuevasRevision : IHttpHandler
     }
 
     private static object Aprobar(HttpContext context, IRevisorSolicitudesIniciativa revisor, int numero,
-                                  string firma, string comentario, string estado)
+                                  string firma, string comentario, string estado,
+                                  System.Collections.Specialized.NameValueCollection form)
     {
         if (!revisor.CreaIniciativa())
             return Error(context, 501, RevisionSolicitudesIniciativa.MotivoSinIniciativa, "IniciativaNoDisponible");
@@ -128,8 +136,30 @@ public class AdminIniciativasSolicitudesNuevasRevision : IHttpHandler
         // procedimiento dice que paso (la misma iniciativa, 51412 o 51414).
         PlanCrearAdmin plan = null;
         ResultadoGestionAdmin r = null;
+        CapturaRca rca = null;
         if (solicitud["estado"] as string == "ENVIADA")
         {
+            // RCA (sql/66) antes que todo lo demas: una captura mal formada o
+            // que no corresponde al tipo no llega a la base.
+            var tipo = solicitud["tipo"] as string;
+            var falla = RcaProblem.Leer(form, out rca);
+            if (falla == null)
+            {
+                var disponible = (rca != null || TiposSolicitud.EsProblem(tipo))
+                    && RcaProblem.DisponibleSeguro("admin_iniciativas_solicitudes_nuevas_revision.ashx");
+                falla = RcaProblem.ParaAlta(tipo, rca, disponible);
+            }
+            if (falla == null && rca != null && !(revisor is IRevisorConRca))
+                falla = new FallaRca(501, "RcaNoDisponible", RcaProblem.MensajeNoDisponible);
+            if (falla != null)
+            {
+                context.Response.StatusCode = falla.EstadoHttp;
+                context.Response.TrySkipIisCustomErrors = true;
+                var salida = falla.ComoJson();
+                salida["aprobada"] = false;
+                return salida;
+            }
+
             var p = AprobacionIniciativa.Peticion(solicitud, estado);
             try
             {
@@ -167,11 +197,25 @@ public class AdminIniciativasSolicitudesNuevasRevision : IHttpHandler
         AprobacionConIniciativa a;
         try
         {
-            a = revisor.AprobarYCrear(numero, firma, comentario.Length == 0 ? null : comentario, plan);
+            var nota = comentario.Length == 0 ? null : comentario;
+            a = rca == null ? revisor.AprobarYCrear(numero, firma, nota, plan)
+                            : ((IRevisorConRca)revisor).AprobarYCrear(numero, firma, nota, plan, rca);
         }
         catch (ErrorRevisionSolicitudIniciativa ex)
         {
             return ErrorRevision(context, ex, "aprobada", numero);
+        }
+        catch (ErrorRca ex)
+        {
+            // GuardarRca rechazo: ROLLBACK de todo, la solicitud sigue ENVIADA.
+            DashboardHandler.Registrar("admin_iniciativas_solicitudes_nuevas_revision.ashx", ex);
+            context.Response.StatusCode = ex.EstadoHttp;
+            context.Response.TrySkipIisCustomErrors = true;
+            return new Dictionary<string, object>
+            {
+                { "error", "No se aprob\u00f3 ni se cre\u00f3 la iniciativa: " + ex.Message }, { "numero_error", ex.Numero },
+                { "tipo", ex.Tipo }, { "aprobada", false },
+            };
         }
         catch (ErrorEscrituraGestionAdmin ex)
         {
@@ -199,6 +243,7 @@ public class AdminIniciativasSolicitudesNuevasRevision : IHttpHandler
             { "revisado_por", a.RevisadoPor }, { "fecha_revision_utc", Utc(a.FechaRevisionUtc) },
             { "faltantes", r == null || !a.Nueva ? new List<Dictionary<string, object>>() : r.Faltantes },
             { "advertencias", r == null || !a.Nueva ? new List<string>() : r.Advertencias },
+            { "rca_guardado", a.RcaGuardado },
         };
     }
 

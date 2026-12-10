@@ -639,7 +639,9 @@ pruebas.push(function () {
     (html.match(/<h3 id="iniCab[A-Za-z]+">[^<]+<\/h3>/g) || []).map(function (h) { return h.replace(/<[^>]+>/g, ''); }));
   Check('N24 RCA: input de archivo, deshabilitado hasta el tipo', [true, true],
     [/<input type="file" id="campoRca" aria-describedby="motRca" disabled>/.test(html), /Elige primero un Tipo de iniciativa\./.test(html)]);
-  Check('N24 RCA no es un campo de texto', false, /id="campoRca"[^>]*type="text"|<textarea[^>]*rca/i.test(html));
+  // El documento RCA sigue siendo archivo; el unico texto permitido es el
+  // motivo de "¿Cuenta con RCA?" = No de Crear (sql/66), que no es el RCA.
+  Check('N24 RCA no es un campo de texto', false, /id="campoRca"[^>]*type="text"|<textarea(?![^>]*id="admRcaExplicacion")[^>]*rca/i.test(html));
   Check('N25 una sola Categoria en el formulario', 1, (html.match(/id="selCategoria"/g) || []).length);
   Check('N26 ayuda en SO y Categoria sin cambiar los ids', [true, true],
     [/<label for="selSo" class="ini-rotulo ayuda-destino" data-ayuda="so">Service Owner<\/label>/.test(html),

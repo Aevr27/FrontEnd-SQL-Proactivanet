@@ -103,6 +103,11 @@ public class AdminIniciativasSolicitudesNuevas : IHttpHandler
                     DashboardHandler.Registrar("admin_iniciativas_solicitudes_nuevas.ashx", ex);
                     d["estados_problem"] = null;
                 }
+                // Aprobar un Problem pide "¿Cuenta con RCA?" solo con sql/66.
+                object tipo;
+                d.TryGetValue("tipo", out tipo);
+                d["rca_problem"] = TiposSolicitud.EsProblem(tipo as string)
+                    && RcaProblem.DisponibleSeguro("admin_iniciativas_solicitudes_nuevas.ashx");
             }
             return d;
         });

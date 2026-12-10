@@ -15,6 +15,10 @@
 //                       con su % en %) y el archivo "rca" (se mira que
 //                       llego; no se guarda). La volumetria no se captura:
 //                       es calculada (admin_iniciativas_volumetria.ashx).
+//                       rca_cuenta (Si | No) + rca_explicacion (opcional,
+//                       con No): obligatorio en Problem con sql/66; se
+//                       guarda con el alta en UNA transaccion
+//                       (App_Code/RcaProblem.cs). 422 / 501 antes de la base.
 //     accion=modificar  folio (identifica; nunca cambia), titulo,
 //                       descripcion, observaciones, f_analisis, f_solucion,
 //                       f_cierre, estado, subestado (cada uno solo si se
@@ -95,8 +99,8 @@ public class AdminIniciativasGestion : IHttpHandler
                 accion = req.Form["accion"];
                 if (accion == "crear")
                 {
-                    var rca = req.Files[SolicitudIniciativa.CRca];
-                    crear = PeticionCrearAdmin.DesdeFormulario(req.Form, rca != null && rca.ContentLength > 0);
+                    var archivoRca = req.Files[SolicitudIniciativa.CRca];
+                    crear = PeticionCrearAdmin.DesdeFormulario(req.Form, archivoRca != null && archivoRca.ContentLength > 0);
                 }
                 else if (accion == "modificar")
                 {
@@ -114,6 +118,36 @@ public class AdminIniciativasGestion : IHttpHandler
             var validador = new ValidadorGestionAdmin();
             var formato = crear != null ? validador.FormatoCrear(crear) : validador.FormatoModificar(modificar);
             if (!formato.Valida) return Invalida(context, formato);
+
+            // 1b) "¿Cuenta con RCA?" del alta (sql/66, App_Code/RcaProblem.cs):
+            //     obligatorio en un Problem si la base ya lo guarda; en otro
+            //     tipo, o sin sql/66, una captura se rechaza (nunca se tira).
+            //     Modificar no lo lleva: el RCA de un Problem existente va por
+            //     admin_iniciativas_rca.ashx.
+            CapturaRca rca = null;
+            if (crear != null)
+            {
+                var falla = RcaProblem.Leer(req.Form, out rca);
+                if (falla == null)
+                {
+                    var disponible = (rca != null || TiposSolicitud.EsProblem(crear.Tipo))
+                        && RcaProblem.DisponibleSeguro("admin_iniciativas_gestion.ashx");
+                    falla = RcaProblem.ParaAlta(crear.Tipo, rca, disponible);
+                }
+                if (falla != null)
+                {
+                    context.Response.StatusCode = falla.EstadoHttp;
+                    context.Response.TrySkipIisCustomErrors = true;
+                    var salidaRca = falla.ComoJson();
+                    salidaRca["valida"] = false;
+                    salidaRca["guardada"] = false;
+                    return salidaRca;
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(req.Form[RcaProblem.CCuenta]))
+            {
+                return Error(context, 422, "El RCA de un Problem existente se cambia con \u00abRCA\u00bb en su detalle, no con Modificar.", "RcaEnModificar");
+            }
 
             // 2) Catalogo / registro: la autoridad. Si no se puede leer, no se
             //    dice nada de la validez.
@@ -159,7 +193,19 @@ public class AdminIniciativasGestion : IHttpHandler
                 string codigo;
                 try
                 {
-                    codigo = servicio.Guardar(planCrear, planMod, firma.Original);
+                    codigo = servicio.Guardar(planCrear, planMod, firma.Original, rca);
+                }
+                catch (ErrorRca ex)
+                {
+                    // GuardarRca rechazo: ROLLBACK de todo, tampoco hay alta.
+                    DashboardHandler.Registrar("admin_iniciativas_gestion.ashx", ex);
+                    context.Response.StatusCode = ex.EstadoHttp;
+                    context.Response.TrySkipIisCustomErrors = true;
+                    return new Dictionary<string, object>
+                    {
+                        { "error", "No se guard\u00f3 nada: " + ex.Message }, { "numero", ex.Numero },
+                        { "tipo", ex.Tipo }, { "guardada", false },
+                    };
                 }
                 catch (ErrorEscrituraGestionAdmin ex)
                 {
@@ -194,6 +240,7 @@ public class AdminIniciativasGestion : IHttpHandler
                     return Error(context, 500, "La base no devolvi\u00f3 el c\u00f3digo del alta: revisa el registro antes de reintentar.", "EscrituraNoConfirmada");
                 salida["codigo"] = codigo;
                 salida["guardada"] = true;
+                salida["rca_guardado"] = rca != null;
                 salida["persistencia"] = "habilitada";
                 salida["persistencia_motivo"] = null;
                 return salida;

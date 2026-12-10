@@ -9,6 +9,8 @@
      detalle   GET  ...?accion=detalle&numero=      la solicitud y su historial
      aprobar   POST handlers/admin_iniciativas_solicitudes_nuevas_revision.ashx?accion=aprobar
                     numero, estado (el Estado inicial; "" = sin estado), comentario (opcional)
+                    + rca_cuenta / rca_explicacion en un Problem si el detalle trae
+                    rca_problem (sql/66, admin/rca-problem.js)
      rechazar  POST ...?accion=rechazar             numero, comentario (obligatorio)
 
    Aprobar CREA la iniciativa (sql/32: la alta de Administracion -> Crear con
@@ -46,6 +48,9 @@ window.SolicitudesNuevas = (function () {
   var SIN_ESTADO = '__sin_estado__';   // opcion explicita: Estado inicial vacio (Incompleta)
 
   function h(s) { return Escape.html(s === null || s === undefined ? '' : String(s)); }
+  // Aprobar un Problem pide el RCA solo si el detalle dice rca_problem
+  // (sql/66, servidor) y la pagina trae admin/rca-problem.js.
+  function pideRca(d) { return !!(d && d.rca_problem === true && window.RcaProblem); }
   function nada(v) { return v === null || v === undefined || v === '' ? '—' : h(v); }
   // "aaaa-mm-ddThh:mm:ssZ" (UTC) -> hora local legible (como la cola de cambios).
   function fechaHora(utc) {
@@ -230,6 +235,8 @@ window.SolicitudesNuevas = (function () {
         '<option value="' + SIN_ESTADO + '">Sin estado (queda Incompleta)</option>' +
         estados.map(function (e) { return '<option value="' + h(e) + '">' + h(e) + '</option>'; }).join('') + '</select></div>'
       : '';
+    // "¿Cuenta con RCA?" de un Problem: solo si el servidor lo pide (sql/66).
+    if (puedeAprobar && pideRca(d)) campoEstado += window.RcaProblem.campoHtml('snRca', '', '');
     var acciones = d.estado === 'ENVIADA' && puedeRevisar
       ? avisoAprobar + '<div class="ini-cambio-campos">' + campoEstado +
         '<div class="campo ini-cambio-ancho"><label for="snComentario">Comentario (obligatorio para rechazar; opcional al aprobar)</label>' +
@@ -537,9 +544,15 @@ window.SolicitudesNuevas = (function () {
         this.mensaje('snDetMsg', 'error', 'Elige el Estado inicial de la iniciativa (o «Sin estado»).');
         return Promise.resolve(null);
       }
+      var rca = accion === 'aprobar' && pideRca(d) ? window.RcaProblem.leer(this.doc, 'snRca') : null;
+      if (rca && rca.error) {
+        this.mensaje('snDetMsg', 'error', h(rca.error));
+        return Promise.resolve(null);
+      }
       var datos = new FormData();
       datos.append('numero', String(d.numero));
       if (accion === 'aprobar') datos.append('estado', estadoIni);
+      if (rca) window.RcaProblem.agregar(datos, rca);
       if (comentario) datos.append('comentario', comentario);
       this.ocupado = true;
       this.mensaje('snDetMsg', '', '<span>' + (accion === 'aprobar' ? 'Aprobando y creando la iniciativa…' : 'Rechazando…') + '</span>');

@@ -84,10 +84,40 @@ public sealed class GestionIniciativaAdminService
     // mismo en Modificar).
     public string Guardar(PlanCrearAdmin crear, PlanModificarAdmin modificar, string usuario)
     {
+        return Guardar(crear, modificar, usuario, null);
+    }
+
+    // rca: el "¿Cuenta con RCA?" del alta de un Problem (sql/66), o null. Con
+    // rca, Crear y adm.usp_Problem_GuardarRca van en UNA transaccion: si el
+    // RCA no se puede guardar, tampoco queda la iniciativa (Crear anida su
+    // transaccion y, si falla, hace ROLLBACK de todo).
+    public string Guardar(PlanCrearAdmin crear, PlanModificarAdmin modificar, string usuario, CapturaRca rca)
+    {
         if (string.IsNullOrEmpty(usuario)) throw new ArgumentException("Sin usuario autenticado no se escribe.");
+        if (rca != null && crear == null) throw new ArgumentException("El RCA solo acompana al alta.");
         var escritor = new EscritorGestionAdminSql();
         using (var cn = Abrir())
         {
+            if (crear != null && rca != null)
+            {
+                var tx = cn.BeginTransaction();
+                try
+                {
+                    var codigo = escritor.Crear(cn, tx, crear, usuario);
+                    if (string.IsNullOrEmpty(codigo))
+                        throw new InvalidOperationException("La base no devolvio el Codigo del alta: no se guarda el RCA.");
+                    AlmacenRcaProblemSql.Guardar(cn, tx, codigo, rca, usuario);
+                    tx.Commit();
+                    return codigo;
+                }
+                catch
+                {
+                    try { if (tx.Connection != null) tx.Rollback(); }
+                    catch (InvalidOperationException) { }
+                    catch (SqlException) { }
+                    throw;
+                }
+            }
             if (crear != null) return escritor.Crear(cn, null, crear, usuario);
             escritor.Modificar(cn, null, modificar, usuario);
             return modificar.Codigo;

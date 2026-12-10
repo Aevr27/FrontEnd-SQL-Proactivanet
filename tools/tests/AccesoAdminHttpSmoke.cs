@@ -913,7 +913,7 @@ public static class AccesoAdminHttpSmoke
         var solicitudes = File.ReadAllText(Path.Combine("handlers", "admin_iniciativas_solicitudes.ashx")).Replace("\r\n", "\n");
         Check("F7 gestion: firma con AccesoAdmin.IdentidadEscritura, no con IdentidadWindows.DesdeContexto", "True|False|True",
               gestion.Contains("firma = AccesoAdmin.IdentidadEscritura(context);") + "|" + gestion.Contains("IdentidadWindows.DesdeContexto") + "|" +
-              gestion.Contains("servicio.Guardar(planCrear, planMod, firma.Original)"));
+              gestion.Contains("servicio.Guardar(planCrear, planMod, firma.Original, rca)"));
         Check("F7 gestion: ExigirAdm, luego firma, luego el catalogo", true,
               gestion.IndexOf("AccesoAdmin.ExigirAdm(") < gestion.IndexOf("AccesoAdmin.IdentidadEscritura(context)") &&
               gestion.IndexOf("AccesoAdmin.IdentidadEscritura(context)") < gestion.IndexOf("new GestionIniciativaAdminService()"));

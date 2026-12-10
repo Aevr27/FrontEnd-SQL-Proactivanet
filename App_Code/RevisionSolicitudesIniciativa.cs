@@ -51,6 +51,14 @@ public interface IRevisorSolicitudesIniciativa
     AprobacionConIniciativa AprobarYCrear(int numero, string revisor, string comentario, PlanCrearAdmin plan);
 }
 
+// Aprobar y crear CON el RCA del Problem (sql/66) en la misma transaccion.
+// Aparte de IRevisorSolicitudesIniciativa para no obligar a cada revisor
+// (los falsos de las pruebas) a conocer el RCA. rca null = como el de 4.
+public interface IRevisorConRca
+{
+    AprobacionConIniciativa AprobarYCrear(int numero, string revisor, string comentario, PlanCrearAdmin plan, CapturaRca rca);
+}
+
 // Lo que devuelve _AprobarYCrear: el Codigo emitido (Nueva = true) o el que
 // ya tenia la solicitud (Nueva = false: reintento, otro ADM gano).
 public sealed class AprobacionConIniciativa
@@ -59,6 +67,9 @@ public sealed class AprobacionConIniciativa
     public bool Nueva;
     public string RevisadoPor;
     public DateTime FechaRevisionUtc;
+    // El RCA se guardo junto con el alta (sql/66). En un reintento (Nueva =
+    // false) no se vuelve a escribir: lo que quedo es lo de la primera vez.
+    public bool RcaGuardado;
 }
 
 // Un error que la base lanzo a proposito (51410-51416).
@@ -95,7 +106,7 @@ public sealed class ErrorRevisionSolicitudIniciativa : Exception
     }
 }
 
-public sealed class RevisorSolicitudesIniciativaSql : IRevisorSolicitudesIniciativa
+public sealed class RevisorSolicitudesIniciativaSql : IRevisorSolicitudesIniciativa, IRevisorConRca
 {
     private readonly Func<SqlConnection> abrir;
     public RevisorSolicitudesIniciativaSql() : this(null) { }
@@ -147,8 +158,50 @@ public sealed class RevisorSolicitudesIniciativaSql : IRevisorSolicitudesIniciat
     // aprobacion, la iniciativa y el evento quedan juntos o no queda nada.
     public AprobacionConIniciativa AprobarYCrear(int numero, string revisor, string comentario, PlanCrearAdmin plan)
     {
+        return AprobarYCrear(numero, revisor, comentario, plan, null);
+    }
+
+    // Con RCA: _AprobarYCrear y adm.usp_Problem_GuardarRca en UNA transaccion
+    // de aqui. Los dos anidan la suya (BEGIN TRAN / COMMIT) y, si fallan,
+    // hacen ROLLBACK de todo antes de relanzar: la transaccion de aqui ya
+    // puede estar terminada cuando llega la excepcion (ver Deshacer).
+    public AprobacionConIniciativa AprobarYCrear(int numero, string revisor, string comentario, PlanCrearAdmin plan, CapturaRca rca)
+    {
         using (var cn = Abierta())
-        using (var cmd = new SqlCommand("adm.usp_SolicitudIniciativa_AprobarYCrear", cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
+        {
+            if (rca == null) return Ejecutar(cn, null, numero, revisor, comentario, plan);
+            var tx = cn.BeginTransaction();
+            try
+            {
+                var a = Ejecutar(cn, tx, numero, revisor, comentario, plan);
+                if (a.Nueva)
+                {
+                    AlmacenRcaProblemSql.Guardar(cn, tx, a.Codigo, rca, revisor);
+                    a.RcaGuardado = true;
+                }
+                tx.Commit();
+                return a;
+            }
+            catch
+            {
+                Deshacer(tx);
+                throw;
+            }
+        }
+    }
+
+    // Rollback que tolera que el procedimiento ya lo haya hecho (Connection
+    // queda null cuando la transaccion termino en la base).
+    private static void Deshacer(SqlTransaction tx)
+    {
+        try { if (tx.Connection != null) tx.Rollback(); }
+        catch (InvalidOperationException) { }
+        catch (SqlException) { }
+    }
+
+    private static AprobacionConIniciativa Ejecutar(SqlConnection cn, SqlTransaction tx, int numero, string revisor, string comentario, PlanCrearAdmin plan)
+    {
+        using (var cmd = new SqlCommand("adm.usp_SolicitudIniciativa_AprobarYCrear", cn, tx) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
         {
             cmd.Parameters.Add("@NumeroSolicitud", SqlDbType.Int).Value = numero;
             cmd.Parameters.Add("@Revisor", SqlDbType.NVarChar, 256).Value = Db(revisor);

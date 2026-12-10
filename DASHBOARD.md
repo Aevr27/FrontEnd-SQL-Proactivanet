@@ -27,6 +27,8 @@ Una sola página, `dashboard.html`, con una barra lateral de pestañas (registro
 
 La entrada **Iniciativas** es un enlace a `admin/iniciativas.html`, no una pestaña; se ve para toda cuenta Windows autenticada (`handlers/admin_sesion.ashx` dice `"registro": true`). Dentro, el registro es de todos; **Solicitar una iniciativa** y **Solicitudes** (las propias) son de ADM, MOD y de los Product Owner / Service Owner vigentes (dueño de una fila vigente de `dbo.CatCategoriaDueno` **o** `dbo.CatPersona.Rol` = Product Owner / Service Owner, con la cuenta resuelta a una sola persona vigente por correo; Director no califica por rol; regla aditiva, ADM/MOD igual); **Administración** sigue siendo de ADM/MOD. La autorización real está en el servidor (`App_Code/AccesoIniciativas.cs` y `App_Code/AccesoAdmin.cs`); el interruptor `INICIATIVAS_ABIERTAS` ya no decide el acceso.
 
+**RCA de los Problem** (`sql/66`, **no aplicada en QA**): «¿Cuenta con RCA?» (Sí / No) y un motivo opcional con No, en `dbo.Problem.RCA` / `RCA_Explicacion`. Solo PRB. Se pide al aprobar una Nueva solicitud y en Crear de Administración (en la misma transacción que el alta), y ADM lo corrige en el detalle de un Problem no `Cerrado` (`handlers/admin_iniciativas_rca.ashx`). El procedimiento `adm.usp_Problem_GuardarRca` revalida tipo, estado y protege el Codigo en `adm.IniciativaProtegida`. Sin `sql/66` el sitio no lo ofrece y todo sigue como antes. Lógica: `App_Code/RcaProblem.cs`, `admin/rca-problem.js`; pruebas `tools/tests/ProblemRca*` y `RcaProblemSmoke.js`.
+
 Cada carpeta de módulo sigue funcionando también como página suelta (`backlog/backlog.html`, `experiencia/experiencia.html`, ...).
 
 ### Componentes
