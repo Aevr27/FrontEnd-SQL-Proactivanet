@@ -4,7 +4,10 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
-- 2026-12-10 · PR #NN · Experiencia: «Sin TI a TI» ya no quita los tickets del cliente OAT ni los de permisos; solo quita los de S-Servicios TI
+- 2026-12-10 · PR #60 · SLA: nuevo filtro de Servicio para ver los indicadores de uno o varios servicios
+- 2026-12-10 · PR #60 · Iniciativas: los Problem registran si cuentan con RCA y, si no, el motivo; se pide al aprobar o crear un PRB y se puede corregir mientras siga abierto
+- 2026-12-10 · PR #60 · Productividad: llega el módulo de KPIs de productividad, todavía apagado hasta preparar su base y activarlo
+- 2026-12-10 · PR #60 · Experiencia: «Sin TI a TI» ya no quita los tickets del cliente OAT ni los de permisos; solo quita los de S-Servicios TI
 - 2026-12-09 · PR #58 · Nueva pestaña Gestión de incidentes: registrar incidentes con los campos del Excel y verlos junto con el histórico en una sola lista, con filtros, detalle y descarga en Excel
 - 2026-12-09 · PR #58 · Incidentes: rol Supervisor (sus registros quedan marcados y se filtran con «Registrado por») y roles con nombres del equipo (Incident manager, Solo consulta)
 - 2026-12-09 · PR #58 · Permisos de Iniciativas, Incidentes y GLPI en un solo lugar; el rol de Iniciativas se llama Gestor
