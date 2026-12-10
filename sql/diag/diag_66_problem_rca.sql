@@ -86,11 +86,13 @@ FROM dbo.CatServicioCorreo WHERE Habilitado = 1 ORDER BY Descripcion, Servicio;
 /* S3: los ultimos 30 dias, como el SLOT 0 del tablero. */
 DECLARE @fin date = CONVERT(date, DATEADD(DAY, -1, DATEADD(HOUR, -6, SYSUTCDATETIME())));
 DECLARE @ini date = DATEADD(DAY, -30, @fin);
-/* SUM no acepta un EXISTS adentro (Msg 130): se marca en una tabla derivada. */
-SELECT S3 = 'resueltos 30 dias', Total = COUNT(*), ConServicio = SUM(t.TieneServicio)
-FROM (SELECT TieneServicio = CASE WHEN EXISTS (SELECT 1 FROM dbo.vw_ServicioTickets AS st WHERE st.CodigoTicket = b.CodigoTicket) THEN 1 ELSE 0 END
-      FROM dbo.vw_Dash_ProductividadBase AS b
-      WHERE b.FechaFirmaSolucion >= @ini AND b.FechaFirmaSolucion < DATEADD(DAY, 1, @fin)) AS t;
+/* Sin subconsulta dentro de un agregado: QA da Msg 130 con SUM(CASE WHEN EXISTS ...)
+   aun desde una tabla derivada. DISTINCT evita contar dos veces un ticket con
+   varios servicios. */
+SELECT S3 = 'resueltos 30 dias', Total = COUNT(*), ConServicio = COUNT(st.CodigoTicket)
+FROM dbo.vw_Dash_ProductividadBase AS b
+LEFT JOIN (SELECT DISTINCT CodigoTicket FROM dbo.vw_ServicioTickets) AS st ON st.CodigoTicket = b.CodigoTicket
+WHERE b.FechaFirmaSolucion >= @ini AND b.FechaFirmaSolucion < DATEADD(DAY, 1, @fin);
 
 DECLARE @uno nvarchar(100) = (SELECT TOP (1) Servicio FROM dbo.CatServicioCorreo WHERE Habilitado = 1 ORDER BY Servicio);
 SET STATISTICS TIME ON;
