@@ -1694,12 +1694,45 @@ window.IniciativaAdmin = (function () {
       return !!(v && v.subestadoAlta === true);
     }
 
+    // "¿Cuenta con RCA?" se pide en el alta de un Problem solo si la base lo
+    // guarda (rca_problem del registro, sql/66).
+    rcaAlta() {
+      var v = this.fuenteValores ? this.fuenteValores() : null;
+      return !!(v && v.rcaProblem === true && this.borrador && this.borrador.esProblem());
+    }
+
+    // Sin RCA que pedir se oculta y se olvida lo elegido (no viaja); el
+    // motivo solo se ve con "No".
+    pintarRcaAlta() {
+      var pide = this.rcaAlta();
+      var campo = this.$('admRcaCuentaCampo'), sel = this.$('admRcaCuenta');
+      var motivo = this.$('admRcaMotivoCampo'), texto = this.$('admRcaExplicacion');
+      if (campo) campo.hidden = !pide;
+      if (!pide && sel) sel.value = '';
+      if (motivo) motivo.hidden = !(pide && sel && sel.value === 'No');
+      if (texto && (!pide || !sel || sel.value !== 'No')) texto.value = '';
+    }
+
+    // Los pares rca_cuenta / rca_explicacion, o { error } si falta elegir.
+    capturaRcaAlta() {
+      if (!this.rcaAlta()) return { pares: [] };
+      var sel = this.$('admRcaCuenta'), texto = this.$('admRcaExplicacion');
+      var valor = sel ? String(sel.value || '') : '';
+      if (valor !== 'Si' && valor !== 'No') return { error: 'Elige si el Problem cuenta con RCA (Sí o No).' };
+      var explicacion = valor === 'No' && texto ? String(texto.value || '').trim() : '';
+      if (explicacion.length > 2000) return { error: 'El motivo del RCA no puede pasar de 2000 caracteres.' };
+      var pares = [['rca_cuenta', valor]];
+      if (explicacion) pares.push(['rca_explicacion', explicacion]);
+      return { pares: pares };
+    }
+
     // Clasificacion y Agrupacion (solo lectura, del Tipo), selectores de
     // Estado y Subestado (con lo que ya existe) y la fecha de entrega. Sin
     // lista todavia: deshabilitado. Subestado solo con sql/27; sin ella se
     // oculta y se olvida lo elegido (no viaja).
     pintarDeclarados() {
       var b = this.borrador, v = this.fuenteValores ? this.fuenteValores() : null, self = this;
+      this.pintarRcaAlta();
       [['admTipoIniciativa', 'tipo_iniciativa'], ['admTipoAgrupado', 'tipo_agrupado']].forEach(function (c) {
         var el = self.$(c[0]);
         if (!el) return;
@@ -1838,6 +1871,8 @@ window.IniciativaAdmin = (function () {
         self.pintarCategorias();
         self.pintarFaltantes();
       });
+      var rcaCuenta = this.$('admRcaCuenta');
+      if (rcaCuenta) rcaCuenta.addEventListener('change', function () { self.pintarRcaAlta(); });
       this.$('admRca').addEventListener('change', function (e) {
         if (!self.borrador) return;
         var a = e.target && e.target.files;
@@ -2020,8 +2055,17 @@ window.IniciativaAdmin = (function () {
       var local = this.revisar();
       if (!local.listo) return Promise.resolve(null);
       var self = this, boton = this.$('admGuardar'), caja = this.$('admResultado');
+      var rcaAlta = this.capturaRcaAlta();
+      if (rcaAlta.error) {
+        caja.hidden = false;
+        caja.classList.remove('ok', 'aviso');
+        caja.classList.add('mal');
+        caja.innerHTML = '<p>' + Escape.html(rcaAlta.error) + '</p>';
+        return Promise.resolve(null);
+      }
       var pares = this.borrador.paraEnviar();
       if (this.archivoRca) pares.push(['rca', this.archivoRca]);
+      pares = pares.concat(rcaAlta.pares);
       this.enviando = true;
       boton.disabled = true;
       caja.hidden = false;
@@ -2034,6 +2078,7 @@ window.IniciativaAdmin = (function () {
           self.archivoRca = null;
           CAMPOS_CREAR.forEach(function (k) { var el = self.$('adm-' + k); if (el) el.value = ''; });
           var rca = self.$('admRca'); if (rca) rca.value = '';
+          var rcaSel = self.$('admRcaCuenta'); if (rcaSel) rcaSel.value = '';
           self.pintar();
           if (self.alGuardar) self.alGuardar(r.codigo);
         }

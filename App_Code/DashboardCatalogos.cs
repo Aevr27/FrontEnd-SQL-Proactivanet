@@ -147,6 +147,33 @@ ORDER BY Tecnico;";
     }
 
     // ---------------------------------------------------------------------
+    // Servicio de SLA: dbo.CatServicioCorreo (habilitados)
+    // ---------------------------------------------------------------------
+
+    /* El mismo catalogo que la pestana Servicios: el codigo filtra
+       (DashboardQueries.PredicadoServicios contra CatServicioCorreo.Servicio)
+       y la Descripcion es lo que se lee. [{ servicio, nombre }]. */
+    public static List<Dictionary<string, object>> Servicios()
+    {
+        const string sql = @"
+SELECT servicio = LTRIM(RTRIM(Servicio)),
+       nombre   = COALESCE(NULLIF(LTRIM(RTRIM(Descripcion)), N''), LTRIM(RTRIM(Servicio)))
+FROM dbo.CatServicioCorreo
+WHERE Habilitado = 1 AND Servicio IS NOT NULL AND LTRIM(RTRIM(Servicio)) <> N''
+ORDER BY nombre;";
+        var filas = new List<Dictionary<string, object>>();
+        using (var cn = new SqlConnection(DashboardDb.CadenaConexion()))
+        using (var cmd = new SqlCommand(sql, cn))
+        {
+            cmd.CommandType = CommandType.Text;
+            cn.Open();
+            using (var reader = cmd.ExecuteReader())
+                while (reader.Read()) filas.Add(SqlRowMapper.Fila(reader));
+        }
+        return filas;
+    }
+
+    // ---------------------------------------------------------------------
     // Backlog: dbo.usp_CorreoBacklog_Catalogos
     // ---------------------------------------------------------------------
 

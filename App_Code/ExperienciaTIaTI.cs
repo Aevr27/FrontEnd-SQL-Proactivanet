@@ -67,8 +67,6 @@ public static partial class ExperienciaQueries
         var tArmar = diag.Medir("ti_armar");
         var regla = new Dictionary<string, object>();
         regla["servicio_ti"] = TicketTIaTI.ServicioTI;
-        regla["cliente"] = TicketTIaTI.ClienteOAT;
-        regla["permisos"] = TicketTIaTI.ServicioPermisos;
 
         var salida = new Dictionary<string, object>();
         salida["anio"] = anio;
@@ -133,37 +131,33 @@ public static partial class ExperienciaQueries
     //     el tipo en el WHERE no quita a nadie. Con ese tipo, la exclusion
     //     SorIA de las dos vistas base nunca aplica, y Slot no es NULL cuando
     //     FechaRegistro no lo es (vw_Tickets lo deriva de ella);
-    //   - Cliente y Tienda vienen en vw_Tickets (t.*): son las de dbo.Tickets
-    //     del mismo ticket, sin JOIN;
     //   - el C1 es funcion de la categoria: por (periodo, categoria cruda
-    //     exacta -BIN2-) se cuentan las peticiones (Pet) y las que cumplen la
-    //     parte de cliente y tienda (PetOat). Si el C1 es S-Servicios TI son
-    //     todas; si no, las PetOat; y son de permisos solo si el C1 es ese.
+    //     exacta -BIN2-) se cuentan las peticiones (Pet), y son de TI a TI
+    //     todas si el C1 es S-Servicios TI, si no ninguna.
     //     Dos crudos iguales en BIN2 solo difieren en espacios al final, que
     //     fn_CategoriaC1 y fn_NormalizaCategoria recortan (como LECTURA_SLOT_CAT);
     //   - un mismo grupo alimenta el SLOT y, si es del año, el mes: GROUPING
     //     SETS los separa sobre el agregado chico, no sobre los tickets.
     // ACOPLAMIENTO: repite la condicion de tipo de TicketTIaTI.Clase y los
-    // WHERE de las dos vistas base. En QA (2026-12-03) dio las mismas 3,970
-    // filas que ConsultaTIaTIOriginal (sql/diag/qa_equivalencia_ti_a_ti.sql, P1).
-    // Si cambian las vistas o la regla, hay que cambiar esto y volver a correr
-    // ese script.
+    // WHERE de las dos vistas base. En QA (2026-12-03), con la regla de
+    // entonces (con OAT), dio las mismas 3,970 filas que ConsultaTIaTIOriginal
+    // (sql/diag/qa_equivalencia_ti_a_ti.sql, P1). Con la regla sin OAT solo se
+    // comprobo en LocalDB (TiATiSqlLocalDbSmoke); ese script trae aun la regla
+    // vieja. Si cambian las vistas o la regla, hay que cambiar esto y volver a
+    // comprobar.
     public static string ConsultaTIaTI(SqlCommand cmd)
     {
         TicketTIaTI.Parametros(cmd);
         return
             "SELECT EsMes = GROUPING(g.Slot), " +
             "       Periodo = CASE WHEN GROUPING(g.Slot) = 0 THEN g.Slot ELSE g.Mes END, " +
-            "       Llave = g.Llave, Ti = SUM(g.Ti), TiPermisos = SUM(g.TiPermisos) " +
+            "       Llave = g.Llave, Ti = SUM(g.Ti) " +
             "FROM (SELECT c.Slot, c.Mes, Llave = dbo.fn_NormalizaCategoria(c.Categoria COLLATE DATABASE_DEFAULT), " +
-            "             Ti = CASE WHEN k.C1 = @TiServicio THEN c.Pet ELSE c.PetOat END, " +
-            "             TiPermisos = CASE WHEN k.C1 = @TiPermisos THEN c.PetOat ELSE 0 END " +
+            "             Ti = CASE WHEN k.C1 = @TiServicio THEN c.Pet ELSE 0 END " +
             "      FROM (SELECT t.Slot, " +
             "                   Mes = CASE WHEN YEAR(t.FechaRegistro) = @anio THEN MONTH(t.FechaRegistro) END, " +
             "                   Categoria = CAST(t.Categoria AS NVARCHAR(500)) COLLATE Latin1_General_BIN2, " +
-            "                   Pet = COUNT_BIG(*), " +
-            "                   PetOat = SUM(CASE WHEN " + TicketTIaTI.EsDeClienteSinTienda("t.Cliente", "t.Tienda") +
-            " THEN 1 ELSE 0 END) " +
+            "                   Pet = COUNT_BIG(*) " +
             "            FROM dbo.vw_Tickets AS t " +
             "            WHERE t.FechaRegistro IS NOT NULL AND t.Slot IS NOT NULL " +
             "              AND " + TicketTIaTI.EsPeticion("t.Tipo") + " " +
@@ -177,18 +171,14 @@ public static partial class ExperienciaQueries
     }
 
     // LA LECTURA DE ANTES (respaldo): una por SLOT y otra por mes, sobre las
-    // vistas base con el JOIN a dbo.Tickets por Cliente y Tienda (CodigoTicket es
-    // su llave: el JOIN no multiplica filas). Texto sin cambios desde antes de la
-    // lectura de una pasada.
+    // vistas base.
     public static string ConsultaTIaTIOriginal(SqlCommand cmd, bool porMes)
     {
-        string clase = TicketTIaTI.Clase(cmd, "b.TipoTicket", "b.C1", "t.Cliente", "t.Tienda");
+        string clase = TicketTIaTI.Clase(cmd, "b.TipoTicket", "b.C1");
         string periodo = porMes ? "b.Mes" : "b.Slot";
         return
-            "SELECT Periodo = " + periodo + ", Llave = b.CategoriaV2, Ti = COUNT_BIG(*), " +
-            "       TiPermisos = SUM(CASE WHEN x.Clase = " + TicketTIaTI.EsDePermisos + " THEN 1 ELSE 0 END) " +
+            "SELECT Periodo = " + periodo + ", Llave = b.CategoriaV2, Ti = COUNT_BIG(*) " +
             "FROM " + (porMes ? "dbo.vw_TicketsMesBase" : "dbo.vw_TicketsSlotsBase") + " AS b " +
-            "INNER JOIN dbo.Tickets AS t ON t.CodigoTicket = b.CodigoTicket " +
             "CROSS APPLY (SELECT Clase = " + clase + ") AS x " +
             "WHERE x.Clase <> " + TicketTIaTI.NoEs + (porMes ? " AND b.Anio = @anio" : "") + " " +
             "GROUP BY " + periodo + ", b.CategoriaV2";
@@ -235,7 +225,7 @@ public static partial class ExperienciaQueries
         }
     }
 
-    // Filas (Periodo, Llave, Ti, TiPermisos); con mes distinto de null, antes va
+    // Filas (Periodo, Llave, Ti); con mes distinto de null, antes va
     // EsMes y reparte (una pasada y resumen). Como LeerVolumen: sin periodo o
     // sin categoria no hay fila de volumen de la cual restar.
     private static void LeerFilasTIaTI(SqlCommand cmd, DiagnosticoTiempos diag, string prefijo,
@@ -255,7 +245,6 @@ public static partial class ExperienciaQueries
                     Periodo = Convert.ToInt32(rd.GetValue(k), CultureInfo.InvariantCulture),
                     Llave = Convert.ToString(rd.GetValue(k + 1)),
                     Ti = Entero(rd.GetValue(k + 2)),
-                    TiPermisos = Entero(rd.GetValue(k + 3)),
                 });
                 n++;
             }
@@ -272,19 +261,19 @@ public static partial class ExperienciaQueries
         return salida;
     }
 
-    // categoria -> {slot, mes, permisos_slot, permisos_mes}, solo las que
-    // tienen alguno: las demas no restan nada y no viajan.
+    // categoria -> {slot, mes}, solo las que tienen alguno: las demas no
+    // restan nada y no viajan.
     private static Dictionary<string, object> SeriesTIaTI(List<Volumen> slot, List<Volumen> mes)
     {
         var series = new Dictionary<string, Dictionary<string, Dictionary<int, int>>>(StringComparer.Ordinal);
-        Poner(series, slot, "slot", "permisos_slot");
-        Poner(series, mes, "mes", "permisos_mes");
+        Poner(series, slot, "slot");
+        Poner(series, mes, "mes");
 
         var salida = new Dictionary<string, object>(StringComparer.Ordinal);
         foreach (var kv in series)
         {
             var c = new Dictionary<string, object>();
-            foreach (var nombre in new[] { "slot", "mes", "permisos_slot", "permisos_mes" })
+            foreach (var nombre in new[] { "slot", "mes" })
             {
                 Dictionary<int, int> serie;
                 c[nombre] = Mapa(kv.Value.TryGetValue(nombre, out serie) ? serie : new Dictionary<int, int>());
@@ -295,7 +284,7 @@ public static partial class ExperienciaQueries
     }
 
     private static void Poner(Dictionary<string, Dictionary<string, Dictionary<int, int>>> series,
-                              List<Volumen> filas, string total, string permisos)
+                              List<Volumen> filas, string total)
     {
         foreach (var v in filas)
         {
@@ -307,7 +296,6 @@ public static partial class ExperienciaQueries
                 series[v.Llave] = c;
             }
             Sumar(Serie(c, total), v.Periodo, v.Ti);
-            if (v.TiPermisos > 0) Sumar(Serie(c, permisos), v.Periodo, v.TiPermisos);
         }
     }
 

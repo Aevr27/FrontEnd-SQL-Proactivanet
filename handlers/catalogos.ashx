@@ -7,7 +7,8 @@
 // (cargarCatalogos -> obtenerJSON('catalogos.ashx')), y espera:
 //
 //     { "grupos": ["...", "..."], "tecnicos": ["...", "..."],
-//       "gruposCall": ["...", "..."], "tecnicosCall": ["...", "..."] }
+//       "gruposCall": ["...", "..."], "tecnicosCall": ["...", "..."],
+//       "servicios": [{ "servicio": "...", "nombre": "..." }] }
 //
 // Las dos primeras listas son las de SIEMPRE y no cambian: son los filtros
 // del tablero de SLA. Las dos que terminan en 'Call' son el subconjunto del
@@ -46,12 +47,23 @@ public class Catalogos : IHttpHandler
             // esta y las listas de SLA no cambian ni un valor.
             var call = DashboardCatalogos.CallCenter();
 
+            // El filtro de Servicio es opcional: si su catalogo falla, el
+            // tablero carga igual con la lista vacia (el resto no depende de el).
+            object servicios;
+            try { servicios = DashboardCatalogos.Servicios(); }
+            catch (Exception ex)
+            {
+                DashboardHandler.Registrar("catalogos.ashx", ex);
+                servicios = new List<Dictionary<string, object>>();
+            }
+
             return new Dictionary<string, object>
             {
                 { "grupos",       sla["grupos"] },
                 { "tecnicos",     sla["tecnicos"] },
                 { "gruposCall",   call["grupos"] },
                 { "tecnicosCall", call["tecnicos"] },
+                { "servicios",    servicios },
             };
         });
     }

@@ -5,8 +5,9 @@
 // TiATiExperienciaSmoke.js prueba la pestana con datos inventados, pero no
 // ejecuta el SQL; el arnes de Docker que lo hacia no esta en este
 // repositorio. Esta prueba cubre ese hueco con una semilla escrita a mano:
-// cada ticket lleva la clase que la regla le debe dar (0 no, 1 si, 2 si y de
-// permisos), asi que la verdad no es una segunda copia de la regla.
+// cada ticket lleva la clase que la regla le debe dar (0 no, 1 si), asi que
+// la verdad no es una segunda copia de la regla. Los de OAT y de permisos van
+// con 0: la rama de OAT del 89 se quito a proposito (ver TicketTIaTI.cs).
 //
 // LIMITE DECLARADO: fn_NormalizaCategoria, fn_CategoriaC1 y
 // vw_TicketsSlotsBase son las de VolumenTiposVistasSqlLocalDbSmoke.cs (copia
@@ -19,9 +20,9 @@
 //   X1 el export (ConsultaExport) trae la columna 27 "TiATi" (indice 26, el
 //      que lee LeerTicketsExport) con la clase esperada de cada ticket;
 //   X2 LeerTIaTI (el volumen de experiencia_ti.ashx) por SLOT y por mes:
-//      Ti y TiPermisos por categoria = la semilla;
+//      Ti por categoria = la semilla;
 //   X3 Predicado sobre las columnas de los automatizados: Todos no agrega
-//      nada; SinTI deja solo la clase 0; dejando permisos, todo menos la 1;
+//      nada; SinTI deja solo la clase 0;
 //   X4 Quita (C#, la del export) decide lo mismo que Predicado (SQL).
 //
 // Compilar y correr desde la raiz del repo (PowerShell):
@@ -163,25 +164,18 @@ SELECT t.CodigoTicket, t.Tipo, t.Categoria, t.Cliente, t.Tienda FROM dbo.Tickets
         add(TI, "Petición de Servicio", "Soriana", "123 Centro", 1, "S-Servicios TI aunque lo notifique una tienda", 0, nov);
         add(TI, "Peticion de Servicio", null, null, 1, "S-Servicios TI, tipo sin tilde", 0, nov);
         add("/s-servicios ti/Otro", " PETICION DE SERVICIO ", null, null, 1, "C1 y tipo sin mayusculas y con espacios", 0, nov);
+        add(TI, "Petición de Servicio", "OAT", null, 1, "S-Servicios TI del cliente OAT sigue contando", 0, nov);
         add(TI, "Incidencia", "OAT", null, 0, "incidencia de S-Servicios TI", 0, nov);
         add(TI, "SorIA Peticiones", "OAT", null, 0, "SorIA Peticiones no cuenta", 0, nov);
-        add(RED, "Petición de Servicio", "OAT", @"SORIANA\jperez", 1, "OAT con cuenta de dominio", 0, nov);
-        add(RED, "Petición de Servicio", "Cliente oat Norte", "Perez, Ana", 1, "cliente que contiene oat, persona", 0, nov);
-        add(RED, "Petición de Servicio", "OAT", null, 1, "OAT sin tienda (NULL no es tienda)", 0, nov);
-        add(RED, "Petición de Servicio", "OAT", "Cadena Sur", 1, "'Cadena' no es Cad[ 0-9]", 0, nov);
-        add(RED, "Petición de Servicio", "OAT", "123 Tienda", 0, "OAT de tienda (numero)", 0, nov);
-        add(RED, "Petición de Servicio", "OAT", "City Club 45", 0, "OAT de City Club", 0, nov);
-        add(RED, "Petición de Servicio", "OAT", "Cedis Monterrey", 0, "OAT de CEDIS", 0, nov);
-        add(RED, "Petición de Servicio", "OAT", "Cad 3", 0, "OAT de CAD", 0, nov);
-        add(RED, "Petición de Servicio", "OAT", "Oficina 7", 0, "digito sin '\\' cuenta como tienda", 0, nov);
-        add(RED, "Petición de Servicio", null, @"SORIANA\x", 0, "cliente NULL no es OAT", 0, nov);
+        add(RED, "Petición de Servicio", "OAT", @"SORIANA\jperez", 0, "OAT con cuenta de dominio ya no cuenta", 0, nov);
+        add(RED, "Petición de Servicio", "Cliente oat Norte", "Perez, Ana", 0, "cliente que contiene oat ya no cuenta", 0, nov);
+        add(RED, "Petición de Servicio", "OAT", null, 0, "OAT sin tienda ya no cuenta", 0, nov);
+        add(RED, "Petición de Servicio", "OAT", "123 Tienda", 0, "OAT de tienda", 0, nov);
         add(RED, "Petición de Servicio", "Soriana", @"SORIANA\x", 0, "otro cliente", 0, nov);
-        add(PERM, "Petición de Servicio", "OAT", @"SORIANA\x", 2, "permisos por OAT", 0, nov);
-        add(PERM, "Petición de Servicio", "OAT", null, 2, "permisos por OAT sin tienda", 0, nov);
-        add(PERM, "Petición de Servicio", "OAT", "123", 0, "permisos de tienda", 0, nov);
-        add(PERM, "Incidencia", "OAT", null, 0, "incidencia de permisos", 0, nov);
+        add(PERM, "Petición de Servicio", "OAT", @"SORIANA\x", 0, "permisos por OAT ya no cuenta", 0, nov);
+        add(PERM, "Petición de Servicio", "OAT", null, 0, "permisos por OAT sin tienda ya no cuenta", 0, nov);
         add(TI, "Petición de Servicio", null, null, 1, "SLOT 1 / octubre", 1, oct);
-        add(PERM, "Petición de Servicio", "OAT", null, 2, "SLOT 1 / octubre, permisos", 1, oct);
+        add(PERM, "Petición de Servicio", "OAT", null, 0, "SLOT 1 / octubre, permisos", 1, oct);
         return s;
     }
 
@@ -264,14 +258,14 @@ SELECT t.CodigoTicket, t.Tipo, t.Categoria, t.Cliente, t.Tienda FROM dbo.Tickets
             {
                 var tp = f.GetType();
                 var llave = tp.GetField("Periodo").GetValue(f) + "|" + tp.GetField("Llave").GetValue(f);
-                obtenido.Add(llave, tp.GetField("Ti").GetValue(f) + "/" + tp.GetField("TiPermisos").GetValue(f));
+                obtenido.Add(llave, Convert.ToString(tp.GetField("Ti").GetValue(f), CultureInfo.InvariantCulture));
             }
             var esperado = new SortedDictionary<string, string>(StringComparer.Ordinal);
             foreach (var g in semilla.Where(t => t.Clase != 0)
                                      .GroupBy(t => (porMes ? t.Fecha.Month : t.Slot) + "|" + t.Cat.Trim()))
-                esperado.Add(g.Key, g.Count() + "/" + g.Count(t => t.Clase == 2));
+                esperado.Add(g.Key, g.Count().ToString(CultureInfo.InvariantCulture));
             Func<SortedDictionary<string, string>, string> txt = d => string.Join("; ", d.Select(kv => kv.Key + "=" + kv.Value));
-            Chk("X2 " + (porMes ? "mes" : "SLOT") + ": Ti/TiPermisos por categoria", txt(esperado), txt(obtenido));
+            Chk("X2 " + (porMes ? "mes" : "SLOT") + ": Ti por categoria", txt(esperado), txt(obtenido));
         }
     }
 
@@ -283,7 +277,7 @@ SELECT t.CodigoTicket, t.Tipo, t.Categoria, t.Cliente, t.Tienda FROM dbo.Tickets
             using (var cmd = new SqlCommand())
             {
                 cmd.Connection = cn;
-                var p = TicketTIaTI.Predicado(cmd, modo, "b.Tipo", "dbo.fn_CategoriaC1(b.Categoria)", "b.Cliente", "b.Tienda");
+                var p = TicketTIaTI.Predicado(cmd, modo, "b.Tipo", "dbo.fn_CategoriaC1(b.Categoria)");
                 if (modo == TicketTIaTI.Modo.Todos)
                     Chk("X3 Todos no agrega predicado ni parametros", "|0", p + "|" + cmd.Parameters.Count);
                 cmd.CommandText = "SELECT b.CodigoTicket FROM dbo.vw_Dash_ProductividadBase AS b WHERE 1 = 1" + p +
@@ -296,7 +290,7 @@ SELECT t.CodigoTicket, t.Tipo, t.Categoria, t.Cliente, t.Tienda FROM dbo.Tickets
                 Chk("X3/X4 " + modo + ": Predicado (SQL) deja lo mismo que Quita (C#)", porCs, porSql);
             }
         }
-        Chk("X3 la semilla tiene de las tres clases", "True|True|True",
-            semilla.Any(t => t.Clase == 0) + "|" + semilla.Any(t => t.Clase == 1) + "|" + semilla.Any(t => t.Clase == 2));
+        Chk("X3 la semilla tiene de las dos clases", "True|True",
+            semilla.Any(t => t.Clase == 0) + "|" + semilla.Any(t => t.Clase == 1));
     }
 }

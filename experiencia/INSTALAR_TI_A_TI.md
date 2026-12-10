@@ -8,19 +8,20 @@ Funciona como «Sin proveedores» de SLA.
 
 ## Qué quita
 
-La misma regla de la página «Camino a 7,000» (el `89_mapa_reduccion.sql` v2,
-que decidió el dueño; ese script no está en este repositorio). La regla del
-sitio vive en `App_Code/TicketTIaTI.cs`. Son **peticiones de
-servicio** (las SorIA Peticiones no) que cumplen una de dos condiciones:
+Las **peticiones de servicio** (las SorIA Peticiones no) del servicio
+**S-Servicios TI**, las notifique quien las notifique. La regla vive en
+`App_Code/TicketTIaTI.cs`.
 
-- son del servicio **S-Servicios TI**, las notifique quien las notifique;
-- son del cliente **OAT** y **no las notifica una tienda**. «Tienda» es la
-  regla de sitio del 89: empieza con número, City Club, Cedis o Cad, o trae
-  algún dígito y ninguna `\` (las cuentas de dominio la llevan). CEDIS y
-  City Club se quedan.
+Desde el 2026-12-10 **no** es la misma regla de la página «Camino a 7,000»
+(`89_mapa_reduccion.sql` v2, que no está en este repositorio). El 89 también
+quita las del cliente **OAT** que no notifica una tienda; Experiencia las deja
+en el volumen. Con ellas se quedan también las de **S-Acceso Aplicaciones -
+Permisos**, que solo se quitaban por ser de OAT.
 
-Las de **S-Acceso Aplicaciones - Permisos** que cumplen la regla se quitan
-igual que las demás: no hay opción para dejarlas.
+El resumen precalculado (`sql/50`, no aplicado) todavía calcula con la regla
+con OAT. Si se activa (`Experiencia.Resumen = 1`), el sitio ve que la regla no
+coincide y lee en vivo. Para usarlo hay que regenerar `sql/50` y sus scripts
+de `sql/diag/qa_*` con la regla nueva.
 
 Cómo se comporta en la pantalla:
 
@@ -90,9 +91,8 @@ respaldo (sin handler), el botón no aparece.
 - `tools/tests/TiATiExperienciaSmoke.js` (node). Con datos inventados prueba
   el volumen con y sin el botón, el tipo de registro, el modo Mes,
   que nada quede negativo, que todo vuelva igual al apagarlo, lo que se pide
-  al servidor, «Limpiar» y la vuelta a la pestaña. Si `89_mapa_reduccion.sql`
-  está junto a la raíz del repositorio, compara las constantes de la regla
-  contra las del 89; si no, ese caso sale como SKIP.
+  al servidor, «Limpiar» y la vuelta a la pestaña. También comprueba que la
+  regla del sitio ya no tenga la parte de OAT.
 - `tools/tests/TiATiSqlLocalDbSmoke.cs` (LocalDB, base desechable). Corre
   el SQL del sitio sobre tickets escritos a mano, cada uno con la clase que
   la regla le debe dar: la columna del export, la lectura de

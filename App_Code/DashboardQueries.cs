@@ -123,6 +123,10 @@ public static class DashboardQueries
         // ExperienciaQueries.Automatizados; Desde() no lo lee, asi que SLA
         // no lo ofrece. Todos = el SQL de siempre.
         public TicketTIaTI.Modo TIaTI = TicketTIaTI.Modo.Todos;
+        // Servicio (dbo.CatServicioCorreo.Servicio), por la misma relacion
+        // ticket-servicio de la pestana Servicios (ver PredicadoServicios).
+        // Vacio = "Todos", que es exactamente el SQL de antes.
+        public List<string> Servicios = new List<string>();
 
         public static Filtros Desde(HttpRequest request)
         {
@@ -136,6 +140,7 @@ public static class DashboardQueries
             f.Tecnicos = new TecnicoFiltro(request.QueryString["tecnicos"]);
             f.SinProveedores = GrupoProveedor.Excluir(request);
             f.TiposRegistro = TipoRegistroSla.Desde(request);
+            f.Servicios = Partir(request.QueryString["servicios"], '|');
             return f;
         }
     }
@@ -209,7 +214,8 @@ public static class DashboardQueries
         comunes += EnLista(cmd, "LTRIM(RTRIM(b.Tipo))", "tr", f.TiposRegistro);
         // El C1 con la misma funcion que las vistas base del volumen, como ya
         // hace ConcentracionQueries con fn_CategoriaC1C2.
-        comunes += TicketTIaTI.Predicado(cmd, f.TIaTI, "b.Tipo", "dbo.fn_CategoriaC1(b.Categoria)", "b.Cliente", "b.Tienda");
+        comunes += TicketTIaTI.Predicado(cmd, f.TIaTI, "b.Tipo", "dbo.fn_CategoriaC1(b.Categoria)");
+        comunes += PredicadoServicios(cmd, f.Servicios);
 
         string solucion = "b.FechaFirmaSolucion >= @FechaInicio"
                         + " AND b.FechaFirmaSolucion < DATEADD(DAY, 1, @FechaFin)" + comunes;
@@ -217,6 +223,27 @@ public static class DashboardQueries
         rechazados = solucion + " AND b.Estado = N'Rechazada'";
         porRegistro = "b.FechaRegistro >= @FechaInicio"
                     + " AND b.FechaRegistro < DATEADD(DAY, 1, @FechaFin)" + comunes;
+    }
+
+    /* El servicio se resuelve desde b.Categoria con la MISMA regla de
+       prefijos que dbo.vw_ServicioTickets (la ruta ES el prefijo o cuelga de
+       el), no consultando la vista: su JOIN llama fn_RutaServicio por cada
+       ticket de vw_Tickets sin indice, y en QA el EXISTS contra ella costaba
+       7.6 s por consulta contra 0.8 s asi. Mismos tickets por servicio,
+       verificado en QA (sql/diag/diag_66b_filtro_servicio.sql, 2026-12-10).
+       Si cambia el JOIN de la vista, cambiar este tambien.
+       EXISTS y no JOIN: un ticket con dos servicios no se cuenta dos veces,
+       y con el filtro vacio no se agrega nada (mismo texto SQL de siempre,
+       mismo plan, misma llave de cache). */
+    internal static string PredicadoServicios(SqlCommand cmd, List<string> servicios)
+    {
+        if (servicios == null || servicios.Count == 0) return "";
+        var enLista = EnLista(cmd, "LTRIM(RTRIM(svc.Servicio))", "sv", servicios);
+        return " AND EXISTS (SELECT 1 FROM (SELECT Ruta = dbo.fn_RutaServicio(b.Categoria)) AS svr"
+             + " JOIN dbo.CatServicioCategoria AS svp ON svr.Ruta = svp.PrefijoCategoria"
+             + " OR LEFT(svr.Ruta, LEN(svp.PrefijoCategoria + N'|')) = svp.PrefijoCategoria + N'/'"
+             + " JOIN dbo.CatServicioCorreo AS svc ON svc.Servicio = svp.Servicio AND svc.Habilitado = 1"
+             + enLista + ")";
     }
 
     /* CUENTAS QUE NO SON PERSONAS (dbo.CatCuentaNoPersona, 04_dashboard_sla.sql).

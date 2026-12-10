@@ -967,6 +967,22 @@
           <input type="file" id="admRca" aria-describedby="admRcaNota">
           <small class="ini-motivo" id="admRcaNota">El archivo no se sube.</small>
         </div>
+        <!-- "¿Cuenta con RCA?" de un Problem: se guarda con el alta en
+             dbo.Problem.RCA / RCA_Explicacion (sql/66). Solo se ofrece si el
+             registro dice rca_problem y el Tipo es Problem
+             (iniciativa-admin.js, pintarRcaAlta); el servidor lo revalida. -->
+        <div class="ini-campo" id="admRcaCuentaCampo" hidden>
+          <label for="admRcaCuenta">¿Cuenta con RCA?</label>
+          <select id="admRcaCuenta">
+            <option value="">— Elige —</option>
+            <option value="Si">Sí</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div class="ini-campo" id="admRcaMotivoCampo" hidden>
+          <label for="admRcaExplicacion">Motivo por el cual no se recibió el RCA (opcional)</label>
+          <textarea id="admRcaExplicacion" rows="3" maxlength="2000"></textarea>
+        </div>
       </section>
     </div>
 
@@ -1016,6 +1032,7 @@
 <script src="cambios-recientes.js"></script>
 <script src="historial-peticiones.js"></script>
 <script src="acuse-iniciativa.js"></script>
+<script src="rca-problem.js"></script>
 <script src="iniciativas.js"></script>
 <script>
 // El rol tambien decide los botones de ADM que se pintan dentro del detalle,

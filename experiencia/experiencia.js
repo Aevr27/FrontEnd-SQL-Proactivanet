@@ -318,15 +318,14 @@ const TIPOS_REGISTRO={todos:'Todos', inc:'Incidentes', req:'Requerimientos'};
 const CAMPOS_VOL=['vol_slot','vol_mes','vol_actual','vol_anterior','delta',
   'vol_actual_mes','vol_anterior_mes','delta_mes'];
 // ---- Sin TI a TI [TI] ----
-// Los requerimientos de TI a TI (App_Code/TicketTIaTI.cs, la regla de Camino
-// a 7,000) llegan aparte, de handlers/experiencia_ti.ashx: por categoria
+// Los requerimientos de TI a TI (la regla: App_Code/TicketTIaTI.cs) llegan
+// aparte, de handlers/experiencia_ti.ashx: por categoria
 // (categorias y categorias_v2, con las mismas llaves) y periodo, cuantos son.
 // Con el boton, camposVolumenTipo los resta del volumen de cada categoria,
 // asi que todo lo que lee esos campos -KPIs, graficas, tablas, historico,
 // pronostico- se mueve junto. Solo son peticiones: con "Incidentes" no restan
-// nada. Los de permisos son TI a TI como los demas: no hay opcion para
-// dejarlos.
-//   sin       se estan restando ahora. Solo puede ser true con datos: hasta
+// nada.
+//   sin      se estan restando ahora. Solo puede ser true con datos: hasta
 //             que llegan (o si fallan) el volumen va completo
 //   datos     la respuesta del handler; estado: pendiente | listo | error
 //             | respaldo
@@ -3336,7 +3335,7 @@ const grpTi=document.getElementById('grpTiATi'), btnTi=document.getElementById('
 // La regla en palabras, con los nombres que manda el servidor (TicketTIaTI).
 function reglaTIaTI(){
   const r=(tiATi.datos && tiATi.datos.regla) || {};
-  return {servicio:r.servicio_ti||'S-Servicios TI', cliente:r.cliente||'OAT'};
+  return {servicio:r.servicio_ti||'S-Servicios TI'};
 }
 function pintarTIaTI(agg){
   if(!grpTi) return;
@@ -3355,7 +3354,7 @@ function pintarTIaTI(agg){
     ? (tiATi.estado==='error' ? 'No se pudo consultar cuántos son de TI a TI' : 'Consultando cuántos son de TI a TI…')
     : tiATi.sin ? 'Volver a incluirlos'
     : `Quitar de toda la pestaña los ${FMT(n)} requerimientos de TI a TI del periodo: peticiones de servicio de `+
-      `${r.servicio} y las del cliente ${r.cliente} que no pide una tienda.`;
+      `${r.servicio}.`;
   // Mientras llegan los datos las cifras van completas (mas altas que la
   // vista por omision): se avisa para que no se lean como definitivas.
   const calculando=TI_SIN_POR_OMISION && !tiATi.sin && tiATi.estado==='pendiente';
@@ -3366,10 +3365,8 @@ function pintarTIaTI(agg){
   else if(tiATi.sin) notaTi.innerHTML=
     `<b>Sin TI a TI:</b> se quitaron ${FMT(n)} tickets de este periodo, con los filtros de arriba, de todas las `+
     `tarjetas, gráficas y tablas de la pestaña (también de los cierres de incidentes masivos y de la descarga). Son las `+
-    `peticiones de servicio de <b>${esc(r.servicio)}</b>, las notifique quien las notifique, y las del cliente `+
-    `<b>${esc(r.cliente)}</b> que no pide una tienda; CEDIS y City Club se quedan. `+
-    `Es la misma regla de «Camino a 7,000». No cambian Tickets Reduce, % Efectividad Reducción ni las listas de `+
-    `iniciativas.`;
+    `peticiones de servicio de <b>${esc(r.servicio)}</b>, las notifique quien las notifique. `+
+    `No cambian Tickets Reduce, % Efectividad Reducción ni las listas de iniciativas.`;
 }
 // Cambia el boton y rehace el volumen. true si cambio algo.
 function ponerTIaTI(sin){

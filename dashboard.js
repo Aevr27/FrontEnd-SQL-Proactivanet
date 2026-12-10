@@ -972,6 +972,10 @@ const TableroSla = (function () {
     // del nombre, asi que la lista se separa con | y el SP la parte con | (ver
     // dbo.fn_Dash_SplitListPipe). Grupos sigue con coma: ninguno la contiene.
     if (tecnicos.length) p.set('tecnicos', tecnicos.join('|'));
+    // Codigos de servicio, con | como tecnicos: el servidor parte por | y
+    // una Descripcion puede llevar coma (el codigo es lo que viaja).
+    const servicios = seleccionados('f-servicios');
+    if (servicios.length) p.set('servicios', servicios.join('|'));
     return p;
   }
 
@@ -994,6 +998,7 @@ const TableroSla = (function () {
     const p = paramsFiltros();
     p.delete('grupos');
     p.delete('proveedores');   // igual que grupos: una llamada no tiene grupo
+    p.delete('servicios');     // ni servicio: es del ticket
     ponerTecnicosCall(p);
     const campanas = seleccionados('f-campanas');
     if (campanas.length) p.set('campanas', campanas.join(','));
@@ -1476,6 +1481,23 @@ const TableroSla = (function () {
     if (cambio) programarCarga();
   }
 
+  /* Servicio: codigo como valor y Descripcion como texto, asi que no pasa
+     por Catalogos.llenar (valor = texto). Se llena una vez al llegar el
+     catalogo, conservando lo ya elegido. Sin catalogo (servidor viejo o
+     error) el campo se retira: un filtro vacio no filtraria nada. */
+  function llenarServicios(lista) {
+    const sel = document.getElementById('f-servicios');
+    if (!sel) return;
+    const items = Array.isArray(lista) ? lista.filter(x => x && x.servicio) : [];
+    const antes = new Set(seleccionados('f-servicios'));
+    sel.innerHTML = items.map(x =>
+      `<option value="${escapeAttr(String(x.servicio))}"${antes.has(String(x.servicio)) ? ' selected' : ''}>` +
+      `${escapeHtml(String(x.nombre ?? x.servicio))}</option>`).join('');
+    const campo = sel.closest('.campo-servicios');
+    if (campo) campo.dataset.sinCatalogo = items.length ? '' : '1';
+    if (campo && !items.length) campo.hidden = true;
+  }
+
   async function cargarCatalogos() {
     const cat = await obtenerJSON('catalogos.ashx');
     catalogos = {
@@ -1487,6 +1509,7 @@ const TableroSla = (function () {
       // filtro de Grupos no existe en el Call Center.
       tecnicosCall: cat.tecnicosCall ?? cat.tecnicos ?? [],
     };
+    llenarServicios(cat.servicios);
     // El catalogo llega despues del primer pintado: si para entonces la barra
     // ya esta en el Call Center, tiene que nacer acotada.
     aplicarCatalogos();
@@ -2947,6 +2970,7 @@ const TableroSla = (function () {
     const p = paramsFiltros();
     p.delete('grupos');
     p.delete('proveedores');   // Call Center: sin grupo del ticket
+    p.delete('servicios');
     ponerTecnicosCall(p);
     p.set('top', String(TOPE_CARGA));
     return p;
@@ -3244,6 +3268,9 @@ const TableroSla = (function () {
       avisos.push('no la acota el filtro de Grupos');
     }
     if (seleccionados('f-tecnicos').length) avisos.push('no la acota el filtro de Tecnicos');
+    if (seleccionados('f-servicios').length && !usados.includes('Servicios')) {
+      avisos.push('no la acota el filtro de Servicio');
+    }
     return avisos;
   }
 
@@ -3788,6 +3815,7 @@ const TableroSla = (function () {
     document.getElementById('btn-limpiar').addEventListener('click', () => {
       document.getElementById('f-grupos').selectedIndex = -1;
       document.getElementById('f-tecnicos').selectedIndex = -1;
+      document.getElementById('f-servicios').selectedIndex = -1;
       document.getElementById('f-campanas').selectedIndex = -1;
       ponerProveedores(false);
       // "Limpiar" deja el tablero como recien abierto: sin SLOT, sin cross
@@ -3849,9 +3877,9 @@ const TableroSla = (function () {
         programarCarga();
       });
     });
-    // Grupos, tecnicos y campanas: el multi-select propio emite `change` sobre
+    // Grupos, tecnicos, servicios y campanas: el multi-select propio emite `change` sobre
     // el <select> original, asi que basta con escucharlo aqui.
-    ['f-grupos', 'f-tecnicos', 'f-campanas'].forEach(id => {
+    ['f-grupos', 'f-tecnicos', 'f-servicios', 'f-campanas'].forEach(id => {
       document.getElementById(id).addEventListener('change', programarCarga);
     });
     // Todos / Sin proveedores: cada clic cambia al otro estado y recarga.
@@ -4403,6 +4431,17 @@ const TableroIncidentes = moduloEmbebido({
   refresco: refrescoDe('TableroIncidentesModulo'),
 });
 
+/* Productividad: sin refresco automatico; los KPIs se calculan al consultar
+   y pueden tardar (hasta 120 s), asi que solo se piden a mano. */
+const TableroProductividad = moduloEmbebido({
+  nombre: 'Productividad',
+  base: 'productividad/',
+  id: 'tab-productividad',
+  pagina: 'productividad.html',
+  hoja: 'productividad.css',
+  guion: 'productividad.js',
+});
+
 /* =======================================================================
    Pestanas de SLA y Call Center: un solo tablero en dos vistas
    -----------------------------------------------------------------------
@@ -4471,6 +4510,9 @@ function adoptarControlesSla(idTab) {
   // Todos / Sin proveedores es del grupo del ticket: mismo caso que Grupos.
   const proveedores = filtros.querySelector('.campo-proveedores');
   if (proveedores) proveedores.hidden = esCallCenter;
+  // Servicio es del ticket: mismo caso. Sin catalogo se queda oculto.
+  const servicios = filtros.querySelector('.campo-servicios');
+  if (servicios) servicios.hidden = esCallCenter || servicios.dataset.sinCatalogo === '1';
 
   /* Tecnicos: en el Call Center solo los que atienden telefono. */
   TableroSla.modoCallCenter(esCallCenter);
@@ -4507,6 +4549,7 @@ const MODULOS = {
   concentracion: TableroConcentracion,
   orquestacion: TableroOrquestacion,
   incidentes: TableroIncidentes,
+  productividad: TableroProductividad,
   call: pestanaSla('tab-call'),
   tablero: TableroExterno,
 };

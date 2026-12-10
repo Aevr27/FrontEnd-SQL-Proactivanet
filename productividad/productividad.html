@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<!--
+  productividad/productividad.html - KPIs de productividad (sql/67, sql/68).
+
+  Mismo contrato de montaje que incidentes/: pagina suelta y fuente de la
+  pestaña "Productividad" de dashboard.html (TableroProductividad). Ids con
+  prefijo "prd-" (productividad.js: $()).
+
+  Cada KPI lleva DOS marcas que no se mezclan: la preparacion del analisis de
+  Fase 0 (Listo / Parcial / Captura nueva / Bloqueado, prod.CatKpi) y la
+  calidad del dato del periodo (Completo / Parcial / Sin datos). Lo que no es
+  Listo se ve como provisional; nunca como validado. Las secciones que la
+  sesion no permite solo se esconden: cada procedimiento decide de nuevo con
+  @Actor (docs/PRODUCTIVIDAD.md).
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tickets Proactivanet — Productividad</title>
+  <script src="../assets/js/escape.js"></script>
+  <link rel="stylesheet" href="../assets/css/kpi.css">
+  <link rel="stylesheet" href="../assets/css/datos-info.css">
+  <script src="../assets/js/datos-info.js"></script>
+  <link rel="stylesheet" href="../assets/css/boton.css">
+  <link rel="stylesheet" href="../dashboard.css">
+  <link rel="stylesheet" href="productividad.css">
+</head>
+<body>
+<div class="wrap">
+  <div id="tab-productividad" class="maintab-content active">
+
+    <header class="top">
+      <div>
+        <h1>Productividad</h1>
+        <p class="prd-sub" id="prd-quien"></p>
+      </div>
+      <div class="acciones-top">
+        <div class="estado" id="prd-estado"></div>
+      </div>
+    </header>
+
+    <div class="prd-aviso prd-aviso-error" id="prd-error" role="alert" hidden>
+      <strong>No se pudo cargar Productividad.</strong>
+      <span id="prd-error-msg"></span>
+    </div>
+
+    <nav class="prd-secciones" id="prd-secciones" aria-label="Secciones de Productividad" hidden>
+      <button type="button" class="btn linea chico activo" data-seccion="kpis">Indicadores</button>
+      <button type="button" class="btn linea chico" data-seccion="registro">Mis actividades</button>
+      <button type="button" class="btn linea chico" data-seccion="disponibilidad" data-roles="SUPERVISOR,ADMIN" hidden>Turnos y ausencias</button>
+      <button type="button" class="btn linea chico" data-seccion="auditoria" data-roles="SUPERVISOR,ADMIN" hidden>Auditoría</button>
+      <button type="button" class="btn linea chico" data-seccion="periodos">Periodos cerrados</button>
+      <button type="button" class="btn linea chico" data-seccion="admin" data-roles="ADMIN,GERENCIA" hidden>Padrón y configuración</button>
+    </nav>
+
+    <!-- ============================================================ KPIs -->
+    <section id="prd-sec-kpis" class="prd-seccion">
+      <form class="card filtros prd-filtros" id="prd-filtros" autocomplete="off">
+        <div class="campo"><label for="prd-desde">Desde</label><input type="date" id="prd-desde" required></div>
+        <div class="campo"><label for="prd-hasta">Hasta</label><input type="date" id="prd-hasta" required></div>
+        <div class="campo">
+          <label for="prd-fuente">Incidentes (IM)</label>
+          <select id="prd-fuente">
+            <option value="AMBAS">Excel y sitio</option>
+            <option value="CRIT">Solo Excel histórico</option>
+            <option value="INC">Solo capturados en el sitio</option>
+          </select>
+        </div>
+        <div class="campo" id="prd-campo-persona" hidden>
+          <label for="prd-persona">Persona</label>
+          <select id="prd-persona"><option value="">Todas las que puedo ver</option></select>
+        </div>
+        <div class="campo prd-boton"><button type="submit" class="btn chico">Consultar</button></div>
+        <p class="prd-nota-filtros">Máximo 93 días. Los indicadores se calculan al consultar; un periodo cerrado se consulta en “Periodos cerrados”.</p>
+      </form>
+
+      <div class="card prd-leyenda">
+        <div>
+          <strong>Preparación</strong> (análisis del dato fuente):
+          <span class="prd-prep prd-prep-READY">Listo</span>
+          <span class="prd-prep prd-prep-PARTIAL">Parcial</span>
+          <span class="prd-prep prd-prep-NEW_CAPTURE">Captura nueva</span>
+          <span class="prd-prep prd-prep-BLOCKED">Bloqueado</span>
+        </div>
+        <div>
+          <strong>Calidad del periodo</strong>:
+          <span class="prd-cal prd-cal-COMPLETO">Completo</span>
+          <span class="prd-cal prd-cal-PARCIAL">Parcial</span>
+          <span class="prd-cal prd-cal-SIN_DATOS">Sin datos</span>
+        </div>
+        <p class="prd-nota">Solo un indicador <em>Listo</em> con calidad <em>Completo</em> se muestra sin la marca “Provisional”. Ninguna cifra provisional está validada por la dirección.</p>
+      </div>
+
+      <div class="prd-aviso prd-aviso-info" id="prd-contexto" hidden></div>
+      <div id="prd-areas"></div>
+
+      <details class="card prd-plegable" id="prd-detalle-caja" hidden>
+        <summary>Detalle diario de utilización</summary>
+        <div class="prd-tabla-caja">
+          <table id="prd-detalle">
+            <thead><tr>
+              <th>Persona</th><th>Fecha</th><th>Rol</th><th class="num">Tickets</th><th class="num">Sin estándar propio</th>
+              <th class="num">Min. tickets</th><th class="num">Llamadas</th><th class="num">Min. llamada</th><th class="num">Min. post-llamada</th>
+              <th class="num">Min. actividades</th><th class="num">Min. disponibles</th><th>Disponibilidad</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
+
+      <details class="card prd-plegable" id="prd-estandares-caja" hidden>
+        <summary>Estándares de minutos usados</summary>
+        <table id="prd-estandares-usados">
+          <thead><tr><th>Categoría</th><th class="num">Minutos</th><th class="num">Tickets</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </details>
+
+      <details class="card prd-plegable" id="prd-sinalias-caja" hidden>
+        <summary>Técnicos sin persona en el padrón</summary>
+        <p class="prd-nota">Sus tickets no cuentan para nadie hasta que se dé de alta su alias TECNICO.</p>
+        <table id="prd-sinalias">
+          <thead><tr><th>Técnico (Proactivanet)</th><th>Grupo</th><th class="num">Tickets</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </details>
+    </section>
+
+    <!-- ======================================================= Registro -->
+    <section id="prd-sec-registro" class="prd-seccion" hidden>
+      <div class="card" id="prd-alta-caja">
+        <h3>Registrar actividad</h3>
+        <p class="prd-nota" id="prd-alta-sin-rol" hidden>Tu cuenta no tiene un rol de negocio vigente en el padrón; pídelo al administrador de Productividad.</p>
+        <form id="prd-alta" class="prd-form" autocomplete="off">
+          <div class="campo"><label for="prd-a-fecha">Fecha</label><input type="date" id="prd-a-fecha" required></div>
+          <div class="campo prd-ancho">
+            <label for="prd-a-codigo">Actividad</label>
+            <select id="prd-a-codigo" required><option value="">Elige…</option></select>
+          </div>
+          <div class="campo prd-dur"><label for="prd-a-inicio">Inicio</label><input type="time" id="prd-a-inicio" step="900"></div>
+          <div class="campo prd-dur"><label for="prd-a-fin">Fin</label><input type="time" id="prd-a-fin" step="900"></div>
+          <div class="campo"><label for="prd-a-cantidad" id="prd-a-unidad">Cantidad</label><input type="number" id="prd-a-cantidad" min="0.01" step="0.01" value="1"></div>
+          <div class="campo prd-ancho"><label for="prd-a-folio" id="prd-a-evidencia">Evidencia</label><input id="prd-a-folio" maxlength="400"></div>
+          <div class="campo prd-inc" hidden>
+            <label for="prd-a-inc-fuente">Origen del incidente</label>
+            <select id="prd-a-inc-fuente"><option value="">—</option><option value="CRIT">Excel histórico</option><option value="INC">Sitio</option></select>
+          </div>
+          <div class="campo prd-inc" hidden><label for="prd-a-inc-id">Id del incidente</label><input type="number" id="prd-a-inc-id" min="1"></div>
+          <div class="campo prd-agente" hidden>
+            <label for="prd-a-agente">Agente</label>
+            <select id="prd-a-agente"><option value="">Elige…</option></select>
+          </div>
+          <div class="campo prd-ancho"><label for="prd-a-detalle">Detalle de la evidencia</label><input id="prd-a-detalle" maxlength="200"></div>
+          <div class="campo prd-ancho"><label for="prd-a-comentario">Comentario (solo lo ven tú, tu supervisor y el administrador)</label><input id="prd-a-comentario" maxlength="280"></div>
+          <div class="campo prd-boton"><button type="submit" class="btn chico">Guardar</button></div>
+        </form>
+        <p class="prd-nota">Bloques de 15 minutos. Se puede registrar hasta dos meses atrás; después de 24 h queda marcada como tardía.</p>
+        <div class="prd-aviso prd-aviso-info" id="prd-alta-msg" role="status" hidden></div>
+      </div>
+
+      <div class="card">
+        <div class="prd-cab">
+          <h3>Actividades</h3>
+          <span class="prd-nota">Del periodo elegido en Indicadores.</span>
+        </div>
+        <div class="prd-tabla-caja">
+          <table id="prd-actividades">
+            <thead><tr>
+              <th>Persona</th><th>Fecha</th><th>Horario</th><th>Actividad</th><th class="num">Cant.</th><th>Evidencia</th>
+              <th>Validez</th><th>Comentario</th><th></th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================= Disponibilidad -->
+    <section id="prd-sec-disponibilidad" class="prd-seccion" hidden>
+      <div class="card">
+        <h3>Turno</h3>
+        <form id="prd-turno" class="prd-form" autocomplete="off">
+          <div class="campo"><label for="prd-t-persona">Persona</label><select id="prd-t-persona" class="prd-sel-persona" required></select></div>
+          <div class="campo"><label for="prd-t-desde">Desde</label><input type="date" id="prd-t-desde" required></div>
+          <div class="campo"><label for="prd-t-hasta">Hasta</label><input type="date" id="prd-t-hasta" required></div>
+          <div class="campo"><label for="prd-t-dias">Días (L a D, 1 = trabaja)</label><input id="prd-t-dias" value="1111100" pattern="[01]{7}" maxlength="7" required></div>
+          <div class="campo"><label for="prd-t-inicio">Entrada</label><input type="time" id="prd-t-inicio"></div>
+          <div class="campo"><label for="prd-t-fin">Salida</label><input type="time" id="prd-t-fin"></div>
+          <div class="campo prd-ancho"><label for="prd-t-motivo">Motivo (si cambia días ya capturados)</label><input id="prd-t-motivo" maxlength="500"></div>
+          <div class="campo prd-boton"><button type="submit" class="btn chico">Guardar turno</button></div>
+        </form>
+        <p class="prd-nota">Sin entrada ni salida = descanso esos días.</p>
+      </div>
+      <div class="card">
+        <h3>Ausencia</h3>
+        <form id="prd-ausencia" class="prd-form" autocomplete="off">
+          <div class="campo"><label for="prd-u-persona">Persona</label><select id="prd-u-persona" class="prd-sel-persona" required></select></div>
+          <div class="campo">
+            <label for="prd-u-tipo">Tipo</label>
+            <select id="prd-u-tipo" required>
+              <option value="VACACIONES">Vacaciones</option><option value="INCAPACIDAD">Incapacidad</option>
+              <option value="PERMISO">Permiso</option><option value="CAPACITACION_RECIBIDA">Capacitación recibida</option>
+
+            </select>
+          </div>
+          <div class="campo"><label for="prd-u-inicio">Inicio</label><input type="datetime-local" id="prd-u-inicio" step="900" required></div>
+          <div class="campo"><label for="prd-u-fin">Fin</label><input type="datetime-local" id="prd-u-fin" step="900" required></div>
+          <div class="campo prd-ancho"><label for="prd-u-nota">Nota</label><input id="prd-u-nota" maxlength="200"></div>
+          <div class="campo prd-boton"><button type="submit" class="btn chico">Guardar ausencia</button></div>
+        </form>
+      </div>
+      <div class="prd-aviso prd-aviso-info" id="prd-disp-msg" role="status" hidden></div>
+      <div class="card">
+        <h3>Turnos del periodo</h3>
+        <div class="prd-tabla-caja"><table id="prd-turnos">
+          <thead><tr><th>Persona</th><th>Fecha</th><th>Entrada</th><th>Salida</th><th class="num">Minutos</th></tr></thead><tbody></tbody>
+        </table></div>
+        <h3>Ausencias del periodo</h3>
+        <div class="prd-tabla-caja"><table id="prd-ausencias">
+          <thead><tr><th>Persona</th><th>Tipo</th><th>Inicio</th><th>Fin</th><th>Nota</th><th></th></tr></thead><tbody></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ====================================================== Auditoria -->
+    <section id="prd-sec-auditoria" class="prd-seccion" hidden>
+      <div class="card">
+        <form id="prd-aud-form" class="prd-form" autocomplete="off">
+          <div class="campo"><label for="prd-aud-mes">Mes</label><input type="month" id="prd-aud-mes" required></div>
+          <div class="campo prd-boton"><button type="submit" class="btn linea chico">Ver muestra</button></div>
+          <div class="campo prd-boton" data-roles="ADMIN" hidden><button type="button" class="btn chico" id="prd-aud-generar">Generar muestra del mes</button></div>
+        </form>
+        <p class="prd-nota">Muestra al azar por persona y mes. Nadie revisa sus propias actividades. Por ahora el resultado NO cambia los indicadores (parámetro ACT.AUDITORIA.APLICA, decisión H6).</p>
+        <div class="prd-aviso prd-aviso-info" id="prd-aud-msg" role="status" hidden></div>
+        <div class="prd-tabla-caja"><table id="prd-auditoria">
+          <thead><tr><th>Persona</th><th>Fecha</th><th>Actividad</th><th>Evidencia</th><th>Resultado</th><th></th></tr></thead><tbody></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ======================================================= Periodos -->
+    <section id="prd-sec-periodos" class="prd-seccion" hidden>
+      <div class="card" data-roles="ADMIN" hidden>
+        <h3>Cerrar periodo</h3>
+        <form id="prd-cerrar" class="prd-form" autocomplete="off">
+          <div class="campo"><label for="prd-c-desde">Desde</label><input type="date" id="prd-c-desde" required></div>
+          <div class="campo"><label for="prd-c-hasta">Hasta</label><input type="date" id="prd-c-hasta" required></div>
+          <div class="campo prd-ancho"><label for="prd-c-motivo">Motivo</label><input id="prd-c-motivo" maxlength="500" required></div>
+          <div class="campo prd-boton"><button type="submit" class="btn chico">Cerrar</button></div>
+        </form>
+        <p class="prd-nota">Guarda los resultados de las tres fuentes de incidentes como corrida oficial. Volver a cerrar el mismo periodo la reemplaza; la anterior se conserva.</p>
+        <div class="prd-aviso prd-aviso-info" id="prd-cerrar-msg" role="status" hidden></div>
+      </div>
+      <div class="card">
+        <h3>Corridas</h3>
+        <div class="prd-tabla-caja"><table id="prd-periodos">
+          <thead><tr><th>Corrida</th><th>Desde</th><th>Hasta</th><th>Oficial</th><th>Motivo</th><th>Cerró</th><th></th></tr></thead><tbody></tbody>
+        </table></div>
+      </div>
+      <div id="prd-cerrado"></div>
+    </section>
+
+    <!-- ========================================================== Admin -->
+    <section id="prd-sec-admin" class="prd-seccion" hidden>
+      <div class="card" data-roles="ADMIN" hidden>
+        <h3>Cambiar el padrón</h3>
+        <form id="prd-adm" class="prd-form" autocomplete="off">
+          <div class="campo">
+            <label for="prd-adm-accion">Qué</label>
+            <select id="prd-adm-accion">
+              <option value="persona">Alta de persona</option>
+              <option value="alias">Alias (técnico, extensión, IM, owner)</option>
+              <option value="rol">Rol de negocio</option>
+              <option value="equipo">Supervisor</option>
+              <option value="estandar">Estándar de minutos</option>
+              <option value="parametro">Parámetro</option>
+            </select>
+          </div>
+          <div class="campo" data-para="alias rol equipo"><label for="prd-adm-persona">Persona</label><select id="prd-adm-persona" class="prd-sel-persona"></select></div>
+          <div class="campo" data-para="persona"><label for="prd-adm-cuenta">Cuenta (DOMINIO\cuenta)</label><input id="prd-adm-cuenta" maxlength="256"></div>
+          <div class="campo" data-para="persona"><label for="prd-adm-nombre">Nombre</label><input id="prd-adm-nombre" maxlength="200"></div>
+          <div class="campo" data-para="alias">
+            <label for="prd-adm-tipo">Tipo de alias</label>
+            <select id="prd-adm-tipo"><option>TECNICO</option><option>EXTENSION</option><option>NOMBRE_IM</option><option>OWNER_PRB</option></select>
+          </div>
+          <div class="campo prd-ancho" data-para="alias"><label for="prd-adm-valor">Valor (como viene en la fuente)</label><input id="prd-adm-valor" maxlength="255"></div>
+          <div class="campo" data-para="rol">
+            <label for="prd-adm-rol">Rol</label>
+            <select id="prd-adm-rol"><option value="">Sin rol</option><option>SD</option><option>EU</option><option>SUP</option><option>IM</option><option>PRB</option></select>
+          </div>
+          <div class="campo" data-para="equipo"><label for="prd-adm-supervisor">Supervisor</label><select id="prd-adm-supervisor" class="prd-sel-persona" data-vacio="Sin supervisor"></select></div>
+          <div class="campo prd-ancho" data-para="estandar"><label for="prd-adm-categoria">Categoría (vacío = todas)</label><input id="prd-adm-categoria" maxlength="500"></div>
+          <div class="campo" data-para="estandar"><label for="prd-adm-minutos">Minutos</label><input type="number" id="prd-adm-minutos" min="0.5" step="0.5"></div>
+          <div class="campo" data-para="estandar">
+            <label for="prd-adm-complejidad">Complejidad</label>
+            <select id="prd-adm-complejidad"><option value="">—</option><option>SENCILLO</option><option>ESTANDAR</option><option>COMPLEJO</option></select>
+          </div>
+          <div class="campo" data-para="parametro"><label for="prd-adm-clave">Clave</label><select id="prd-adm-clave"></select></div>
+          <div class="campo" data-para="parametro"><label for="prd-adm-pvalor">Valor (vacío = sin valor)</label><input id="prd-adm-pvalor" maxlength="200"></div>
+          <div class="campo" data-para="parametro"><label><input type="checkbox" id="prd-adm-validado"> Validado por la dirección</label></div>
+          <div class="campo" data-para="alias rol equipo estandar parametro"><label for="prd-adm-desde">Vigente desde</label><input type="date" id="prd-adm-desde"></div>
+          <div class="campo prd-ancho"><label for="prd-adm-motivo">Motivo</label><input id="prd-adm-motivo" maxlength="500" required></div>
+          <div class="campo prd-boton"><button type="submit" class="btn chico">Guardar</button></div>
+        </form>
+        <p class="prd-nota">Nada se borra ni se reescribe hacia atrás: cada cambio abre una vigencia nueva y queda en la bitácora.</p>
+        <div class="prd-aviso prd-aviso-info" id="prd-adm-msg" role="status" hidden></div>
+      </div>
+      <div class="card">
+        <h3>Padrón</h3>
+        <div class="prd-tabla-caja"><table id="prd-padron">
+          <thead><tr><th>Persona</th><th>Cuenta</th><th>Rol vigente</th><th>Supervisor</th><th>Alias vigentes</th></tr></thead><tbody></tbody>
+        </table></div>
+      </div>
+      <details class="card prd-plegable">
+        <summary>Estándares y parámetros</summary>
+        <h4>Estándares de minutos</h4>
+        <div class="prd-tabla-caja"><table id="prd-estandares">
+          <thead><tr><th>Categoría</th><th class="num">Minutos</th><th>Complejidad</th><th>Desde</th><th>Hasta</th><th>Motivo</th></tr></thead><tbody></tbody>
+        </table></div>
+        <h4>Parámetros</h4>
+        <div class="prd-tabla-caja"><table id="prd-parametros">
+          <thead><tr><th>Clave</th><th>Desde</th><th>Valor</th><th>Validado</th><th>Descripción</th><th>Motivo</th></tr></thead><tbody></tbody>
+        </table></div>
+      </details>
+      <details class="card prd-plegable">
+        <summary>Bitácora (últimos 200)</summary>
+        <div class="prd-tabla-caja"><table id="prd-eventos">
+          <thead><tr><th>Cuándo (UTC)</th><th>Quién</th><th>Qué</th><th>Detalle</th><th>Motivo</th></tr></thead><tbody></tbody>
+        </table></div>
+      </details>
+    </section>
+  </div>
+</div>
+<script src="productividad.js"></script>
+</body>
+</html>

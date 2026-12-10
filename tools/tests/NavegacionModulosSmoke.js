@@ -47,7 +47,7 @@ var GRUPOS = new Function('return ' + bloqueGrupos[1] + ';')();
 // es la resolucion del nombre, no los tableros.
 var MODULOS_FALSO = {
   sla: {}, backlog: {}, experiencia: {}, efectividad: {}, qa: {}, qare: {}, tecnicos: {},
-  analisis: {}, concentracion: {}, orquestacion: {}, incidentes: {}, call: {}, tablero: {},
+  analisis: {}, concentracion: {}, orquestacion: {}, incidentes: {}, productividad: {}, call: {}, tablero: {},
 };
 
 var ultimo = {};

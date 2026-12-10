@@ -145,6 +145,13 @@
          administrador del modulo (ver sql/51_incidentes.sql). -->
     <add key="IncidentesHabilitado"     value="false" />
 
+    <!-- Productividad (productividad/ y handlers/productividad_*;
+         App_Code/AccesoProductividad.cs). Solo "true" lo enciende; cualquier
+         otro valor o ausente = 404 en todas sus rutas. Encenderlo SOLO
+         despues de aplicar sql/67 y sql/68 y asignar el primer ADMIN del
+         modulo (docs/PRODUCTIVIDAD.md). -->
+    <add key="ProductividadHabilitado"  value="false" />
+
     <!-- Admin -> Iniciativas (admin/iniciativas.html y los handlers
          admin_iniciativas_*). Cuentas Windows autorizadas, DOMINIO\cuenta,
          separadas por ";". Sin distinguir mayusculas. Una entrada sin

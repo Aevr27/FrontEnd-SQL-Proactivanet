@@ -819,6 +819,9 @@ window.RegistroIniciativas = (function () {
       r.volumetriaManual = json.volumetria_manual === true;
       // Subestado inicial en Crear (sql/27): solo si el servidor lo dice.
       r.subestadoAlta = json.subestado_alta === true;
+      // "¿Cuenta con RCA?" de los Problem (sql/66): en Crear y en el detalle,
+      // solo si el servidor lo dice.
+      r.rcaProblem = json.rca_problem === true;
       // "Solicitar cambios" de Título / PO / SO (sql/25): solo si el
       // servidor lo dice.
       r.solicitudesDatos = json.solicitudes_datos === true;
@@ -2524,6 +2527,9 @@ window.RegistroIniciativas = (function () {
       // Acuse del PO / SO (admin/acuse-iniciativa.js, AcuseDetalle): lo
       // pone la pagina; null = sin acuse. Pinta en #regAcuse del detalle.
       this.acuse = null;
+      // RCA de un Problem abierto (admin/rca-problem.js, RcaDetalle): lo
+      // pone la pagina; null = sin editor. Pinta en #regRca, solo ADM.
+      this.rcaProblem = null;
     }
 
     // estado: 'error' si el catalogo no se pudo cargar (rutas null).
@@ -3634,6 +3640,8 @@ window.RegistroIniciativas = (function () {
       this.pintarModo();
       this.volumetriaEdicion();
       if (this.acuse) this.acuse.mostrar(i, this.$('regAcuse'));
+      if (this.rcaProblem) this.rcaProblem.mostrar(i, this.$('regRca'),
+        this.rol === 'ADM' && !!(this.registro && this.registro.rcaProblem));
       var cerrar = this.$('regDetCerrar');
       if (cerrar && cerrar.focus) cerrar.focus();
     }
@@ -5137,6 +5145,7 @@ window.RegistroIniciativas = (function () {
         '<div class="ini-det-acciones" id="regDetAcciones">' + this.htmlAcciones() + '</div>' +
         '</div>' +
         '<div id="regAcuse" hidden></div>' +
+        '<div id="regRca" hidden></div>' +
         '<div class="ini-cambio-msg listo" id="regDetAviso" role="status" aria-live="polite" hidden></div>' +
         '<section class="ini-det-sec ini-cambio" id="regCambio" hidden></section>';
 

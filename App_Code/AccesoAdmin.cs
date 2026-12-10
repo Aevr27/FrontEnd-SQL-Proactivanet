@@ -353,6 +353,7 @@ public sealed class AdminAccesoModulo : IHttpModule
     {
         if (AccesoGlpi.EsRuta(ruta)) return AccesoGlpi.Revisar(ctx, ruta);
         if (AccesoIncidentes.EsRuta(ruta)) return AccesoIncidentes.Revisar(ctx, ruta);
+        if (AccesoProductividad.EsRuta(ruta)) return AccesoProductividad.Revisar(ctx, ruta);
         if (AccesoAdmin.EsRutaSoloAdm(ruta))
         {
             if (AccesoAdmin.PuedeEntrar(ctx) && AccesoAdmin.Rol(ctx) == RolAdmin.Adm) return true;

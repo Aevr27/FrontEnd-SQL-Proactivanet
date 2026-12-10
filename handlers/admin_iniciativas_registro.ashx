@@ -151,6 +151,9 @@ public class AdminIniciativasRegistro : IHttpHandler
                 subestadoAlta = false;
             }
             registro["subestado_alta"] = subestadoAlta;
+            // "¿Cuenta con RCA?" de los Problem (sql/66): sin esto la pagina no
+            // lo pide en Crear ni ofrece editarlo (el servidor lo rechazaria).
+            registro["rca_problem"] = RcaProblem.DisponibleSeguro("admin_iniciativas_registro.ashx");
             // "Solicitar cambios" del PO / SO (sql/37): los folios a los que
             // esta cuenta SIN rol de Admin puede pedir cambios (los suyos).
             // Solo pinta el boton; el envio vuelve a decidir (SolicitudCambioPso).

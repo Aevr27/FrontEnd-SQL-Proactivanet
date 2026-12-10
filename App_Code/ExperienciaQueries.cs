@@ -340,9 +340,9 @@ public static partial class ExperienciaQueries
         public int Inc;      // Incidentes: [Incidencia] + [SorIA Incidentes]
         public int Pet;      // Requerimientos: [Petición de Servicio] + [SorIA Peticiones]
         public int Total;    // Total general (incluye 'Sin tipo' y cualquier otro tipo)
-        // Solo en las filas de TIaTI (ExperienciaTIaTI.cs): los de TI a TI y,
-        // de ellos, los de permisos. En las de volumen van en 0.
-        public int Ti, TiPermisos;
+        // Solo en las filas de TIaTI (ExperienciaTIaTI.cs): los de TI a TI. En
+        // las de volumen va en 0.
+        public int Ti;
     }
 
     // AGRUPACION DE TIPOS DE EXPERIENCIA: Incidentes = 'Incidencia' + 'SorIA
@@ -688,7 +688,6 @@ public static partial class ExperienciaQueries
             acumulado.Pet += v.Pet;
             acumulado.Total += v.Total;
             acumulado.Ti += v.Ti;
-            acumulado.TiPermisos += v.TiPermisos;
         }
 
         return salida;
@@ -1358,7 +1357,7 @@ public static partial class ExperienciaQueries
     // dbo.Tickets). Sus parametros los pone LeerTicketsExport.
     private static string ClaseTIaTIExport()
     {
-        return ", TiATi = " + TicketTIaTI.Clase(new SqlCommand(), "t.Tipo", "b.C1", "t.Cliente", "t.Tienda") + " ";
+        return ", TiATi = " + TicketTIaTI.Clase(new SqlCommand(), "t.Tipo", "b.C1") + " ";
     }
 
     // El texto completo sale de aqui y de nada mas: el modo solo elige entre
