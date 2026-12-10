@@ -43,10 +43,12 @@ public static class ExperienciaResumen
     }
 
     // La regla de TI a TI con la que se calculo una generacion tiene que ser la
-    // que el sitio aplica hoy (TicketTIaTI).
+    // que el sitio aplica hoy (TicketTIaTI). sql/50 aun calcula con la regla con
+    // OAT ("servicio|%OAT%|permisos"): esas generaciones no coinciden y el
+    // sitio lee en vivo hasta regenerar sql/50 con la regla sin OAT.
     public static string ReglaTi()
     {
-        return TicketTIaTI.ServicioTI + "|%" + TicketTIaTI.ClienteOAT + "%|" + TicketTIaTI.ServicioPermisos;
+        return TicketTIaTI.ServicioTI;
     }
 
     // El sello de la peticion. Con el resumen activo sale de usp_Exp_ResumenVigente,
@@ -156,17 +158,16 @@ public static class ExperienciaResumen
             "GROUP BY MONTH(d.Fecha), c.Llave";
     }
 
-    // Mismas filas que ExperienciaQueries.ConsultaTIaTI (EsMes, Periodo, Llave, Ti, TiPermisos).
+    // Mismas filas que ExperienciaQueries.ConsultaTIaTI (EsMes, Periodo, Llave, Ti).
     public static string LecturaTi(string dia, string cat, bool conGeneracion)
     {
         return
             "SELECT EsMes = GROUPING(g.Slot), Periodo = CASE WHEN GROUPING(g.Slot) = 0 THEN g.Slot ELSE g.Mes END, " +
-            "Llave = g.Llave, Ti = SUM(g.Ti), TiPermisos = SUM(g.TiPermisos) " +
+            "Llave = g.Llave, Ti = SUM(g.Ti) " +
             "FROM (SELECT Slot = " + SLOT_EXPR + ", " +
             "             Mes = CASE WHEN d.Fecha >= DATEFROMPARTS(@anio, 1, 1) AND d.Fecha < DATEFROMPARTS(@anio + 1, 1, 1) THEN MONTH(d.Fecha) END, " +
             "             Llave = c.Llave, " +
-            "             Ti = CASE WHEN c.EsServicioTI = 1 THEN d.TiPet ELSE d.TiPetOat END, " +
-            "             TiPermisos = CASE WHEN c.EsPermisos = 1 THEN d.TiPetOat ELSE 0 END " +
+            "             Ti = CASE WHEN c.EsServicioTI = 1 THEN d.TiPet ELSE 0 END " +
             "      " + Desde(dia, cat, conGeneracion) +
             "      WHERE d.TiPet > 0" + Gen(conGeneracion) + ") AS g " +
             "GROUP BY GROUPING SETS ((g.Slot, g.Llave), (g.Mes, g.Llave)) " +

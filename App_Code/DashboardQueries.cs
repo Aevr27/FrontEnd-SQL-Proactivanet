@@ -214,7 +214,7 @@ public static class DashboardQueries
         comunes += EnLista(cmd, "LTRIM(RTRIM(b.Tipo))", "tr", f.TiposRegistro);
         // El C1 con la misma funcion que las vistas base del volumen, como ya
         // hace ConcentracionQueries con fn_CategoriaC1C2.
-        comunes += TicketTIaTI.Predicado(cmd, f.TIaTI, "b.Tipo", "dbo.fn_CategoriaC1(b.Categoria)", "b.Cliente", "b.Tienda");
+        comunes += TicketTIaTI.Predicado(cmd, f.TIaTI, "b.Tipo", "dbo.fn_CategoriaC1(b.Categoria)");
         comunes += PredicadoServicios(cmd, f.Servicios);
 
         string solucion = "b.FechaFirmaSolucion >= @FechaInicio"

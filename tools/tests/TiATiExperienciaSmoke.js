@@ -9,7 +9,7 @@
 //   A)  apagado, con o sin datos, pinta lo mismo que antes;
 //   Q)  con el boton: tarjeta, evolucion, detalle, Con / Sin Iniciativa y
 //       folio, todo sin ellos; el pie de la tarjeta dice cuantos;
-//   P)  los de permisos se quitan siempre con los demas;
+//   P)  todo lo que trae experiencia_ti.ashx se quita;
 //   T)  con el tipo: Requerimientos tambien baja, Incidentes no cambia;
 //   M)  "Ver por" Mes usa la serie del mes;
 //   D)  sin duplicados: KPI-2 + KPI-5 = hojas = tarjeta, C1 = sus rutas;
@@ -17,7 +17,7 @@
 //   R)  apagarlo deja el payload como llego;
 //   U)  lo que se pide al servidor (automatizados; la descarga no) y su llave;
 //   L)  "Limpiar" y volver a la pestaña lo regresan; la regla del servidor
-//       es la del 89 y SLA no la ofrece.
+//       ya no tiene la rama de OAT del 89 y SLA no la ofrece.
 //
 // NO forma parte del sitio. Recorta las funciones del propio experiencia.js
 // (patron de TipoRegistroExperienciaSmoke.js) y las corre con un DOM y una
@@ -76,11 +76,11 @@ function S(t0, t1, tm, i0, i1, im, r0, r1, rm) {
   return { todos: { slot: m(t0, t1), mes: mm(tm) }, inc: { slot: m(i0, i1), mes: mm(im) },
            req: { slot: m(r0, r1), mes: mm(rm) } };
 }
-// slot 0:             Todos Inc Req | TI (permisos)
-//   /Red/LAN/Switch     10    6   3 |  2 (1)
+// slot 0:             Todos Inc Req | TI
+//   /Red/LAN/Switch     10    6   3 |  2
 //   /Red/WAN             5    0   5 |  3
 //   /Sorx/Bot            3    0   0 |  -
-//   total               18    6   8 |  5 (1)
+//   total               18    6   8 |  5
 var sSwitch = S(10, 8, 9, 6, 4, 7, 3, 2, 1);
 var sWan = S(5, 2, 4, 0, 0, 0, 5, 2, 4);
 var sBot = S(3, 0, 3, 0, 0, 0, 0, 0, 0);
@@ -105,15 +105,15 @@ var PAYLOAD = {
 };
 // La respuesta de experiencia_ti.ashx: C1 y C1&C2 en "categorias" (el mismo
 // repliegue que el volumen) y las rutas en "categorias_v2".
-function T(s0, s1, m, p0) {
-  var o = { slot: {}, mes: {}, permisos_slot: {}, permisos_mes: {} };
-  if (s0) o.slot['0'] = s0; if (s1) o.slot['1'] = s1; if (m) o.mes[String(MES)] = m; if (p0) o.permisos_slot['0'] = p0;
+function T(s0, s1, m) {
+  var o = { slot: {}, mes: {} };
+  if (s0) o.slot['0'] = s0; if (s1) o.slot['1'] = s1; if (m) o.mes[String(MES)] = m;
   return o;
 }
 var TI = {
-  anio: 2026, regla: { servicio_ti: 'S-Servicios TI', cliente: 'OAT', permisos: 'S-Acceso Aplicaciones - Permisos' },
-  categorias: { 'Red': T(5, 1, 3, 1), '/Red/LAN': T(2, 1, 1, 1), '/Red/WAN': T(3, 0, 2, 0) },
-  categorias_v2: { '/Red/LAN/Switch': T(2, 1, 1, 1), '/Red/WAN': T(3, 0, 2, 0) },
+  anio: 2026, regla: { servicio_ti: 'S-Servicios TI' },
+  categorias: { 'Red': T(5, 1, 3), '/Red/LAN': T(2, 1, 1), '/Red/WAN': T(3, 0, 2) },
+  categorias_v2: { '/Red/LAN/Switch': T(2, 1, 1), '/Red/WAN': T(3, 0, 2) },
 };
 
 // ---- arnes ------------------------------------------------------------
@@ -208,11 +208,9 @@ Check('Q8 poner lo mismo otra vez no cambia nada', false, A.poner(true));
 // ---- D) sin duplicados ----
 Check('D1 KPI-2 + KPI-5 = hojas = tarjeta', [13, 13], [sin.con + sin.sinIni, sin.hojas]);
 
-// ---- P) los de permisos van con los demas ----
-// TI trae permisos_slot (el handler aun los cuenta); la pestaña ya no los
-// lee: se quitan los 5, el de permisos incluido.
+// ---- P) todo lo que trae TI se quita ----
 var perm = A.pintar();
-Check('P1 los de permisos se quitan con los demas: 18 - 5', [13, 5], [perm.tarjeta, A.cuantos()]);
+Check('P1 se quitan los 5 que trae TI: 18 - 5', [13, 5], [perm.tarjeta, A.cuantos()]);
 Check('P2 evolucion igual a Q2', [9, 13], perm.evol);
 Check('P3 texto del estado', 'Sin TI a TI', A.estadoTexto());
 
@@ -289,22 +287,16 @@ Check('L3 dashboard.js lo llama solo al venir de otra pestaña', [true, true],
   [/MODULOS\[nombre\]\.redimensionar\(anterior !== nombre\);/.test(dash),
    /if \(desdeOtra && modulo && modulo\.alVolver\) modulo\.alVolver\(\);/.test(dash)]);
 var regla = leer('App_Code/TicketTIaTI.cs');
-// El 89 no esta en este repositorio: sin el, L4 no se da por pasado.
-var ruta89 = path.join(raiz, '..', '89_mapa_reduccion.sql');
-if (fs.existsSync(ruta89)) {
-  var r89 = fs.readFileSync(ruta89, 'utf8');
-  var c89 = function (nombre) { var m = new RegExp('DECLARE @' + nombre + ' +NVARCHAR\\(\\d+\\) = N\'([^\']*)\'').exec(r89); return m && m[1]; };
-  var cs = function (nombre) { var m = new RegExp('const string ' + nombre + ' = "([^"]*)"').exec(regla); return m && m[1]; };
-  Check('L4 la regla del sitio es la del 89: servicio, cliente y permisos',
-    [c89('ServicioTI'), c89('PatronOAT'), c89('ServicioPermisos')], [cs('ServicioTI'), '%' + cs('ClienteOAT') + '%', cs('ServicioPermisos')]);
-} else {
-  console.log('SKIP  L4 la regla del sitio es la del 89 (no hay ' + ruta89 + ')');
-}
+// Experiencia dejo a proposito la rama de OAT (y con ella la de permisos) del
+// 89: que no regrese por descuido.
+Check('L4 la regla del sitio es solo S-Servicios TI: sin OAT, tienda ni permisos', [true, false, false, false],
+  [/const string ServicioTI = "S-Servicios TI";/.test(regla), /OAT"|TiCliente|ClienteOAT/.test(regla),
+   /Tienda|tienda\b/.test(regla.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')), /TiPermisos|ServicioPermisos/.test(regla)]);
 var dq = leer('App_Code/DashboardQueries.cs');
 var desde = dq.slice(dq.indexOf('public static Filtros Desde('), dq.indexOf('\n        }\n', dq.indexOf('public static Filtros Desde(')));
 Check('L5 SLA no lo ofrece: Filtros.Desde no lee el boton', false, /TicketTIaTI/.test(desde));
 Check('L6 los automatizados si: Predicados aplica TicketTIaTI.Predicado', true,
-  /comunes \+= TicketTIaTI\.Predicado\(cmd, f\.TIaTI, "b\.Tipo", "dbo\.fn_CategoriaC1\(b\.Categoria\)", "b\.Cliente", "b\.Tienda"\);/.test(dq));
+  /comunes \+= TicketTIaTI\.Predicado\(cmd, f\.TIaTI, "b\.Tipo", "dbo\.fn_CategoriaC1\(b\.Categoria\)"\);/.test(dq));
 
 // TI a TI no espera a experiencia.ashx: se pide antes del primer await.
 Check('L7 experiencia_ti.ashx se pide antes de esperar experiencia.ashx', true,
