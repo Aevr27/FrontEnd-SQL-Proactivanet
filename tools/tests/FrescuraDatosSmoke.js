@@ -277,7 +277,7 @@ var html = leer('dashboard.html');
 var bl = leer('backlog/backlog.html');
 var ex = leer('experiencia/experiencia.html');
 Check('L1 SLA/Call Center: dice que reinicia', true,
-  /id="btn-limpiar" type="button"\s+title="Quita Grupos, Técnicos, Campañas y «Sin proveedores», apaga el SLOT, quita los filtros por clic en las gráficas, vuelve al mes en curso y pide los datos de nuevo al servidor">Limpiar<\/button>/.test(html));
+  /id="btn-limpiar" type="button"\s+title="Quita Grupos, Técnicos, Servicio, Campañas y «Sin proveedores», apaga el SLOT, quita los filtros por clic en las gráficas, vuelve al mes en curso y pide los datos de nuevo al servidor">Limpiar<\/button>/.test(html));
 Check('L2 Backlog: dice que reinicia y que la fecha de corte se conserva', true,
   /id="btn-limpiar-bl" type="button"\s+title="[^"]*Servicio \/ C1, Grupos y Líderes[^"]*30 días[^"]*La fecha de corte se conserva">Limpiar<\/button>/.test(bl));
 Check('L3 Experiencia: dice que reinicia y que «Ver por» se conserva', true,

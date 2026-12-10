@@ -312,6 +312,14 @@
         <label for="f-tecnicos">Tecnicos</label>
         <select id="f-tecnicos" multiple></select>
       </div>
+      <!-- Servicio: el catalogo de la pestana Servicios (CatServicioCorreo
+           habilitados). El valor es el codigo; el servidor lo cruza con
+           vw_ServicioTickets (DashboardQueries.PredicadoServicios). Es de
+           tickets: se retira en el Call Center, igual que Grupos. -->
+      <div class="campo campo-servicios">
+        <label for="f-servicios">Servicio</label>
+        <select id="f-servicios" multiple></select>
+      </div>
       <!-- Todos / Sin proveedores: UN solo boton con estado. "Todos" no manda
            nada; "Sin proveedores" manda ?proveedores=excluir y el servidor saca
            de TODA la pestana de SLA los grupos de proveedor (la regla vive en
@@ -338,7 +346,7 @@
         <!-- El title dice lo que hace el clic (dashboard.js, init de
              pestanaSla): no hay otro sitio donde se lea. -->
         <button class="btn gris" id="btn-limpiar" type="button"
-                title="Quita Grupos, Técnicos, Campañas y «Sin proveedores», apaga el SLOT, quita los filtros por clic en las gráficas, vuelve al mes en curso y pide los datos de nuevo al servidor">Limpiar</button>
+                title="Quita Grupos, Técnicos, Servicio, Campañas y «Sin proveedores», apaga el SLOT, quita los filtros por clic en las gráficas, vuelve al mes en curso y pide los datos de nuevo al servidor">Limpiar</button>
       </div>
     </section>
 
