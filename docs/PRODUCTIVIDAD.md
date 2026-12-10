@@ -47,7 +47,7 @@ Incident managers, Problem management). Base: `sql/67_productividad.sql`
 | H4 disponibilidad | Turno capturado; si falta, jornada activa marcada PARCIAL | `DISP.RESPALDO.*` |
 | H5 calificación 60/40 | BLOCKED: no se calcula | `SUP.PESO.*` |
 | H6 actividades tardías / auditoría | Tardías cuentan marcadas; la auditoría no descuenta | `ACT.TARDIA.CUENTA`, `ACT.AUDITORIA.APLICA` |
-| H7 | Ver sección J del análisis | — |
+| H7 visibilidad más amplia | Solo los roles del módulo: la persona, su supervisor (en las fechas del equipo) y ADMIN; GERENCIA existe y ve todo sin comentarios, pero no se asigna a nadie | asignación del rol GERENCIA |
 | H8 objetivos IM | Propuesta (S1 1 h / S2 4 h; WR 15/30 min) sin validar | `IM.OBJ.*`, `IM.WR.*` |
 | H9 hijos ligados | BLOCKED: falta la regla del script 101 (dependencia de validación, no se inventa) | — |
 | H10 causa en registro IM | Se mide con inicio, fin, tienda y ticket padre | `IM.REGISTRO.CAUSA` |
