@@ -48,7 +48,9 @@ var incierta = (html.match(/<li data-sesion-incierta hidden>[\s\S]*?<\/li>/) || 
 // "Incidentes" (data-incidentes) nace oculta y solo aparece con un rol del
 // modulo: no es una seccion de todos ni va en la copia de Admin. Aparte, abajo.
 var incidentes = (html.match(/<li data-incidentes hidden>[\s\S]*?<\/li>/) || [''])[0];
-var botones = todas(html.replace(incierta, '').replace(incidentes, ''), /<button[^>]*class="mnav[^"]*"[^>]*>/g).map(function (m) { return m[0]; });
+// Productividad (data-productividad): misma regla, con productividad_sesion.
+var productividad = (html.match(/<li data-productividad hidden>[\s\S]*?<\/li>/) || [''])[0];
+var botones = todas(html.replace(incierta, '').replace(incidentes, '').replace(productividad, ''),/<button[^>]*class="mnav[^"]*"[^>]*>/g).map(function (m) { return m[0]; });
 var nombres = botones.map(function (b) { return (b.match(/data-tab="([^"]+)"/) || [])[1]; });
 
 // Ocho entradas: QA y QARE van juntas en "Calidad de información",
@@ -126,7 +128,8 @@ nombres.forEach(function (n) {
 // (con el grupo en la barra), y ninguno en dos sitios a la vez.
 claves.forEach(function (n) {
   // La entrada oculta de Incidentes tambien es un camino (cuando aparece).
-  var propia = nombres.indexOf(n) !== -1 || (incidentes && incidentes.indexOf('data-tab="' + n + '"') !== -1);
+  var propia = nombres.indexOf(n) !== -1 || (incidentes && incidentes.indexOf('data-tab="' + n + '"') !== -1)
+    || (productividad && productividad.indexOf('data-tab="' + n + '"') !== -1);
   var caminos = (propia ? 1 : 0) + Object.keys(GRUPOS).filter(function (g) {
     return nombres.indexOf(g) !== -1 && GRUPOS[g].indexOf(n) !== -1 && (subnavs[g] || []).indexOf(n) !== -1;
   }).length;
@@ -209,6 +212,12 @@ comprobar('Incidentes: una sola entrada, oculta, que abre su pestaña',
    /<div id="tab-incidentes" class="maintab-content"/.test(html)].join(), '1,true,true');
 comprobar('Incidentes: se muestra solo si incidentes_sesion trae rol',
   /incidentes_sesion\.ashx[\s\S]{0,400}if \(li && s && s\.rol\) li\.hidden = false/.test(html), true);
+comprobar('Productividad: una sola entrada, oculta, que abre su pestaña',
+  [(html.match(/<li data-productividad/g) || []).length,
+   /<button class="mnav" id="mtab-productividad" data-tab="productividad" type="button" title="[^"]+"/.test(productividad),
+   /<div id="tab-productividad" class="maintab-content"/.test(html)].join(), '1,true,true');
+comprobar('Productividad: se muestra solo si productividad_sesion trae rol',
+  /productividad_sesion\.ashx[\s\S]{0,400}if \(li && s && s\.rol\) li\.hidden = false/.test(html), true);
 
 // --- la copia de admin/iniciativas.html sigue al tablero ------------------
 // Es marcado copiado (pagina estatica): se habia quedado sin Efectividad ni

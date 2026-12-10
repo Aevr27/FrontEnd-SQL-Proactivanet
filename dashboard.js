@@ -4431,6 +4431,17 @@ const TableroIncidentes = moduloEmbebido({
   refresco: refrescoDe('TableroIncidentesModulo'),
 });
 
+/* Productividad: sin refresco automatico; los KPIs se calculan al consultar
+   y pueden tardar (hasta 120 s), asi que solo se piden a mano. */
+const TableroProductividad = moduloEmbebido({
+  nombre: 'Productividad',
+  base: 'productividad/',
+  id: 'tab-productividad',
+  pagina: 'productividad.html',
+  hoja: 'productividad.css',
+  guion: 'productividad.js',
+});
+
 /* =======================================================================
    Pestanas de SLA y Call Center: un solo tablero en dos vistas
    -----------------------------------------------------------------------
@@ -4538,6 +4549,7 @@ const MODULOS = {
   concentracion: TableroConcentracion,
   orquestacion: TableroOrquestacion,
   incidentes: TableroIncidentes,
+  productividad: TableroProductividad,
   call: pestanaSla('tab-call'),
   tablero: TableroExterno,
 };

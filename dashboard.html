@@ -183,6 +183,15 @@
             <span class="mnav-txt">Incidentes</span>
           </button>
         </li>
+        <!-- Productividad: misma regla que Incidentes, con productividad_sesion.ashx. -->
+        <li data-productividad hidden>
+          <button class="mnav" id="mtab-productividad" data-tab="productividad" type="button" title="Productividad">
+            <svg class="mnav-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>
+            </svg>
+            <span class="mnav-txt">Productividad</span>
+          </button>
+        </li>
         <!-- Iniciativas: un ENLACE a otra pagina, no una pestaña (sin
              data-tab, fuera de MODULOS). Visible SIEMPRE, para todos, sin
              esperar a admin_sesion. Lo que se puede hacer dentro (ver el
@@ -512,6 +521,10 @@
        pestaña; incidentes.js lee handlers/incidentes_*.ashx (sql/51). -->
   <div id="tab-incidentes" class="maintab-content" role="region" aria-labelledby="mtab-incidentes"></div>
 
+  <!-- Productividad: se llena con productividad/productividad.html la primera
+       vez que se abre (sql/67 y sql/68). -->
+  <div id="tab-productividad" class="maintab-content" role="region" aria-labelledby="mtab-productividad"></div>
+
   <!-- ================================================ Call Center de Servicios TI
        Pestana propia. El bloque es el MISMO de siempre -mismos ids, mismas
        graficas- y lo siguen cargando y pintando las funciones de TableroSla:
@@ -678,6 +691,17 @@ try {
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (s) {
       var li = document.querySelector('[data-incidentes]');
+      if (li && s && s.rol) li.hidden = false;
+    })
+    .catch(function () {});
+} catch (e) { console.error(e); }
+</script>
+<script>
+try {
+  fetch('handlers/productividad_sesion.ashx', { headers: { 'Accept': 'application/json' }, cache: 'no-store', credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (s) {
+      var li = document.querySelector('[data-productividad]');
       if (li && s && s.rol) li.hidden = false;
     })
     .catch(function () {});
