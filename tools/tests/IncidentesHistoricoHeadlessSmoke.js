@@ -27,6 +27,7 @@
 //   M1-M6  gestion (sql/69): categoria del catalogo de iniciativas; editar un
 //          capturado con el formulario del alta (solo lo cambiado); casilla
 //          Notificado / Enterado; editar un registro del Excel con su huella.
+//   R1-R4  pestañas Incidentes / Roles del modulo: solo ADMIN del modulo.
 //   U5     clic en la etiqueta de un campo: abre el desplegable propio.
 //   U1-U4  supervisor (sql/63): alta sin bitacora ni restringido, ni aunque
 //          se llenen a mano; "Registrado por" en la lista y en los KPIs.
@@ -53,10 +54,14 @@ if (!Banco.CHROME) { console.log('SKIP  sin Chrome/Edge (CHROME=<ruta> para indi
 // falla; el 140 tarda (para probar la respuesta que llega tarde).
 var ANTES = '<script>\n' +
   'window.__urls = []; window.__detalles = []; window.__listas = [];\n' +
-  'var __equipo = /equipo=1/.test(location.search), __sup = /sup=1/.test(location.search);\n' +
+  'var __equipo = /equipo=1/.test(location.search), __sup = /sup=1/.test(location.search), __admin = /admin=1/.test(location.search);\n' +
   'function __resp(estado, j, ms) { return new Promise(function (r) { setTimeout(function () { r({ ok: estado < 400, status: estado,\n' +
   '  text: function () { return Promise.resolve(JSON.stringify(j)); }, json: function () { return Promise.resolve(j); } }); }, ms || 10); }); }\n' +
   'window.fetch = function (u, o) { u = String(u && u.url || u);\n' +
+  '  if (/incidentes_roles\\.ashx/.test(u)) return __resp(200, { roles: [{ Usuario: "SORIANA\\\\T_X", Nombre: "Equis", Rol: "LECTOR", VeRestringidos: false,\n' +
+  '    Activo: true, AdmGlobal: false, Motivo: "alta", Version: "0000000000000001" }] });\n' +
+  '  if (/incidentes_sesion\\.ashx/.test(u) && __admin) return __resp(200, { rol: "ADMIN", permisos: { ver: true, crear: true, actualizar: true,\n' +
+  '    asignar: true, administrarRoles: true, verBitacoraHistorica: true } });\n' +
   '  if (/incidentes_sesion\\.ashx/.test(u)) return __resp(200, __sup ? { rol: "SUPERVISOR", permisos: { ver: true, crear: true, actualizar: true } } : __equipo ? { rol: "COORDINADOR", permisos: { ver: true, crear: true, verBitacoraHistorica: true } } : { rol: "LECTOR", permisos: { ver: true } });\n' +
   '  if (/incidentes_lista\\.ashx/.test(u)) { window.__listas.push(u.split("?")[1] || ""); return __resp(200, { incidentes: [],\n' +
   '    resumen: /registro=SUPERVISOR/.test(u) ? { Total: 0, TipoRegistro: "SUPERVISOR", Excel: null } : { Total: 0 }, catalogos: { severidades: [{ Codigo: "SEV2", Nombre: "Alta" }],\n' +
@@ -340,6 +345,7 @@ function sondaSup() {
       await espera(100);
       var ocultos = Array.prototype.map.call(document.querySelectorAll('#inc-alta-form .inc-solo-equipo'), function (el) { return el.hidden; });
       apunta('altaSup', { ocultos: ocultos, nota: !$('alta-como').hidden });
+      apunta('pestanas', !$('pestanas').hidden);
       var etq = document.querySelector('label[for="inc-al-severidad"]'), caja = $('al-severidad').parentNode;
       var clicEtq = new MouseEvent('click', { bubbles: true, cancelable: true });
       etq.dispatchEvent(clicEtq);
@@ -376,14 +382,43 @@ function sondaSup() {
   })();
 }
 
+// Pestañas Incidentes / Roles del modulo: solo ADMIN del modulo.
+function sondaAdmin() {
+  var R = [];
+  function espera(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function apunta(caso, v) { R.push([caso, v]); }
+  function $(id) { return document.getElementById('inc-' + id); }
+  function se(el) { return !el.hidden && getComputedStyle(el).display !== 'none'; }
+  function estado() {
+    return { pestanas: se($('pestanas')), lista: se($('hist')), kpis: se($('kpis')), roles: se($('roles')), nuevo: se($('btn-nuevo')),
+             activa: $('pestanas').querySelector('[aria-selected="true"]').getAttribute('data-vista'),
+             filasRoles: document.querySelectorAll('#inc-roles-tbody tr').length };
+  }
+  (async function () {
+    try {
+      await espera(1500);
+      apunta('inicio', estado());
+      $('pestanas').querySelector('[data-vista="roles"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await espera(50);
+      apunta('roles', estado());
+      $('pestanas').querySelector('[data-vista="incidentes"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await espera(50);
+      apunta('vuelta', estado());
+    } catch (e) { apunta('error-sonda', String(e && e.stack || e)); }
+    var pre = document.createElement('pre'); pre.id = '__res';
+    pre.textContent = JSON.stringify({ r: R }); document.body.appendChild(pre);
+  })();
+}
+
 var paginas = { '/incidentes/__hist.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sonda),
-                '/incidentes/__sup.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sondaSup) };
+                '/incidentes/__sup.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sondaSup),
+                '/incidentes/__admin.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sondaAdmin) };
 
 // 40 s de tiempo virtual: con la edicion (sql/69) la sonda del equipo ya no cabe en 20 y Chrome
 // corta sin entregar resultado.
-Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1', '/incidentes/__sup.html?sup=1'], 40000).then(function (res) {
-  var L = Banco.mapa(res[0]), E = Banco.mapa(res[1]), U = Banco.mapa(res[2]);
-  [['lector', res[0], L], ['equipo', res[1], E], ['supervisor', res[2], U]].forEach(function (x) {
+Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1', '/incidentes/__sup.html?sup=1', '/incidentes/__admin.html?admin=1'], 40000).then(function (res) {
+  var L = Banco.mapa(res[0]), E = Banco.mapa(res[1]), U = Banco.mapa(res[2]), A = Banco.mapa(res[3]);
+  [['lector', res[0], L], ['equipo', res[1], E], ['supervisor', res[2], U], ['admin', res[3], A]].forEach(function (x) {
     if (!x[1]) console.log('ERROR sin resultado de la sonda (' + x[0] + ')');
     if (x[2]['error-sonda']) console.log('ERROR en la sonda (' + x[0] + '): ' + x[2]['error-sonda']);
   });
@@ -466,6 +501,12 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('U1 supervisor: el alta oculta bitacora, observaciones y restringido; avisa como queda', { ocultos: [true, true, true, true], nota: true }, U.altaSup);
   Check('U5 clic en la etiqueta: abre el desplegable propio, no la lista nativa del <select> escondido',
     { abierto: true, foco: true, nativoSinFoco: true, sinDefault: true }, U.etiqueta);
+  Check('R1 admin del modulo: pestañas visibles; abre en Incidentes, roles fuera de vista',
+    { pestanas: true, lista: true, kpis: true, roles: false, nuevo: true, activa: 'incidentes', filasRoles: 1 }, A.inicio);
+  Check('R2 pestaña Roles: solo los roles; sin lista, KPIs ni Registrar',
+    { pestanas: true, lista: false, kpis: false, roles: true, nuevo: false, activa: 'roles', filasRoles: 1 }, A.roles);
+  Check('R3 de vuelta a Incidentes: como al abrir', A.inicio, A.vuelta);
+  Check('R4 sin administrar roles (supervisor): sin pestañas', false, U.pestanas);
   Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { notificado: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
   Check('M1 categoria = hojas del catalogo de iniciativas, pedidas solo en la primera carga', [true, false, ['/POS/Cobro/Falla', '/Red/Enlace/Caido', 'Otra (escribir)…']], E.rutas);
   Check('M2 editar: el formulario del alta con lo guardado (valor fuera del catalogo se conserva), sin afectados; viaja solo lo cambiado',

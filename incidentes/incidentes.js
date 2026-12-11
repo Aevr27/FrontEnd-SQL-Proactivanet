@@ -983,6 +983,23 @@
   }
 
   // -------------------------------------------------------------- roles
+  // Pestañas: los roles van aparte de la lista. Se reparte por los hermanos de
+  // #inc-roles porque embebida (dashboard.js) la pagina pierde su contenedor
+  // #tab-incidentes y los bloques cuelgan de otro padre.
+  function verVista(vista) {
+    var roles = $('roles'), enRoles = vista === 'roles';
+    Array.prototype.forEach.call(roles.parentNode.children, function (el) {
+      if (el.tagName === 'HEADER' || el === $('pestanas')) return;
+      el.classList.toggle('inc-fuera-vista', (el === roles) !== enRoles);
+    });
+    $('btn-nuevo').classList.toggle('inc-fuera-vista', enRoles);
+    Array.prototype.forEach.call($('pestanas').querySelectorAll('[data-vista]'), function (b) {
+      var activa = b.getAttribute('data-vista') === vista;
+      b.classList.toggle('activa', activa);
+      b.setAttribute('aria-selected', activa ? 'true' : 'false');
+    });
+  }
+
   function msgRoles(texto, error) {
     var m = $('roles-msg');
     m.textContent = texto || '';
@@ -1599,6 +1616,10 @@
     if (raiz.Desplegable) raiz.Desplegable.montar($('alta-form'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('rol-alta'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('hist-form'));
+    $('pestanas').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-vista]');
+      if (b) verVista(b.getAttribute('data-vista'));
+    });
     $('roles-tbody').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-guardar]');
       if (b && !b.disabled) guardarRol(b.closest('tr'));
@@ -1642,6 +1663,8 @@
       buscarHistorico();
       if (sesion.permisos && sesion.permisos.administrarRoles) {
         $('roles').hidden = false;
+        $('pestanas').hidden = false;
+        verVista('incidentes');
         cargarRoles();
       }
       return cargar(false);

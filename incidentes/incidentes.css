@@ -195,3 +195,26 @@ header.top #inc-estado:empty { display: none; }
 .inc-notificado label { font-weight: 700; cursor: pointer; }
 .inc-acciones-det { margin: 0 0 10px; }
 .inc-hist-edicion { margin-top: 8px; }
+
+/* Pestañas Incidentes / Roles del módulo (solo ADMIN del modulo). Mismo
+   aspecto que .subnav de dashboard.css, con clases propias: dashboard.js
+   esconde y desmarca toda .subnav / .subnav-btn que no sea de sus grupos. */
+.inc-pestanas {
+  display: inline-flex; gap: 4px; padding: 4px;
+  margin-bottom: var(--gap-bloque, 16px);
+  background: var(--card); border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm); box-shadow: var(--shadow);
+}
+.inc-pestanas[hidden] { display: none; }
+.inc-pestana {
+  padding: 8px 16px;
+  border: none; background: transparent; cursor: pointer;
+  font: inherit; font-size: 13.5px; font-weight: 700; color: var(--muted);
+  border-radius: var(--radius-xs);
+  transition: background .16s ease, color .16s ease;
+}
+.inc-pestana:hover:not(.activa) { color: var(--ink); background: var(--ctrl-bg-2); }
+.inc-pestana.activa { background: var(--grad-btn); color: var(--btn-ink); box-shadow: 0 1px 2px rgba(25, 25, 25, .08); }
+/* Lo que no es de la pestaña elegida; no toca el atributo hidden, que cada
+   seccion sigue manejando por su cuenta. */
+.inc-fuera-vista { display: none !important; }

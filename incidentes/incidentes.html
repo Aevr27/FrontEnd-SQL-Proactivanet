@@ -16,8 +16,8 @@
   roles) solo se esconde; cada handler vuelve a decidir
   (App_Code/AccesoIncidentes.cs).
 
-  Actualizar y asignar existen en el servidor (incidentes_guardar) pero aun
-  no tienen interfaz.
+  Editar usa el mismo formulario del alta (incidentes_guardar, accion=editar).
+  Asignar existe en el servidor pero aun no tiene interfaz.
 -->
 <html lang="es">
 <head>
@@ -53,6 +53,13 @@
         <div class="estado" id="inc-estado"></div>
       </div>
     </header>
+
+    <!-- Solo para ADMIN del modulo (permisos.administrarRoles). Clases propias:
+         .subnav / .subnav-btn las maneja dashboard.js para sus grupos. -->
+    <nav class="inc-pestanas" id="inc-pestanas" role="tablist" aria-label="Secciones de Gestión de incidentes" hidden>
+      <button type="button" role="tab" class="inc-pestana activa" data-vista="incidentes" aria-selected="true" aria-controls="inc-hist">Incidentes</button>
+      <button type="button" role="tab" class="inc-pestana" data-vista="roles" aria-selected="false" aria-controls="inc-roles">Roles del módulo</button>
+    </nav>
 
     <div class="inc-aviso inc-aviso-error" id="inc-error" role="alert" hidden>
       <strong>No se pudieron cargar los incidentes.</strong>
@@ -260,7 +267,7 @@
     <!-- Lista unica: Excel historico (crit, solo lectura; sus fechas tal como
          estan guardadas) y lo capturado aqui (con folio; restringidos solo
          para quien puede verlos), en hora de Mexico. -->
-    <section class="card inc-hist" aria-labelledby="inc-hist-tit">
+    <section class="card inc-hist" id="inc-hist" aria-labelledby="inc-hist-tit">
       <div class="inc-cab">
         <h3 id="inc-hist-tit">Incidentes</h3>
         <span class="inc-total" id="inc-hist-total"></span>
@@ -362,7 +369,8 @@
       <p class="inc-nota" id="inc-hist-sinfecha" hidden></p>
     </section>
 
-    <!-- Solo ADMIN del modulo (la sesion lo dice; incidentes_roles lo exige). -->
+    <!-- Solo ADMIN del modulo (la sesion lo dice; incidentes_roles lo exige).
+         Va en su propia pestaña (#inc-pestanas). -->
     <section class="card" id="inc-roles" aria-labelledby="inc-tit-roles" hidden>
       <div class="inc-cab">
         <h3 id="inc-tit-roles">Roles del módulo</h3>
