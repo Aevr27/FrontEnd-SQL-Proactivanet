@@ -19,7 +19,9 @@
 //       fin; cancelado se queda (lista y detalle) y no cuenta como activo;
 //       version vieja 51607, sin cambios 51608, campo desconocido 51661.
 //   N   notificado: marcar el equipo, quitar solo ADMIN (51660), repetir no
-//       deja rastro; en el Excel tambien; supervisor no.
+//       deja rastro; supervisor no. En el Excel la marca es BitacoraIM =
+//       'Notificado' (sin tabla aparte): quien y cuando salen del rastro y
+//       quitarla devuelve el valor del libro; marcar no cuenta como editar.
 //   H   Excel: con la carga abierta 51663; cada campo cambiado queda en
 //       inc.HistoricoCambio (antes, despues, quien, hoja y fila); huella
 //       vieja 51607; duracion, anio y mes siguen a las fechas; "Editado" en
@@ -369,8 +371,13 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("M 69 otra vez se niega", true, Script("69_incidentes_gestion.sql").StartsWith("50000:Migracion 69: 7 de los 7"));
         Check("M 69R recien aplicada", "sin error", Script("69_incidentes_gestion_rollback.sql"));
         Check("M ... sin restos", "0/0", Uno("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.IncidenteBitacora') AND name LIKE N'Notificado%'") + "/" +
-              Uno("SELECT COUNT(*) FROM sys.objects WHERE name IN (N'HistoricoCambio', N'HistoricoBitacora', N'usp_Incidente_Editar')"));
+              Uno("SELECT COUNT(*) FROM sys.objects WHERE name IN (N'HistoricoCambio', N'usp_Incidente_Editar')"));
+        Exec(Base, "UPDATE crit.Incidente SET BitacoraIM = N'Notificado' WHERE IncidenteId = 2;");
+        Check("M 69 se niega si el libro ya trae Notificado en BitacoraIM", true,
+              Script("69_incidentes_gestion.sql").StartsWith("50000:Migracion 69: 1 registros del Excel ya dicen Notificado"));
+        Exec(Base, "UPDATE crit.Incidente SET BitacoraIM = NULL WHERE IncidenteId = 2;");
         Check("M 69 de nuevo", "sin error", Script("69_incidentes_gestion.sql"));
+        Check("M una sola tabla nueva", "1", Uno("SELECT COUNT(*) FROM sys.tables WHERE SCHEMA_NAME(schema_id) = 'inc' AND name LIKE N'Historico%'"));
         using (var cn = Abrir(Base))
         {
             Exec(cn, "EXEC sys.sp_set_session_context N'adm_inicializar_global', N'" + Global + "';");
@@ -414,9 +421,9 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("E supervisor edita lo suyo", "ok", Editar(Sup, isu, "TITULO", "suyo"));
         Check("E supervisor no restringe ni toca la bitacora", "51601/51655", Editar(Sup, isu, "RESTRINGIDO", "1") + "/" + Editar(Sup, isu, "BITACORA_OBS", "x"));
         Check("E supervisor no ve el restringido (51620)", "51620", Editar(Sup, ir, "TITULO", "x"));
-        Check("E la cuenta del sitio no escribe las tablas", "229/229/229",
+        Check("E la cuenta del sitio no lee ni escribe las tablas", "229/229/229",
               ComoSitio("UPDATE inc.Incidente SET Titulo = N'x'") + "/" + ComoSitio("SELECT * FROM inc.HistoricoCambio") + "/" +
-              ComoSitio("INSERT inc.HistoricoBitacora (IncidenteId, Notificado, ModificadoPor, ModificadoUtc) VALUES (1, 1, N'x', SYSUTCDATETIME())"));
+              ComoSitio("INSERT inc.HistoricoCambio (IncidenteId, Campo, Actor) VALUES (1, 'X', N'x')"));
 
         // ---- S estados al editar
         Check("S cancelar sin fin", "ok/CANCELADO", Editar(Coord, ia, "ESTADO", "CANCELADO") + "/" + Uno("SELECT Estado FROM inc.Incidente WHERE IdIncidente = " + ia));
@@ -472,10 +479,19 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("H anulado o inexistente = 51620", "51620/51620", EditarExcel(Coord, 3, new byte[32], "TIPO", "x") + "/" + EditarExcel(Coord, 99, new byte[32], "TIPO", "x"));
         Check("H sin cambios de verdad = 51608", "51608", EditarExcel(Coord, 2, "ESTADO", "Resuelto"));
         Check("H lista: Editado solo en el que se cambio", true, Lista(Lector).Contains("X1:En curso:1") && Lista(Lector).Contains("X2:Resuelto:0"));
-        Check("H notificado del Excel: marca, rastro y solo ADMIN quita", "ok/1/NOTIFICADO:No>Sí/51660/ok",
-              Notificar(Coord, "EXCEL", 2, true) + "/" + Uno("SELECT CONVERT(int, Notificado) FROM inc.HistoricoBitacora WHERE IncidenteId = 2") + "/" +
+        Check("H notificado del Excel: BitacoraIM, rastro y solo ADMIN quita", "ok/Notificado/NOTIFICADO:>Notificado/51660/ok/NULL",
+              Notificar(Coord, "EXCEL", 2, true) + "/" + Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 2") + "/" +
               Uno("SELECT CONCAT(Campo, ':', Antes, '>', Despues) FROM inc.HistoricoCambio WHERE IncidenteId = 2") + "/" +
-              Notificar(Coord, "EXCEL", 2, false) + "/" + Notificar(Admin, "EXCEL", 2, false));
+              Notificar(Coord, "EXCEL", 2, false) + "/" + Notificar(Admin, "EXCEL", 2, false) + "/" +
+              Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 2"));
+        Check("H ... marcar otra vez lo ya marcado no deja rastro", "ok/ok/3",
+              Notificar(Coord, "EXCEL", 2, true) + "/" + Notificar(Coord, "EXCEL", 2, true) + "/" +
+              Uno("SELECT COUNT(*) FROM inc.HistoricoCambio WHERE IncidenteId = 2"));
+        Check("H ... marcar no cuenta como editar en la lista", true, Lista(Lector).Contains("X2:Resuelto:0"));
+        Llamar("inc.usp_Historico_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", Coord); P(c, "@IncidenteId", SqlDbType.Int, 2); });
+        Check("H ... detalle: marcado, quien (del rastro) y cuando", "True/" + Coord.ToUpperInvariant() + "/1",
+              Resultado.Tables[2].Rows[0]["Notificado"] + "/" + Resultado.Tables[2].Rows[0]["NotificadoPor"] + "/" +
+              (Resultado.Tables[2].Rows[0]["NotificadoUtc"] is DateTime ? "1" : "0"));
         Llamar("inc.usp_Historico_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", Lector); P(c, "@IncidenteId", SqlDbType.Int, 1); });
         Check("H detalle para lector: sin bitacora, sin cambios de bitacora, no editable", "4/0/ESTADO,FIN,INICIO,TICKET_PADRE,TIENDA/False",
               Resultado.Tables.Count + "/" + Resultado.Tables[2].Rows.Count + "/" +
@@ -511,6 +527,14 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
               ((List<Dictionary<string, object>>)detLector["cambios"]).Any(c => (string)c["Campo"] == "OBSERVACIONES"));
         try { IncidentesAlmacen.Notificar(Coord, "SITIO", ia, false); Check("C quitar la marca sin ser ADMIN = 403", "403", "sin error"); }
         catch (SqlException ex) { Check("C quitar la marca sin ser ADMIN = 403", "403", IncidentesContrato.DesdeSql(ex).Estado); }
+
+        // ---- N el Excel: quitar la marca devuelve lo que decia el libro
+        Check("N Excel: marcar y quitar devuelve Revisar", "ok/Notificado/ok/Revisar",
+              Notificar(Admin, "EXCEL", 1, true) + "/" + Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 1") + "/" +
+              Notificar(Admin, "EXCEL", 1, false) + "/" + Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 1"));
+        Llamar("inc.usp_Historico_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", Coord); P(c, "@IncidenteId", SqlDbType.Int, 1); });
+        Check("N ... sin marca no hay quien ni cuando", "False//",
+              Resultado.Tables[2].Rows[0]["Notificado"] + "/" + Resultado.Tables[2].Rows[0]["NotificadoPor"] + "/" + Resultado.Tables[2].Rows[0]["NotificadoUtc"]);
 
         // ---- M 69R con cambios o marcas se niega
         var r69 = Script("69_incidentes_gestion_rollback.sql");

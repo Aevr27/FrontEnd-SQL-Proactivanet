@@ -1,13 +1,13 @@
 /* =========================================================================
    sql/69_incidentes_gestion_rollback.sql - deshace sql/69: los 7 objetos
-   vuelven a como los dejan sql/57, 58, 63 y 64; se quitan las tablas, el
+   vuelven a como los dejan sql/57, 58, 63 y 64; se quitan la tabla, el
    tipo, la funcion y los procedimientos nuevos y las columnas Notificado de
    inc.IncidenteBitacora.
 
    ESTADO: PROPUESTA. NO EJECUTADA. Solo en LocalDB desechable.
-   Se NIEGA (y no toca nada) si ya hay cambios al Excel (inc.HistoricoCambio),
-   marcas en inc.HistoricoBitacora o algun incidente marcado como notificado:
-   borrarlos perderia quien vio o cambio que. Los cambios que el sitio hizo
+   Se NIEGA (y no toca nada) si ya hay cambios o marcas en el Excel
+   (inc.HistoricoCambio) o algun incidente marcado como notificado: borrarlos
+   perderia quien vio o cambio que. Los cambios que el sitio hizo
    en crit.Incidente o en inc.Incidente NO se deshacen.
    Antes de correrlo: el sitio de antes de 69 (el nuevo pide _Editar,
    _Historico_Editar y _Bitacora_Notificar).
@@ -31,15 +31,15 @@ INSERT @huellas VALUES
     (N'inc.tvf_Acceso', N'FUNCTION inc.tvf_Acceso', 0x7BDFFB7726C2E354A57AA78B964ACD9240CF5AB0E6AD67F55DE023F09F8AD357),
     (N'inc.usp_Incidente_Crear', N'PROCEDURE inc.usp_Incidente_Crear', 0xF37A5CE958CD9B869B5271833DA9B9FBE7EDC7373D53020A373262A59561D0D0),
     (N'inc.usp_Incidente_Detalle', N'PROCEDURE inc.usp_Incidente_Detalle', 0x7663CCC0B9474553F0F8A1C116A39F5B8516DEE023573602E8791FAE3CAF860E),
-    (N'inc.usp_Historico_Listar', N'PROCEDURE inc.usp_Historico_Listar', 0x16E5F1BD5101C96B73653932B9EACE60318C38743F7973EDE328D3D5F06FFF40),
-    (N'inc.usp_Historico_Exportar', N'PROCEDURE inc.usp_Historico_Exportar', 0x3B9E967A93E30AFB0D3AD1AF44142AA20C73F8B2780C480AF2C93203FC504620),
-    (N'inc.usp_Historico_Detalle', N'PROCEDURE inc.usp_Historico_Detalle', 0xC2D2885C09D03D0E0B370C77EEBC0FD1F591A4335BD40CCFE99018438695021A),
+    (N'inc.usp_Historico_Listar', N'PROCEDURE inc.usp_Historico_Listar', 0xBF6C82EF9AA569A6AB3F4FDAD1F0CDC2D15ABF99EA99D6CF68B5BC37A9EEB875),
+    (N'inc.usp_Historico_Exportar', N'PROCEDURE inc.usp_Historico_Exportar', 0x7F9BB10DE9D8F003368E2CD413D53C2FC6BE3C52EEECA5E98E4BFA53386DB679),
+    (N'inc.usp_Historico_Detalle', N'PROCEDURE inc.usp_Historico_Detalle', 0x755B505A91D09D54E48FC16E3BF551308084331DF816C55248793D0F3340F8E1),
     (N'inc.usp_Historico_Indicadores', N'PROCEDURE inc.usp_Historico_Indicadores', 0x08F9668EC84306064E7B320EC64D879F441A49E4FF8D7FA5B2E90D61E26124D5);
 DECLARE @distintas int = (SELECT COUNT(*) FROM @huellas AS h WHERE ISNULL(HASHBYTES('SHA2_256', REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto))),
                                        NULLIF(CHARINDEX(h.Cabecera, CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto)))), 0), 2147483647),
                                        NCHAR(13), N''), NCHAR(10), N''), NCHAR(9), N''), N' ', N'')), 0x) <> h.Huella);
-DECLARE @datos int = CASE WHEN OBJECT_ID(N'inc.HistoricoCambio') IS NULL OR OBJECT_ID(N'inc.HistoricoBitacora') IS NULL THEN -1
-                          ELSE (SELECT COUNT(*) FROM inc.HistoricoCambio) + (SELECT COUNT(*) FROM inc.HistoricoBitacora) END;
+DECLARE @datos int = CASE WHEN OBJECT_ID(N'inc.HistoricoCambio') IS NULL THEN -1
+                          ELSE (SELECT COUNT(*) FROM inc.HistoricoCambio) END;
 IF @datos = 0
     SET @datos = (SELECT COUNT(*) FROM inc.IncidenteBitacora WHERE Notificado = 1);
 IF @distintas > 0 OR @datos <> 0
@@ -49,7 +49,7 @@ BEGIN
     IF @distintas > 0
         RAISERROR (N'Rollback 69: %d de los 7 objetos no estan como los deja sql/69. No se toca nada.', 16, 1, @distintas);
     ELSE IF @datos < 0
-        RAISERROR (N'Rollback 69: faltan las tablas de sql/69. No se toca nada.', 16, 1);
+        RAISERROR (N'Rollback 69: falta la tabla de sql/69. No se toca nada.', 16, 1);
     ELSE
         RAISERROR (N'Rollback 69: ya hay %d cambios o marcas de notificado; se perderian. No se toca nada.', 16, 1, @datos);
     SET NOEXEC ON;
@@ -703,7 +703,6 @@ GO
 -- Despues de los ALTER: usp_Historico_Detalle ya no usa la funcion ni la tabla.
 DROP FUNCTION inc.tvf_HistoricoVersion;
 DROP TABLE inc.HistoricoCambio;
-DROP TABLE inc.HistoricoBitacora;
 DROP TYPE inc.CampoValorTipo;
 ALTER TABLE inc.IncidenteBitacora DROP CONSTRAINT DF_IncidenteBitacora_Notificado;
 ALTER TABLE inc.IncidenteBitacora DROP COLUMN Notificado, NotificadoPor, NotificadoUtc;
@@ -724,7 +723,6 @@ DECLARE @distintas int = (SELECT COUNT(*) FROM @huellas AS h WHERE ISNULL(HASHBY
                                        NULLIF(CHARINDEX(h.Cabecera, CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto)))), 0), 2147483647),
                                        NCHAR(13), N''), NCHAR(10), N''), NCHAR(9), N''), N' ', N'')), 0x) <> h.Huella);
 DECLARE @quedan int = (SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.IncidenteBitacora', N'U') AND name LIKE N'Notificado%')
-                    + CASE WHEN OBJECT_ID(N'inc.HistoricoBitacora') IS NULL THEN 0 ELSE 1 END
                     + CASE WHEN OBJECT_ID(N'inc.HistoricoCambio') IS NULL THEN 0 ELSE 1 END
                     + CASE WHEN TYPE_ID(N'inc.CampoValorTipo') IS NULL THEN 0 ELSE 1 END
                     + CASE WHEN OBJECT_ID(N'inc.tvf_HistoricoVersion') IS NULL THEN 0 ELSE 1 END;

@@ -1,7 +1,8 @@
 /* =========================================================================
    sql/69_incidentes_gestion.sql - Gestion de incidentes: estados, edicion
    (capturados y Excel), "Notificado / Enterado" de la bitacora y los
-   Incident managers con acceso a todo.
+   Incident managers con acceso a todo. Una sola tabla nueva
+   (inc.HistoricoCambio); lo demas usa columnas que ya existen.
                          ROLLBACK: 69_incidentes_gestion_rollback.sql
 
    ESTADO: PROPUESTA. NO APLICADA EN QA. Solo LocalDB:
@@ -15,8 +16,14 @@
      - Bitacora: el selector "Bitacora IM" (Aplica/NA/...) deja de usarse;
        en su lugar "Notificado / Enterado", guardado con quien y cuando. Una
        vez marcado lo puede quitar solo un ADMIN (51660). Lo ya capturado
-       queda sin marcar: no se inventa quien lo vio. Estado y BitacoraIM se
-       conservan en la base, sin uso.
+       queda sin marcar: no se inventa quien lo vio. En lo capturado, Estado
+       de inc.IncidenteBitacora se conserva, sin uso.
+       En el Excel la marca es crit.Incidente.BitacoraIM = 'Notificado' (sin
+       tabla aparte, decision del usuario): quien y cuando salen de
+       inc.HistoricoCambio (campo NOTIFICADO), que guarda tambien el valor
+       anterior de BitacoraIM; quitar la marca lo restituye. Ningun registro
+       debe traer ya 'Notificado' del libro: saldria marcado sin quien ni
+       cuando, por eso la migracion se niega si lo hay.
      - COORDINADOR y ADMIN (Incident managers) ven y editan todo, tambien lo
        restringido, sin VER_RESTRINGIDOS (inc.tvf_Acceso).
      - El Excel (crit.Incidente) se edita EN SU LUGAR: el ETL del Excel se
@@ -33,13 +40,12 @@
 
    QUE CAMBIA (una transaccion)
      inc.IncidenteBitacora + Notificado, NotificadoPor, NotificadoUtc.
-     inc.HistoricoBitacora  "Notificado / Enterado" de los registros del Excel.
      inc.HistoricoCambio    bitacora de cambios al Excel; solo crece.
      inc.CampoValorTipo     TVP de cambios (campo, valor en texto).
      inc.tvf_HistoricoVersion  huella de lo editable de un registro del
                                Excel: control de concurrencia (crit no
                                tiene rowversion).
-     DENY de la cuenta del sitio sobre las dos tablas nuevas.
+     DENY de la cuenta del sitio sobre la tabla nueva.
      ALTER inc.tvf_Acceso, usp_Incidente_Crear / _Detalle, usp_Historico_
        Listar / _Exportar / _Detalle / _Indicadores. Columnas nuevas solo al
        final; parametros nuevos con default.
@@ -91,7 +97,6 @@ DECLARE @distintas int = (SELECT COUNT(*) FROM @huellas AS h
                                        NULLIF(CHARINDEX(h.Cabecera, CONVERT(nvarchar(max), OBJECT_DEFINITION(OBJECT_ID(h.Objeto)))), 0), 2147483647),
                                        NCHAR(13), N''), NCHAR(10), N''), NCHAR(9), N''), N' ', N'')), 0x) <> h.Huella);
 DECLARE @nuevos int = (SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.IncidenteBitacora', N'U') AND name = N'Notificado')
-                    + CASE WHEN OBJECT_ID(N'inc.HistoricoBitacora') IS NULL THEN 0 ELSE 1 END
                     + CASE WHEN OBJECT_ID(N'inc.HistoricoCambio') IS NULL THEN 0 ELSE 1 END
                     + CASE WHEN TYPE_ID(N'inc.CampoValorTipo') IS NULL THEN 0 ELSE 1 END
                     + CASE WHEN OBJECT_ID(N'inc.tvf_HistoricoVersion') IS NULL THEN 0 ELSE 1 END
@@ -110,12 +115,14 @@ INSERT @critEsperadas VALUES
     (N'TicketProblema', N'nvarchar'), (N'Severidad', N'nvarchar'), (N'Estado', N'nvarchar'), (N'Resolutor', N'nvarchar'),
     (N'Aplicacion', N'nvarchar'), (N'Categoria', N'nvarchar'), (N'Descripcion', N'nvarchar'), (N'Solucion', N'nvarchar'),
     (N'LocucionIVR', N'nvarchar'), (N'Observaciones', N'nvarchar'), (N'Anio', N'smallint'), (N'Mes', N'nvarchar'),
-    (N'Anulado', N'bit');
+    (N'Anulado', N'bit'), (N'BitacoraIM', N'nvarchar');
 DECLARE @crit int = (SELECT COUNT(*) FROM @critEsperadas AS e
                      JOIN sys.columns AS c ON c.object_id = OBJECT_ID(N'crit.Incidente', N'U') AND c.name = e.Columna
                      JOIN sys.types AS t ON t.user_type_id = c.user_type_id AND t.name = e.Tipo
                      WHERE c.is_computed = 0);
-IF @distintas > 0 OR @nuevos > 0 OR @crit <> 28
+DECLARE @marcas int = CASE WHEN COL_LENGTH(N'crit.Incidente', N'BitacoraIM') IS NULL THEN 0
+                           ELSE (SELECT COUNT(*) FROM crit.Incidente WHERE LTRIM(RTRIM(BitacoraIM)) = N'Notificado') END;
+IF @distintas > 0 OR @nuevos > 0 OR @crit <> 29 OR @marcas > 0
 BEGIN
     ROLLBACK;
     EXEC sys.sp_set_session_context N'aprobar_migracion', NULL;
@@ -123,8 +130,10 @@ BEGIN
         RAISERROR (N'Migracion 69: %d de los 7 objetos no estan como los dejan sql/57, 58, 63 y 64. No se toca nada.', 16, 1, @distintas);
     ELSE IF @nuevos > 0
         RAISERROR (N'Migracion 69: ya hay %d objetos de esta migracion. No se toca nada.', 16, 1, @nuevos);
+    ELSE IF @crit <> 29
+        RAISERROR (N'Migracion 69: crit.Incidente no tiene las 29 columnas editables como se esperan (%d). No se toca nada.', 16, 1, @crit);
     ELSE
-        RAISERROR (N'Migracion 69: crit.Incidente no tiene las 28 columnas editables como se esperan (%d). No se toca nada.', 16, 1, @crit);
+        RAISERROR (N'Migracion 69: %d registros del Excel ya dicen Notificado en BitacoraIM; saldrian marcados sin quien ni cuando. No se toca nada.', 16, 1, @marcas);
     SET NOEXEC ON;
 END;
 GO
@@ -136,17 +145,7 @@ ALTER TABLE inc.IncidenteBitacora ADD
     NotificadoPor nvarchar(256) NULL,
     NotificadoUtc datetime2(0)  NULL;
 
--- Sin FK a crit.Incidente: es del cargador; el procedimiento comprueba que exista.
-CREATE TABLE inc.HistoricoBitacora
-(
-    IncidenteId   int           NOT NULL CONSTRAINT PK_HistoricoBitacora PRIMARY KEY CLUSTERED,
-    Notificado    bit           NOT NULL,
-    NotificadoPor nvarchar(256) NULL,
-    NotificadoUtc datetime2(0)  NULL,
-    ModificadoPor nvarchar(256) NOT NULL,
-    ModificadoUtc datetime2(0)  NOT NULL CONSTRAINT DF_HistoricoBitacora_Modificado DEFAULT (SYSUTCDATETIME())
-);
-
+-- Sin FK a crit.Incidente: es del cargador; los procedimientos comprueban que exista.
 CREATE TABLE inc.HistoricoCambio
 (
     IdCambio    bigint IDENTITY(1, 1) NOT NULL CONSTRAINT PK_HistoricoCambio PRIMARY KEY CLUSTERED,
@@ -163,7 +162,6 @@ CREATE INDEX IX_HistoricoCambio_Incidente ON inc.HistoricoCambio (IncidenteId, I
 
 IF DATABASE_PRINCIPAL_ID(N'PROACTIVANETAD') IS NOT NULL
 BEGIN
-    DENY SELECT, INSERT, UPDATE, DELETE ON inc.HistoricoBitacora TO [PROACTIVANETAD];
     DENY SELECT, INSERT, UPDATE, DELETE ON inc.HistoricoCambio TO [PROACTIVANETAD];
 END;
 GO
@@ -857,20 +855,20 @@ BEGIN
                     THROW 51663, N'La carga del Excel sigue abierta: una recarga borraría la marca. Pide que se cierre antes de marcar el histórico.', 1;
                 IF NOT EXISTS (SELECT 1 FROM crit.Incidente WITH (UPDLOCK, HOLDLOCK) WHERE IncidenteId = @Id AND Anulado = 0)
                     THROW 51620, N'El registro no existe.', 1;
-                SELECT @antes = Notificado FROM inc.HistoricoBitacora WITH (UPDLOCK, HOLDLOCK) WHERE IncidenteId = @Id;
-                IF ISNULL(@antes, 0) <> @Notificado
+                -- La marca es BitacoraIM = 'Notificado'. Al marcar, el valor del libro
+                -- queda en Antes; al quitarla vuelve ese valor (el de la ultima marca).
+                DECLARE @textoAntes nvarchar(200) = (SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = @Id);
+                SET @antes = CASE WHEN LTRIM(RTRIM(@textoAntes)) = N'Notificado' THEN 1 ELSE 0 END;
+                IF @antes <> @Notificado
                 BEGIN
-                    IF @antes IS NULL
-                        INSERT inc.HistoricoBitacora (IncidenteId, Notificado, NotificadoPor, NotificadoUtc, ModificadoPor)
-                        VALUES (@Id, @Notificado, @a, SYSUTCDATETIME(), @a);
-                    ELSE
-                        UPDATE inc.HistoricoBitacora
-                        SET Notificado = @Notificado, NotificadoPor = @a, NotificadoUtc = SYSUTCDATETIME(),
-                            ModificadoPor = @a, ModificadoUtc = SYSUTCDATETIME()
-                        WHERE IncidenteId = @Id;
+                    DECLARE @textoNuevo nvarchar(200) = N'Notificado';
+                    IF @Notificado = 0
+                        SET @textoNuevo = (SELECT TOP (1) Antes FROM inc.HistoricoCambio
+                                           WHERE IncidenteId = @Id AND Campo = 'NOTIFICADO' AND Despues = N'Notificado'
+                                           ORDER BY IdCambio DESC);
+                    UPDATE crit.Incidente SET BitacoraIM = @textoNuevo WHERE IncidenteId = @Id;
                     INSERT inc.HistoricoCambio (IncidenteId, Hoja, Fila, Campo, Antes, Despues, Actor)
-                    SELECT @Id, Hoja, Fila, 'NOTIFICADO', CASE WHEN @antes = 1 THEN N'Sí' ELSE N'No' END,
-                           CASE WHEN @Notificado = 1 THEN N'Sí' ELSE N'No' END, @a
+                    SELECT @Id, Hoja, Fila, 'NOTIFICADO', @textoAntes, @textoNuevo, @a
                     FROM crit.Incidente WHERE IncidenteId = @Id;
                 END;
             END;
@@ -1013,13 +1011,14 @@ BEGIN
     DECLARE @paginas int = (@total + @porPagina - 1) / @porPagina;
     DECLARE @pag int = CASE WHEN @paginas = 0 THEN 1 WHEN @Pagina > @paginas THEN @paginas ELSE @Pagina END;
     -- TicketsMA solo para las filas de la pagina. Editado (sql/69): un
-    -- registro del Excel que se cambio desde el sitio.
+    -- registro del Excel que se cambio desde el sitio; marcar notificado no
+    -- cuenta.
     SELECT f.IncidenteId, f.FechaInicio, f.FechaFin, f.DuracionMin, f.Tipo, f.Severidad, f.Prioridad, f.Estado,
            f.Tienda, f.TiendaNumero, f.TiendaNombre, f.CantidadSucursales, f.Aplicacion, f.Categoria,
            f.TicketPadreCodigo, f.Resolutor, f.Alcance, f.Nivel2, f.Nivel3, f.Fuente,
            TicketsMA = CASE WHEN f.Captura = 0 THEN (SELECT COUNT(*) FROM crit.TicketMA AS t WHERE t.IncidenteId = f.IncidenteId) END,
            f.Captura, f.Folio, f.Titulo, f.Restringido, f.TipoRegistro,
-           Editado = CONVERT(bit, CASE WHEN f.Captura = 0 AND EXISTS (SELECT 1 FROM inc.HistoricoCambio AS h WHERE h.IncidenteId = f.IncidenteId)
+           Editado = CONVERT(bit, CASE WHEN f.Captura = 0 AND EXISTS (SELECT 1 FROM inc.HistoricoCambio AS h WHERE h.IncidenteId = f.IncidenteId AND h.Campo <> 'NOTIFICADO')
                                        THEN 1 ELSE 0 END)
     FROM #filtro AS f
     ORDER BY f.FechaInicio DESC, f.Captura DESC, f.IncidenteId DESC, f.Hoja, f.Fila
@@ -1189,10 +1188,10 @@ BEGIN
     -- Bitacora del equipo (como en usp_Historico_Detalle): un resultado que a
     -- los demas no les llega. sql/69: Notificado en lugar de Bitacora IM.
     IF @rol IN ('COORDINADOR', 'ADMIN')
-        SELECT Captura = CONVERT(bit, 0), i.IncidenteId, Notificado = ISNULL(h.Notificado, CONVERT(bit, 0)), i.Observaciones
+        SELECT Captura = CONVERT(bit, 0), i.IncidenteId,
+               Notificado = CONVERT(bit, CASE WHEN LTRIM(RTRIM(i.BitacoraIM)) = N'Notificado' THEN 1 ELSE 0 END), i.Observaciones
         FROM crit.Incidente AS i
         JOIN #ids AS x ON x.IncidenteId = i.IncidenteId
-        LEFT JOIN inc.HistoricoBitacora AS h ON h.IncidenteId = i.IncidenteId
         UNION ALL
         SELECT CONVERT(bit, 1), c.IdIncidente, ISNULL(b.Notificado, CONVERT(bit, 0)), b.Observaciones
         FROM #cap AS c
@@ -1240,9 +1239,14 @@ BEGIN
     WHERE IncidenteId = @IncidenteId
     ORDER BY FechaRegistro, CodigoTicket;
 
-    SELECT i.BitacoraIM, i.Observaciones, Notificado = ISNULL(h.Notificado, CONVERT(bit, 0)), h.NotificadoPor, h.NotificadoUtc
+    -- Quien y cuando de la marca: el ultimo cambio NOTIFICADO que la puso.
+    SELECT i.BitacoraIM, i.Observaciones, Notificado = CONVERT(bit, m.Marcado),
+           NotificadoPor = CASE WHEN m.Marcado = 1 THEN u.Actor END, NotificadoUtc = CASE WHEN m.Marcado = 1 THEN u.FechaUtc END
     FROM crit.Incidente AS i
-    LEFT JOIN inc.HistoricoBitacora AS h ON h.IncidenteId = i.IncidenteId
+    CROSS APPLY (SELECT Marcado = CASE WHEN LTRIM(RTRIM(i.BitacoraIM)) = N'Notificado' THEN 1 ELSE 0 END) AS m
+    OUTER APPLY (SELECT TOP (1) c.Actor, c.FechaUtc FROM inc.HistoricoCambio AS c
+                 WHERE c.IncidenteId = i.IncidenteId AND c.Campo = 'NOTIFICADO' AND c.Despues = N'Notificado'
+                 ORDER BY c.IdCambio DESC) AS u
     WHERE i.IncidenteId = @IncidenteId AND i.Anulado = 0 AND @equipo = 1;
 
     SELECT TOP (200) c.IdCambio, c.Campo, c.Antes, c.Despues, c.Actor, c.FechaUtc
@@ -1289,7 +1293,6 @@ GO
 /* ---------- Postcondicion ---------- */
 DECLARE @ok int =
       (SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.IncidenteBitacora', N'U') AND name IN (N'Notificado', N'NotificadoPor', N'NotificadoUtc'))
-    + CASE WHEN OBJECT_ID(N'inc.HistoricoBitacora', N'U') IS NOT NULL THEN 1 ELSE 0 END
     + CASE WHEN OBJECT_ID(N'inc.HistoricoCambio', N'U') IS NOT NULL THEN 1 ELSE 0 END
     + CASE WHEN TYPE_ID(N'inc.CampoValorTipo') IS NOT NULL THEN 1 ELSE 0 END
     + CASE WHEN OBJECT_ID(N'inc.tvf_HistoricoVersion', N'IF') IS NOT NULL THEN 1 ELSE 0 END
@@ -1297,11 +1300,11 @@ DECLARE @ok int =
     + CASE WHEN OBJECT_ID(N'inc.usp_Historico_Editar', N'P') IS NOT NULL THEN 1 ELSE 0 END
     + CASE WHEN OBJECT_ID(N'inc.usp_Bitacora_Notificar', N'P') IS NOT NULL THEN 1 ELSE 0 END
     + (SELECT COUNT(*) FROM sys.parameters WHERE object_id = OBJECT_ID(N'inc.usp_Incidente_Crear') AND name = N'@Notificado');
-DECLARE @deny int = CASE WHEN DATABASE_PRINCIPAL_ID(N'PROACTIVANETAD') IS NULL THEN 8
+DECLARE @deny int = CASE WHEN DATABASE_PRINCIPAL_ID(N'PROACTIVANETAD') IS NULL THEN 4
                          ELSE (SELECT COUNT(*) FROM sys.database_permissions
                                WHERE grantee_principal_id = DATABASE_PRINCIPAL_ID(N'PROACTIVANETAD') AND state = 'D'
-                                 AND major_id IN (OBJECT_ID(N'inc.HistoricoBitacora'), OBJECT_ID(N'inc.HistoricoCambio'))) END;
-IF @ok = 11 AND @deny = 8
+                                 AND major_id = OBJECT_ID(N'inc.HistoricoCambio')) END;
+IF @ok = 10 AND @deny = 4
 BEGIN
     COMMIT;
     EXEC sys.sp_set_session_context N'aprobar_migracion', NULL;
@@ -1311,7 +1314,7 @@ ELSE
 BEGIN
     ROLLBACK;
     EXEC sys.sp_set_session_context N'aprobar_migracion', NULL;
-    RAISERROR (N'Migracion 69: no quedo como se esperaba (%d de 11 objetos, %d de 8 DENY); ROLLBACK de todo.', 16, 1, @ok, @deny);
+    RAISERROR (N'Migracion 69: no quedo como se esperaba (%d de 10 objetos, %d de 4 DENY); ROLLBACK de todo.', 16, 1, @ok, @deny);
 END;
 GO
 SET NOEXEC OFF;
