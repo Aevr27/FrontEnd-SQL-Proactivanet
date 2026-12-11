@@ -4,6 +4,8 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-11 · PR #63 · Incidentes: nueva casilla «Se reporta a Dirección» en la bitácora al registrar y editar; el detalle y la descarga dicen si se reportó a Dirección
+- 2026-12-11 · PR #63 · Incidentes: se quita el campo «Locución de IVR» del formulario, los detalles y la descarga
 - 2026-12-11 · PR #61 · Incidentes: los Incident managers pueden editar cualquier incidente, también los del histórico del Excel, y cada cambio queda registrado con quién y cuándo
 - 2026-12-11 · PR #61 · Incidentes: nuevos estados En curso, En monitoreo, Resuelto y Cancelado; un incidente cancelado se sigue viendo pero ya no cuenta como activo
 - 2026-12-11 · PR #61 · Incidentes: la bitácora tiene la casilla «Notificado / Enterado» con quién la marcó y cuándo; solo un administrador la puede quitar

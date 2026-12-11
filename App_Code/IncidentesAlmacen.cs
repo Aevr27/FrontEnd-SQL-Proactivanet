@@ -68,6 +68,8 @@ public static class IncidentesAlmacen
             Texto(cmd, "@BitacoraObservaciones", s.BitacoraObservaciones, -1);
             // Solo si se marco: una base sin sql/69 no conoce el parametro.
             if (s.Notificado != null) cmd.Parameters.Add("@Notificado", SqlDbType.Bit).Value = s.Notificado.Value;
+            // Igual, sql/70.
+            if (s.ReporteDireccion != null) cmd.Parameters.Add("@ReporteDireccion", SqlDbType.Bit).Value = s.ReporteDireccion.Value;
             var id = Salida(cmd, "@IdIncidente", SqlDbType.Int);
             var ver = Salida(cmd, "@Version", SqlDbType.Binary, 8);
             var nuevo = Salida(cmd, "@Nuevo", SqlDbType.Bit);

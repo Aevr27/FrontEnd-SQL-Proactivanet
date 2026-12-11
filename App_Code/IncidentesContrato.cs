@@ -158,6 +158,8 @@ public sealed class SolicitudCrearIncidente
     public string BitacoraObservaciones;
     // sql/69: true = marcado al registrar; null = sin marcar (no se manda).
     public bool? Notificado;
+    // sql/70: "Se reporta a Direccion", igual que Notificado.
+    public bool? ReporteDireccion;
 }
 
 public static class IncidentesContrato
@@ -306,6 +308,7 @@ public static class IncidentesContrato
         s.BitacoraEstado = Opcion(campo("bitacora"), EstadosBitacora, "bitacora IM");
         s.BitacoraObservaciones = Texto(campo("bitacora_obs"), MaxDescripcion, "observaciones de la bitácora", false);
         s.Notificado = Bandera(campo("notificado")) ? true : (bool?)null;
+        s.ReporteDireccion = Bandera(campo("reporte_direccion")) ? true : (bool?)null;
         if (s.InicioImpactoUtc == null) throw IncidentesError.Invalida("Falta el inicio del impacto.");
         if (s.FinImpactoUtc == null && s.Estado == "RESUELTO")
             throw IncidentesError.Invalida("Falta el fin del impacto: un incidente resuelto debe tenerlo.");
@@ -486,7 +489,7 @@ public static class IncidentesContrato
         "ESTADO", "TIPO", "SEVERIDAD", "CATEGORIA", "RESTRINGIDO", "TITULO", "DESCRIPCION", "IMPACTO", "APLICACION",
         "NOTIFICO", "CATEGORIA_RUTA", "UBICACION", "SUCURSALES", "TICKET_PADRE", "TICKETS_RELACIONADOS",
         "TICKET_PROBLEMA", "RESOLUTOR", "SOLUCION", "LOCUCION_IVR", "OCURRIO", "AVISO_IM", "WAR_ROOM", "INICIO",
-        "FIN", "BITACORA_OBS" };
+        "FIN", "BITACORA_OBS", "REPORTE_DIRECCION" };
     // Hora de Mexico en el formulario; a la base van en UTC.
     public static readonly string[] FechasEdicion = { "OCURRIO", "AVISO_IM", "WAR_ROOM", "INICIO", "FIN" };
     public static readonly string[] CamposEdicionHistorico = {

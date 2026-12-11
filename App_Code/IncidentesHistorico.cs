@@ -51,7 +51,7 @@ public static class IncidentesHistorico
     // mas alla de la ultima a la ultima.
     public const int PorPagina = 100;
     public const int MaxPagina = 100000;
-    public static readonly string[] CamposBitacora = { "BitacoraIM", "Observaciones", "Notificado", "NotificadoPor", "NotificadoUtc" };
+    public static readonly string[] CamposBitacora = { "BitacoraIM", "Observaciones", "Notificado", "NotificadoPor", "NotificadoUtc", "ReporteDireccion" };
     // Parametro de la URL -> parametro de inc.usp_Historico_Listar y campo
     // de su tercer resultado (sql/60).
     public static readonly string[][] CamposFiltro = {
@@ -229,7 +229,7 @@ public static class IncidentesHistorico
         var filas = sets.Count > 0 ? sets[0] : new List<Dictionary<string, object>>();
         var bitacora = new Dictionary<string, Dictionary<string, object>>();
         var entregada = verBitacora && sets.Count > 1;
-        // Las columnas que trae la base: BitacoraIM hasta sql/68, Notificado desde sql/69.
+        // Las columnas que trae la base: BitacoraIM hasta sql/68, Notificado desde sql/69, ReporteDireccion desde sql/70.
         var columnas = new List<string>();
         if (entregada)
         {
