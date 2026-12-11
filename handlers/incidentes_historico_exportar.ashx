@@ -19,7 +19,7 @@ public class IncidentesHistoricoExportar : IHttpHandler
         IncidentesHttp.Responder(context, "incidentes_historico_exportar.ashx", delegate
         {
             var q = context.Request.QueryString;
-            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET.");
+            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Esta consulta solo acepta GET.");
             var periodo = IncidentesHistorico.Periodo(q["desde"], q["hasta"], q["texto"]);
             foreach (var c in IncidentesHistorico.CamposFiltro)
                 periodo.Valores[c[0]] = IncidentesHistorico.Valores(q.GetValues(c[0]), c[0]);

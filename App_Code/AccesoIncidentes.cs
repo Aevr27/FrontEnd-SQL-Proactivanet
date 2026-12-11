@@ -138,7 +138,7 @@ public static class AccesoIncidentes
     {
         var esHandler = ruta.EndsWith(".ashx", StringComparison.OrdinalIgnoreCase);
         if (!Habilitado()) { NoEncontrado(ctx, esHandler); return false; }
-        if (Identidad(ctx) == null) { Rechazar(ctx, esHandler, "Inicia sesion con tu cuenta de Windows."); return false; }
+        if (Identidad(ctx) == null) { Rechazar(ctx, esHandler, "Inicia sesión con tu cuenta de Windows."); return false; }
         if (string.Equals(Normalizar(ruta), RutaSesion, StringComparison.OrdinalIgnoreCase)) return true;
         if (PermisosIncidentes.Puede(Rol(ctx).Rol, AccionIncidentes.Ver)) return true;
         Rechazar(ctx, esHandler, null);
@@ -150,7 +150,7 @@ public static class AccesoIncidentes
     public static bool Exigir(HttpContext ctx, AccionIncidentes? accion)
     {
         if (!Habilitado()) { NoEncontrado(ctx, true); return false; }
-        if (Identidad(ctx) == null) { Rechazar(ctx, true, "Inicia sesion con tu cuenta de Windows."); return false; }
+        if (Identidad(ctx) == null) { Rechazar(ctx, true, "Inicia sesión con tu cuenta de Windows."); return false; }
         if (accion.HasValue && !PermisosIncidentes.Puede(Rol(ctx).Rol, accion.Value))
         {
             Rechazar(ctx, true, null);
@@ -166,7 +166,7 @@ public static class AccesoIncidentes
         r.StatusCode = 403;
         r.TrySkipIisCustomErrors = true;
         r.Cache.SetCacheability(HttpCacheability.NoCache);
-        var texto = mensaje ?? "No tienes acceso a esta parte de Gestion de incidentes.";
+        var texto = mensaje ?? "No tienes acceso a esta parte de Gestión de incidentes.";
         if (json)
         {
             r.ContentType = "application/json; charset=utf-8";

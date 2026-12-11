@@ -1,7 +1,8 @@
 // Lista unica de la pestaña Incidentes: los registros de crit.Incidente
 // (Excel de incidentes criticos) y, desde sql/62, los capturados en el sitio
 // (Captura = 1), por inc.usp_Historico_Listar / _Exportar; el detalle del
-// Excel por _Detalle (sql/52). Nada aqui escribe. Los indicadores del Excel
+// Excel por _Detalle (sql/52). Nada aqui escribe (editar el Excel:
+// IncidentesAlmacen.EditarHistorico, sql/69). Los indicadores del Excel
 // (sql/58) se suman a los de los capturados (ConExcel).
 //
 // Dos diferencias con IncidentesQueries que no deben perderse:
@@ -15,7 +16,8 @@
 //     cerrado: lo que no se pudo revisar sale null y nombrado en SinRevisar;
 //     nunca se devuelve el original como respaldo.
 //
-// BitacoraIM y Observaciones: solo para el equipo (AccionIncidentes.
+// Bitacora (BitacoraIM, Observaciones y, desde sql/69, Notificado): solo
+// para el equipo (AccionIncidentes.
 // VerBitacoraHistorica). La base no las manda a los demas (sql/57) y aqui se
 // quitan de todos modos si quien pide no es equipo: con la base aun en
 // sql/52 o con un rol que cambio entre la puerta y la consulta, gana el "no".
@@ -49,7 +51,7 @@ public static class IncidentesHistorico
     // mas alla de la ultima a la ultima.
     public const int PorPagina = 100;
     public const int MaxPagina = 100000;
-    public static readonly string[] CamposBitacora = { "BitacoraIM", "Observaciones" };
+    public static readonly string[] CamposBitacora = { "BitacoraIM", "Observaciones", "Notificado", "NotificadoPor", "NotificadoUtc" };
     // Parametro de la URL -> parametro de inc.usp_Historico_Listar y campo
     // de su tercer resultado (sql/60).
     public static readonly string[][] CamposFiltro = {
@@ -227,15 +229,22 @@ public static class IncidentesHistorico
         var filas = sets.Count > 0 ? sets[0] : new List<Dictionary<string, object>>();
         var bitacora = new Dictionary<string, Dictionary<string, object>>();
         var entregada = verBitacora && sets.Count > 1;
+        // Las columnas que trae la base: BitacoraIM hasta sql/68, Notificado desde sql/69.
+        var columnas = new List<string>();
         if (entregada)
+        {
             foreach (var b in sets[1]) bitacora[Llave(b)] = b;
+            if (sets[1].Count > 0)
+                foreach (var campo in CamposBitacora) if (sets[1][0].ContainsKey(campo)) columnas.Add(campo);
+        }
         foreach (var f in filas)
         {
             Dictionary<string, object> b;
             if (entregada)
             {
                 bitacora.TryGetValue(Llave(f), out b);
-                foreach (var campo in CamposBitacora) f[campo] = b == null ? null : b[campo];
+                foreach (var campo in CamposBitacora) f.Remove(campo);
+                foreach (var campo in columnas) f[campo] = b == null ? null : b[campo];
             }
             else foreach (var campo in CamposBitacora) f.Remove(campo);
             Proteger(f);
@@ -330,9 +339,10 @@ public static class IncidentesHistorico
         return salida;
     }
 
-    // sets: registro, tickets y, solo para el equipo, la bitacora (sql/57).
-    // bitacora = true solo si de verdad se entregan los dos campos: la
-    // interfaz no muestra "vacio" donde en realidad no hubo permiso.
+    // sets: registro, tickets, la bitacora (sql/57; solo para el equipo) y,
+    // desde sql/69, los cambios hechos desde el sitio. bitacora = true solo si
+    // de verdad llegaron las observaciones: la interfaz no muestra "vacio"
+    // donde en realidad no hubo permiso.
     public static Dictionary<string, object> ArmarDetalle(List<List<Dictionary<string, object>>> sets, bool verBitacora)
     {
         if (sets.Count == 0 || sets[0].Count == 0) throw new IncidentesError(404, "NoEncontrado", "El registro no existe.");
@@ -341,15 +351,21 @@ public static class IncidentesHistorico
         if (verBitacora && sets.Count > 2 && sets[2].Count > 0)
             foreach (var campo in CamposBitacora)
                 if (sets[2][0].ContainsKey(campo)) registro[campo] = sets[2][0][campo];
-        var entregada = verBitacora;
-        foreach (var campo in CamposBitacora)
-        {
-            if (!verBitacora) registro.Remove(campo);
-            else if (!registro.ContainsKey(campo)) entregada = false;
-        }
+        var entregada = verBitacora && registro.ContainsKey("Observaciones");
+        if (!verBitacora) foreach (var campo in CamposBitacora) registro.Remove(campo);
+        var cambios = sets.Count > 3 ? sets[3] : new List<Dictionary<string, object>>();
+        // La base ya no manda los cambios de bitacora a quien no es equipo; se
+        // repite aqui por la misma razon que arriba.
+        if (!verBitacora) cambios.RemoveAll(c => { var k = Convert.ToString(c["Campo"], CultureInfo.InvariantCulture); return k == "OBSERVACIONES" || k == "NOTIFICADO"; });
+        if (!verBitacora) { registro.Remove("PuedeEditar"); registro.Remove("VersionEdicion"); }
         Proteger(registro);
         foreach (var t in tickets) Proteger(t);
-        return new Dictionary<string, object> { { "registro", registro }, { "tickets", tickets }, { "bitacora", entregada } };
+        foreach (var c in cambios) Proteger(c);
+        return new Dictionary<string, object>
+        {
+            { "registro", registro }, { "tickets", tickets }, { "bitacora", entregada },
+            { "cambios", cambios }, { "editable", verBitacora && registro.ContainsKey("VersionEdicion") },
+        };
     }
 
     // Tapa toda la fila (tambien la lista: Tienda, Categoria... vienen del
@@ -382,6 +398,8 @@ public static class IncidentesHistorico
         if (valor == null || valor is DBNull) return null;
         if (valor is DateTime) return ((DateTime)valor).ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
         if (valor is TimeSpan) return ((TimeSpan)valor).ToString("hh\\:mm\\:ss", CultureInfo.InvariantCulture);
+        // VersionEdicion (sql/69): la huella va y vuelve como texto.
+        if (valor is byte[]) return IncidentesContrato.VersionTexto(valor);
         return valor;
     }
 }

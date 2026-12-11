@@ -33,9 +33,11 @@
       ' ' + dos(d.getUTCHours()) + ':' + dos(d.getUTCMinutes());
   }
 
+  // Los rotulos del formulario (sql/69). EN_ATENCION y CERRADO ya no se
+  // eligen; un registro viejo que los tenga se muestra igual que la lista.
   var ESTADOS = {
-    ABIERTO: 'Abierto', EN_ATENCION: 'En atención', MITIGADO: 'Mitigado',
-    RESUELTO: 'Resuelto', CERRADO: 'Cerrado', CANCELADO: 'Cancelado',
+    ABIERTO: 'En curso', EN_ATENCION: 'En curso', MITIGADO: 'En monitoreo',
+    RESUELTO: 'Resuelto', CERRADO: 'Resuelto', CANCELADO: 'Cancelado',
   };
   var TIPOS_AFECTADO = {
     TIENDA: 'Tienda', CITY_CLUB: 'City Club', CEDIS: 'CEDIS', CAD: 'CAD',
@@ -56,6 +58,56 @@
   }
 
   function activo(estado) { return estado === 'ABIERTO' || estado === 'EN_ATENCION' || estado === 'MITIGADO'; }
+
+  // Codigo (CANCELADO) o rotulo de la lista unica (Cancelado).
+  function cancelado(estado) { return String(estado || '').toUpperCase() === 'CANCELADO'; }
+
+  // "aaaa-mm-ddThh:mm:ssZ" (UTC) -> "aaaa-mm-ddThh:mm" de Mexico, lo que pide
+  // <input type="datetime-local">. Sin "Z" o raro: ''.
+  function utcALocal(iso) {
+    if (!iso || typeof iso !== 'string' || !/Z$/.test(iso)) return '';
+    var ms = Date.parse(iso);
+    if (!isFinite(ms)) return '';
+    var d = new Date(ms + DESFASE_MS);
+    return d.getUTCFullYear() + '-' + dos(d.getUTCMonth() + 1) + '-' + dos(d.getUTCDate()) +
+      'T' + dos(d.getUTCHours()) + ':' + dos(d.getUTCMinutes());
+  }
+
+  // Solo lo que cambio entre dos lecturas del mismo formulario ({CAMPO:
+  // valor}); '' y null son lo mismo, los lados del texto no cuentan. Asi lo
+  // que no se toco no viaja (y un texto tapado por OcultarClaves no se
+  // escribe de vuelta si no se edito).
+  function cambiosEdicion(antes, ahora) {
+    var norm = function (v) { v = v == null ? '' : String(v).trim(); return v; };
+    var salida = {}, hay = false;
+    Object.keys(ahora || {}).forEach(function (k) {
+      if (norm((antes || {})[k]) === norm(ahora[k])) return;
+      salida[k] = norm(ahora[k]) === '' ? null : norm(ahora[k]);
+      hay = true;
+    });
+    return hay ? salida : null;
+  }
+
+  // Rotulos de inc.HistoricoCambio.Campo (sql/69).
+  var CAMPOS_CAMBIO = {
+    TIPO: 'Tipo', NOTIFICO: 'Quién notificó', HORA_INCIDENTE: 'Hora del incidente', HORA_AVISO: 'Hora de aviso al IM',
+    HORA_WR: 'Hora de war room', INICIO: 'Inicio', FIN: 'Fin', TIENDA: 'Tienda', SUCURSALES: 'Sucursales',
+    TICKET_PADRE: 'Ticket padre', TICKETS_RELACIONADOS: 'Tickets relacionados', TICKET_PROBLEMA: 'Ticket de problema',
+    SEVERIDAD: 'Severidad', ESTADO: 'Estado', RESOLUTOR: 'Resolutor', APLICACION: 'Aplicación', CATEGORIA: 'Categoría',
+    DESCRIPCION: 'Descripción', SOLUCION: 'Solución', LOCUCION_IVR: 'Locución de IVR', OBSERVACIONES: 'Observaciones de la bitácora',
+    NOTIFICADO: 'Notificado / Enterado',
+  };
+
+  // Mensaje en español para una respuesta sin {error} del servidor (un
+  // proxy, IIS o la red).
+  function mensajeHttp(estado) {
+    if (!estado) return 'No hubo respuesta del servidor. Revisa tu conexión e intenta de nuevo.';
+    if (estado === 401 || estado === 403) return 'No tienes acceso a esta información.';
+    if (estado === 404) return 'No se encontró lo que se pidió.';
+    if (estado === 409) return 'Otro usuario cambió este registro: recarga e intenta de nuevo.';
+    if (estado >= 500) return 'El servidor no pudo completar la solicitud (error ' + estado + '). Intenta de nuevo en un momento.';
+    return 'La solicitud no se pudo completar (error ' + estado + ').';
+  }
 
   // Los filtros como query string del handler; vacio = sin filtro.
   function consulta(f) {
@@ -232,7 +284,7 @@
     ['Aplicación', 'Aplicacion', 22], ['Categoria', 'Categoria', 34], ['Descripción', 'Descripcion', 50],
     ['Solución', 'Solucion', 60], ['Locución de IVR', 'LocucionIVR', 11], ['Ticket Problema', 'TicketProblema', 18],
     ['Otro Ticket', 'OtroTicket', 18], ['IM', 'IM', 16],
-    ['Bitacora IM', 'BitacoraIM', 12, null, true], ['Observaciones Bitacora', 'Observaciones', 30, null, true],
+    ['Notificado / Enterado', 'Notificado', 12, 'sino', true], ['Observaciones Bitacora', 'Observaciones', 30, null, true],
   ];
   var MESES_EXCEL = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
   var ROTULOS_FILTRO = { severidad: ['Severidad', 'Todas'], estado: ['Estado', 'Todos'], tipo: ['Tipo', 'Todos'], aplicacion: ['Aplicación', 'Todas'] };
@@ -285,11 +337,13 @@
         var m = /^\d{4}-(\d{2})/.exec(r.FechaInicio || '');
         return m ? m[1] + ' ' + MESES_EXCEL[+m[1] - 1] : null;
       }
+      if (c[3] === 'sino' && v === null) return 'No';
       if (v === null || v === undefined || v === '') return null;
       if (c[3] === 'fecha') return serialFecha(v);
       if (c[3] === 'hora') return serialHora(v);
       if (c[3] === 'duracion') return Number(v) / 1440;
       if (c[3] === 'registro') return REGISTROS[v] || v;
+      if (c[3] === 'sino') return v === true ? 'Sí' : v === false ? 'No' : v;
       return v;
     });
   }
@@ -334,6 +388,8 @@
     tituloIncidente: tituloIncidente, resumenFiltrosHistorico: resumenFiltrosHistorico,
     nombreArchivoHistorico: nombreArchivoHistorico, serialFecha: serialFecha, serialHora: serialHora,
     filaExcelHistorico: filaExcelHistorico, columnasExcel: columnasExcel, REGISTROS: REGISTROS,
+    cancelado: cancelado, utcALocal: utcALocal, cambiosEdicion: cambiosEdicion, mensajeHttp: mensajeHttp,
+    CAMPOS_CAMBIO: CAMPOS_CAMBIO, ESTADOS: ESTADOS,
   };
 
   // ============================================================ 2. tablero
@@ -375,12 +431,14 @@
     o.headers.Accept = 'application/json';
     o.cache = 'no-store';
     o.credentials = 'same-origin';
-    return fetch(url, o).then(function (r) {
+    return fetch(url, o).catch(function () {
+      var e = new Error(mensajeHttp(0)); e.estado = 0; throw e;
+    }).then(function (r) {
       return r.text().then(function (t) {
         var d = null;
         try { d = t ? JSON.parse(t) : null; } catch (e) { d = null; }
         if (!r.ok) {
-          var err = new Error((d && d.error) || ('HTTP ' + r.status));
+          var err = new Error((d && d.error) || mensajeHttp(r.status));
           err.estado = r.status; err.tipo = d && d.tipo;
           throw err;
         }
@@ -431,13 +489,16 @@
   // Desplegables del alta con lo ya usado en el Excel (usp_Incidente_Sugerencias,
   // sql/59; solo llega a quien puede registrar). El Excel es texto libre, asi
   // que cada uno termina en "Otro (escribir)...": abre un campo para un valor
-  // que aun no esta. [id del select, campo de las sugerencias].
+  // que aun no esta. [id del select, campo de las sugerencias, rotulo de "Otro"].
+  // Categoria: el catalogo de iniciativas (categoriasRuta, sql/69); las
+  // sugerencias del Excel solo si el catalogo no llego.
   var OTRO = '__otro__';
-  var CAMPOS_SUGERIDOS = [['al-aplicacion', 'APLICACION'], ['al-ruta', 'CATEGORIA'], ['al-notifico', 'NOTIFICO'], ['al-resolutor', 'RESOLUTOR']];
+  var CAMPOS_SUGERIDOS = [['al-aplicacion', 'APLICACION', 'Otros (escribir)…'], ['al-ruta', 'CATEGORIA', 'Otra (escribir)…'],
+    ['al-notifico', 'NOTIFICO', 'Otro (escribir)…'], ['al-resolutor', 'RESOLUTOR', 'Otro (escribir)…']];
 
   function prepararDesplegablesAlta() {
     CAMPOS_SUGERIDOS.forEach(function (c) {
-      opcion($(c[0]), OTRO, 'Otro (escribir)…');
+      opcion($(c[0]), OTRO, c[2]);
       $(c[0]).addEventListener('change', function () { sincronizarOtro(c[0], true); });
     });
   }
@@ -454,11 +515,25 @@
     return $(id).value === OTRO ? $(id + '-otro').value : $(id).value;
   }
 
+  var rutasPedidas = false, rutasPuestas = false;
+  function ponerCategoriasRuta(rutas) {
+    if (rutasPuestas || !rutas || !rutas.length) return;
+    rutasPuestas = true;
+    var sel = $('al-ruta'), fin = sel.querySelector('option[value="' + OTRO + '"]');
+    rutas.forEach(function (v) {
+      var o = document.createElement('option');
+      o.value = v; o.textContent = v;
+      sel.insertBefore(o, fin);
+    });
+    if (raiz.Desplegable) Desplegable.repintar();
+  }
+
   var sugerenciasPuestas = false;
   function ponerSugerencias(s) {
     if (sugerenciasPuestas || !s) return;
     sugerenciasPuestas = true;
     CAMPOS_SUGERIDOS.forEach(function (c) {
+      if (c[0] === 'al-ruta' && rutasPuestas) return;
       var sel = $(c[0]), fin = sel.querySelector('option[value="' + OTRO + '"]');
       (s[c[1]] || []).forEach(function (v) {
         var o = document.createElement('option');
@@ -495,10 +570,15 @@
   function cargar(fondo) {
     enVuelo++;
     if (!fondo) raiz.DatosInfo && DatosInfo.mensaje($('estado'), 'Cargando…');
-    return pedir(API_LISTA + (kpiRegistro === 'SUPERVISOR' ? '?registro=SUPERVISOR' : ''))
+    var q = [];
+    if (kpiRegistro === 'SUPERVISOR') q.push('registro=SUPERVISOR');
+    if (!rutasPedidas) q.push('rutas=1');
+    return pedir(API_LISTA + (q.length ? '?' + q.join('&') : ''))
       .then(function (r) {
         $('error').hidden = true;
+        rutasPedidas = true;
         ponerCatalogos(r.datos.catalogos);
+        ponerCategoriasRuta(r.datos.categoriasRuta);
         ponerSugerencias(r.datos.sugerencias);
         pintarResumen(r.datos.resumen);
         cargadoUnaVez = true;
@@ -548,11 +628,30 @@
     $('det-cuerpo').innerHTML = htmlDetalleCapturado(d);
   }
 
+  // Ultimo detalle de cada capturado, para el boton Editar.
+  var detallesCap = {};
+
+  function esAdmin() { return !!(sesion && sesion.rol === 'ADMIN'); }
+
+  // "Notificado / Enterado" (sql/69): se guarda al marcar. Marcado, solo un
+  // ADMIN lo quita (la base lo exige: 51660). Sin el campo (base sin sql/69)
+  // no se muestra.
+  function htmlNotificado(origen, id, b, cuando) {
+    if (!b || b.Notificado === undefined) return '';
+    var marcado = b.Notificado === true, fijo = marcado && !esAdmin();
+    return '<p class="inc-notificado"><label><input type="checkbox" data-notificar="' + origen + '" data-id="' + esc(id) + '"' +
+      (marcado ? ' checked' : '') + (fijo ? ' disabled title="Solo un administrador puede quitar la marca"' : '') +
+      '> Notificado / Enterado</label>' +
+      (marcado && b.NotificadoPor ? ' <span class="inc-nota">' + esc(b.NotificadoPor) + ' · ' + esc(cuando) + '</span>' : '') +
+      ' <span class="inc-msg" data-msg-notificar role="status"></span></p>';
+  }
+
   function htmlDetalleCapturado(d) {
     var i = d.incidente;
+    detallesCap[i.IdIncidente] = d;
     var campos = [
       ['Severidad', '<span class="' + claseSeveridad(i.Severidad) + '">' + esc(i.Severidad) + ' · ' + esc(i.SeveridadNombre) + '</span>'],
-      ['Estado', esc(estadoTexto(i.Estado))],
+      ['Estado', '<span class="' + (cancelado(i.Estado) ? 'inc-cancelado' : '') + '">' + esc(estadoTexto(i.Estado)) + '</span>'],
       ['Categoría', esc(i.CategoriaNombre)],
       ['Visibilidad', i.Restringido ? '<span class="inc-restr">Restringido</span>' : 'General'],
       ['Tipo', esc(i.Tipo ? i.Tipo.charAt(0) + i.Tipo.slice(1).toLowerCase() : NULO)],
@@ -576,15 +675,16 @@
       ['Registro de', esc(REGISTROS[i.TipoRegistro] || REGISTROS.INCIDENTES)],
       ['Última modificación', i.ModificadoUtc ? esc(fechaHora(i.ModificadoUtc)) + ' por ' + esc(i.ModificadoPor) : NULO],
     ];
-    var html = '<dl class="inc-campos">' + campos.map(function (c) { return '<dt>' + c[0] + '</dt><dd>' + c[1] + '</dd>'; }).join('') + '</dl>';
+    var html = i.PuedeEditar
+      ? '<p class="inc-acciones-det"><button type="button" class="btn chico" data-editar-cap="' + esc(i.IdIncidente) + '">Editar</button></p>' : '';
+    html += '<dl class="inc-campos">' + campos.map(function (c) { return '<dt>' + c[0] + '</dt><dd>' + c[1] + '</dd>'; }).join('') + '</dl>';
     html += '<h4>Descripción</h4><p class="inc-texto">' + esc(i.Descripcion || NULO) + '</p>';
     html += '<h4>Solución</h4><p class="inc-texto">' + esc(i.Solucion || NULO) + '</p>';
     html += '<h4>Impacto en el negocio</h4><p class="inc-texto">' + esc(i.ImpactoNegocio || NULO) + '</p>';
     // Solo llega al equipo (sql/59 y el handler); a los demas, null.
     if (d.bitacora) {
-      html += '<h4>Bitácora (Incident managers)</h4><dl class="inc-campos"><dt>Bitácora IM</dt><dd>' +
-        esc({ APLICA: 'Aplica', NA: 'N/A', REVISAR: 'Revisar', OK: 'OK' }[d.bitacora.Estado] || NULO) +
-        '</dd><dt>Observaciones</dt><dd><span class="inc-texto">' + esc(d.bitacora.Observaciones || NULO) + '</span></dd></dl>';
+      html += '<h4>Bitácora (Incident managers)</h4>' + htmlNotificado('SITIO', i.IdIncidente, d.bitacora, fechaHora(d.bitacora.NotificadoUtc)) +
+        '<dl class="inc-campos"><dt>Observaciones</dt><dd><span class="inc-texto">' + esc(d.bitacora.Observaciones || NULO) + '</span></dd></dl>';
     }
     html += '<div class="inc-det-cols"><div>' + lista('Afectados', d.afectados || [], function (a) {
       // Lo capturado ahora repite el codigo o el nombre del tipo en la descripcion.
@@ -598,7 +698,6 @@
       return '<span class="inc-ev-fecha">' + esc(fechaHora(e.FechaUtc)) + '</span> <strong>' + esc(e.Evento) + '</strong> · ' +
         esc(e.Actor) + (e.Detalle ? '<div class="inc-nota">' + esc(e.Detalle) + '</div>' : '');
     }, 'Sin eventos.');
-    html += '<p class="inc-nota inc-proxima">Actualizar, asignar y cambiar el estado desde aquí llegan en la siguiente fase.</p>';
     return html;
   }
 
@@ -659,7 +758,7 @@
   function abrirAlta() {
     $('alta-ok').hidden = true;
     Array.prototype.forEach.call($('alta-form').querySelectorAll('.inc-solo-equipo'), function (el) { el.hidden = !veBitacora(); });
-    $('alta-como').hidden = !(sesion && sesion.rol === 'SUPERVISOR');
+    modoFormulario(edicion && edicion.folio);
     $('alta').hidden = false;
     var tope = ahoraMexicoLocal(Date.now());
     Array.prototype.forEach.call($('alta-form').querySelectorAll('[data-tope]'), function (el) { el.max = tope; });
@@ -671,9 +770,9 @@
 
   // Lo que form.reset() no conoce. Corre desde el evento reset: no llamar
   // reset() aqui.
-  // Fin obligatorio salvo "Pendiente" (D-09), y la duracion mientras se escribe.
+  // Fin obligatorio solo en Resuelto (sql/69), y la duracion mientras se escribe.
   function sincronizarFin() {
-    var pendiente = $('al-estado').value === 'ABIERTO';
+    var pendiente = $('al-estado').value !== 'RESUELTO';
     $('al-fin').required = !pendiente;
     $('al-fin-oblig').hidden = pendiente;
     var n = minutosEntre($('al-inicio').value, $('al-fin').value);
@@ -694,6 +793,7 @@
 
   function registrar(ev) {
     ev.preventDefault();
+    if (edicion) return guardarEdicion();
     if (enviandoAlta) return;
     // Los select del alta no llevan "required": montados quedan ocultos y el
     // navegador bloquearia el envio con un aviso que no se ve. Se revisan aqui
@@ -719,7 +819,7 @@
       locucion_ivr: $('al-ivr').value, solucion: $('al-solucion').value, ocurrio: $('al-ocurrio').value,
       aviso_im: $('al-aviso').value, war_room: $('al-wr').value, fin_impacto: $('al-fin').value,
       // Solo el equipo la manda; el servidor rechaza la de otro rol (403).
-      bitacora: veBitacora() ? $('al-bitacora').value : '', bitacora_obs: veBitacora() ? $('al-bitacora-obs').value : '',
+      notificado: veBitacora() && $('al-notificado').checked ? '1' : '', bitacora_obs: veBitacora() ? $('al-bitacora-obs').value : '',
       restringido: veBitacora() && $('al-restr').checked ? '1' : '0', afectados: afectadosJson(elegidos('al-afectados')),
     }).then(function (r) {
       var d = r.datos || {};
@@ -741,7 +841,165 @@
     });
   }
 
+  // ------------------------------------------------------------ edicion
+  // El formulario del alta sirve tambien para editar un capturado (sql/69):
+  // se llena con el detalle, se lee una vez (original) y al guardar viaja
+  // solo lo que cambio. Afectados y la marca de notificado no se editan
+  // aqui. [campo de usp_Incidente_Editar, control, como se lee, solo equipo]
+  var CAMPOS_FORM = [
+    ['ESTADO', 'al-estado', 'valor'], ['TIPO', 'al-tipo', 'valor'], ['SEVERIDAD', 'al-severidad', 'valor'],
+    ['CATEGORIA', 'al-categoria', 'valor'], ['RESTRINGIDO', 'al-restr', 'check', true], ['TITULO', 'al-titulo', 'valor'],
+    ['DESCRIPCION', 'al-desc', 'valor'], ['IMPACTO', 'al-impacto', 'valor'], ['APLICACION', 'al-aplicacion', 'sugerido'],
+    ['NOTIFICO', 'al-notifico', 'sugerido'], ['CATEGORIA_RUTA', 'al-ruta', 'sugerido'], ['UBICACION', 'al-ubicacion', 'valor'],
+    ['SUCURSALES', 'al-sucursales', 'valor'], ['TICKET_PADRE', 'al-ticket', 'valor'], ['TICKETS_RELACIONADOS', 'al-relacionados', 'valor'],
+    ['TICKET_PROBLEMA', 'al-problema', 'valor'], ['RESOLUTOR', 'al-resolutor', 'sugerido'], ['SOLUCION', 'al-solucion', 'valor'],
+    ['LOCUCION_IVR', 'al-ivr', 'valor'], ['OCURRIO', 'al-ocurrio', 'valor'], ['AVISO_IM', 'al-aviso', 'valor'],
+    ['WAR_ROOM', 'al-wr', 'valor'], ['INICIO', 'al-inicio', 'valor'], ['FIN', 'al-fin', 'valor'],
+    ['BITACORA_OBS', 'al-bitacora-obs', 'valor', true],
+  ];
+  var edicion = null;   // { id, version, folio, original }
+
+  function modoFormulario(folio) {
+    var editar = !!folio;
+    $('tit-alta').textContent = editar ? 'Editar ' + folio : 'Registrar incidente';
+    $('al-enviar').textContent = editar ? 'Guardar cambios' : 'Registrar';
+    Array.prototype.forEach.call($('alta-form').querySelectorAll('.inc-solo-alta'), function (el) {
+      el.hidden = editar || (el.classList.contains('inc-solo-equipo') && !veBitacora());
+    });
+    $('alta-como').hidden = editar || !(sesion && sesion.rol === 'SUPERVISOR');
+  }
+
+  function leerFormulario() {
+    var v = {};
+    CAMPOS_FORM.forEach(function (c) {
+      if (c[3] && !veBitacora()) return;
+      v[c[0]] = c[2] === 'check' ? ($(c[1]).checked ? '1' : '0') : c[2] === 'sugerido' ? valorSugerido(c[1]) : $(c[1]).value;
+    });
+    return v;
+  }
+
+  // Un valor que no esta en la lista (otra version del catalogo, o escrito
+  // con "Otro") se agrega como opcion: editar no lo cambia solo.
+  function ponerValor(id, valor, rotulo) {
+    var el = $(id);
+    valor = valor == null ? '' : String(valor);
+    if (el.tagName === 'SELECT' && valor !== '' && !Array.prototype.some.call(el.options, function (o) { return o.value === valor; })) {
+      var o = document.createElement('option');
+      o.value = valor; o.textContent = rotulo || valor;
+      el.insertBefore(o, el.querySelector('option[value="' + OTRO + '"]'));
+    }
+    el.value = valor;
+  }
+
+  function llenarFormulario(i, bitacora) {
+    var valores = {
+      ESTADO: i.Estado, TIPO: i.Tipo, SEVERIDAD: i.Severidad, CATEGORIA: i.Categoria, TITULO: i.Titulo,
+      DESCRIPCION: i.Descripcion, IMPACTO: i.ImpactoNegocio, APLICACION: i.Aplicacion, NOTIFICO: i.QuienNotifico,
+      CATEGORIA_RUTA: i.CategoriaRuta, UBICACION: i.Ubicacion, SUCURSALES: i.CantidadSucursales,
+      TICKET_PADRE: i.TicketPadre, TICKETS_RELACIONADOS: i.TicketsRelacionados, TICKET_PROBLEMA: i.TicketProblema,
+      RESOLUTOR: i.Resolutor, SOLUCION: i.Solucion,
+      LOCUCION_IVR: i.LocucionIvr === true ? '1' : i.LocucionIvr === false ? '0' : '',
+      OCURRIO: utcALocal(i.OcurrioUtc), AVISO_IM: utcALocal(i.AvisoImUtc), WAR_ROOM: utcALocal(i.WarRoomUtc),
+      INICIO: utcALocal(i.InicioImpactoUtc), FIN: utcALocal(i.FinImpactoUtc),
+      BITACORA_OBS: bitacora ? bitacora.Observaciones : '',
+    };
+    CAMPOS_FORM.forEach(function (c) {
+      if (c[2] === 'check') { $(c[1]).checked = !!i.Restringido; return; }
+      ponerValor(c[1], valores[c[0]], c[0] === 'ESTADO' ? estadoTexto(i.Estado) : null);
+      if (c[2] === 'sugerido') sincronizarOtro(c[1], false);
+    });
+  }
+
+  function abrirEdicion(d) {
+    var i = d.incidente;
+    edicion = { id: i.IdIncidente, version: i.Version, folio: i.Folio, original: null };
+    // reset() programa limpiarAlta con setTimeout: el llenado va despues.
+    $('alta-form').reset();
+    abrirAlta();
+    setTimeout(function () {
+      if (!edicion || edicion.id !== i.IdIncidente) return;
+      llenarFormulario(i, d.bitacora);
+      sincronizarRestringido();
+      sincronizarFin();
+      if (raiz.Desplegable) Desplegable.repintar();
+      edicion.original = leerFormulario();
+      msgAlta('Cambia lo que necesites y guarda. Queda registrado quién cambió qué.');
+    }, 0);
+  }
+
+  function salirEdicion() {
+    if (!edicion) return;
+    edicion = null;
+    $('alta-form').reset();
+    modoFormulario(null);
+  }
+
+  function nuevaAlta() {
+    salirEdicion();
+    abrirAlta();
+  }
+
+  function guardarEdicion() {
+    if (enviandoAlta || !edicion || !edicion.original) return;
+    var cambios = cambiosEdicion(edicion.original, leerFormulario());
+    if (!cambios) { msgAlta('No cambiaste nada.', true); return; }
+    var id = edicion.id;
+    enviandoAlta = true;
+    $('al-enviar').disabled = true;
+    msgAlta('Guardando…');
+    return enviar(API_GUARDAR + '?accion=editar', { id: id, version: edicion.version, cambios: JSON.stringify(cambios) }).then(function () {
+      salirEdicion();
+      $('alta').hidden = true;
+      var ok = $('alta-ok');
+      ok.textContent = 'Cambios guardados.';
+      ok.hidden = false;
+      if (histConsulta) cargarHistorico(histPagina);
+      return cargar(false).then(function () { return abrirDetalle(id, false); });
+    }, function (err) {
+      msgAlta(err.message, true);
+    }).then(function () {
+      enviandoAlta = false;
+      $('al-enviar').disabled = false;
+    });
+  }
+
+  // Marca o quita "Notificado / Enterado" y vuelve a pintar el detalle (quien
+  // y cuando). Si falla, el control regresa a como estaba.
+  function notificar(c) {
+    var marca = c.checked, origen = c.getAttribute('data-notificar'), id = c.getAttribute('data-id');
+    var msg = c.closest('.inc-notificado').querySelector('[data-msg-notificar]');
+    c.disabled = true;
+    msg.textContent = 'Guardando…';
+    msg.classList.remove('inc-msg-error');
+    return enviar(API_GUARDAR + '?accion=notificar', { origen: origen, id: id, notificado: marca ? '1' : '0' }).then(function () {
+      if (c.closest('#' + PREFIJO + 'hist-detalle')) recargarDetalleHistorico();
+      if (origen === 'SITIO' && detalleAbierto !== null && String(detalleAbierto) === id) abrirDetalle(detalleAbierto, true);
+    }, function (err) {
+      c.checked = !marca;
+      c.disabled = !marca ? false : !esAdmin();
+      msg.textContent = err.message;
+      msg.classList.add('inc-msg-error');
+    });
+  }
+
   // -------------------------------------------------------------- roles
+  // Pestañas: los roles van aparte de la lista. Se reparte por los hermanos de
+  // #inc-roles porque embebida (dashboard.js) la pagina pierde su contenedor
+  // #tab-incidentes y los bloques cuelgan de otro padre.
+  function verVista(vista) {
+    var roles = $('roles'), enRoles = vista === 'roles';
+    Array.prototype.forEach.call(roles.parentNode.children, function (el) {
+      if (el.tagName === 'HEADER' || el === $('pestanas')) return;
+      el.classList.toggle('inc-fuera-vista', (el === roles) !== enRoles);
+    });
+    $('btn-nuevo').classList.toggle('inc-fuera-vista', enRoles);
+    Array.prototype.forEach.call($('pestanas').querySelectorAll('[data-vista]'), function (b) {
+      var activa = b.getAttribute('data-vista') === vista;
+      b.classList.toggle('activa', activa);
+      b.setAttribute('aria-selected', activa ? 'true' : 'false');
+    });
+  }
+
   function msgRoles(texto, error) {
     var m = $('roles-msg');
     m.textContent = texto || '';
@@ -1059,13 +1317,14 @@
     $('hist-tbody').innerHTML = filas.map(function (r) {
       var id = esc(r.IncidenteId), cap = r.Captura === true, llave = (cap ? 'C' : '') + id;
       var nombre = cap ? esc(r.Folio) : 'del Excel ' + id;
-      return '<tr class="inc-hist-fila" data-id="' + id + '" data-llave="' + llave + '"' + (cap ? ' data-captura="1"' : '') + '>' +
+      return '<tr class="inc-hist-fila' + (cancelado(r.Estado) ? ' inc-fila-cancelada' : '') + '" data-id="' + id + '" data-llave="' + llave + '"' + (cap ? ' data-captura="1"' : '') + '>' +
         '<td class="inc-chev-col"><button type="button" class="inc-chev" data-hist-exp="' + llave + '" aria-expanded="false"' +
           ' aria-controls="inc-hist-detalle" aria-label="Ver detalle del registro ' + nombre + '">' + CHEVRON + '</button></td>' +
         '<td class="inc-origen">' + (cap
           ? esc(r.Folio) + (r.Restringido ? ' <span class="inc-restr" title="Visibilidad restringida">Restringido</span>' : '') +
             (r.TipoRegistro === 'SUPERVISOR' ? ' <span class="inc-sup" title="Registrado por un supervisor">Supervisor</span>' : '')
-          : '<span class="inc-origen-excel">Excel</span>') + '</td>' +
+          : '<span class="inc-origen-excel">Excel</span>' +
+            (r.Editado ? ' <span class="inc-editado" title="Cambiado desde el tablero; el detalle dice qué y quién">Editado</span>' : '')) + '</td>' +
         '<td class="inc-fecha">' + esc(fechaSinZona(r.FechaInicio)) + '</td>' +
         '<td class="inc-fecha">' + esc(fechaSinZona(r.FechaFin)) + '</td>' +
         '<td class="num">' + esc(entero(r.DuracionMin)) + '</td>' +
@@ -1100,7 +1359,117 @@
     ['Texto libre', [['Descripcion', 'Descripción', 'texto'], ['Solucion', 'Solución', 'texto'], ['Avisos', 'Avisos', 'texto']]],
   ];
   // Solo llega si el servidor dice bitacora: true (COORDINADOR / ADMIN).
-  var GRUPO_BITACORA = ['Bitácora (Incident managers)', [['BitacoraIM', 'Bitácora IM', 'texto'], ['Observaciones', 'Observaciones', 'texto']]];
+  // BitacoraIM (Aplica / N/A) ya no se muestra: la reemplaza Notificado (sql/69).
+  var GRUPO_BITACORA = ['Bitácora (Incident managers)', [['Observaciones', 'Observaciones', 'texto']]];
+
+  // Lo que se edita de un registro del Excel (usp_Historico_Editar, sql/69):
+  // [campo, columna, rotulo, tipo]. Fechas y horas sin zona, como en crit.
+  var EDITABLES_HISTORICO = [
+    ['TIPO', 'Tipo', 'Tipo'], ['ESTADO', 'Estado', 'Estado', 'estado'], ['SEVERIDAD', 'Severidad', 'Severidad'],
+    ['APLICACION', 'Aplicacion', 'Aplicación'], ['CATEGORIA', 'Categoria', 'Categoría'], ['RESOLUTOR', 'Resolutor', 'Resolutor'],
+    ['NOTIFICO', 'QuienNotifico', 'Quién notificó'], ['TIENDA', 'Tienda', 'Tienda'], ['SUCURSALES', 'CantidadSucursales', 'Sucursales', 'numero'],
+    ['INICIO', 'FechaInicio', 'Inicio', 'fecha'], ['FIN', 'FechaFin', 'Fin', 'fecha'],
+    ['HORA_INCIDENTE', 'HoraIncidente', 'Hora del incidente', 'hora'], ['HORA_AVISO', 'HoraAvisoIM', 'Hora de aviso al IM', 'hora'],
+    ['HORA_WR', 'HoraWR', 'Hora de war room', 'hora'], ['TICKET_PADRE', 'TicketPadre', 'Ticket padre'],
+    ['TICKETS_RELACIONADOS', 'TicketsRelacionados', 'Tickets relacionados'], ['TICKET_PROBLEMA', 'TicketProblema', 'Ticket de problema'],
+    ['LOCUCION_IVR', 'LocucionIVR', 'Locución de IVR'], ['DESCRIPCION', 'Descripcion', 'Descripción', 'texto'],
+    ['SOLUCION', 'Solucion', 'Solución', 'texto'], ['OBSERVACIONES', 'Observaciones', 'Observaciones de la bitácora', 'texto'],
+  ];
+  var ESTADOS_EXCEL = ['En curso', 'En monitoreo', 'Resuelto', 'Cancelado', 'Pendiente'];
+  var histEdicion = null;   // { id, version, original, d }
+
+  function valorEntrada(tipo, v) {
+    if (v === null || v === undefined) return '';
+    if (tipo === 'fecha') return String(v).slice(0, 16);
+    if (tipo === 'hora') return String(v).slice(0, 5);
+    return String(v);
+  }
+
+  function htmlEdicionHistorico(r) {
+    var html = '<form class="inc-form inc-hist-edicion" data-hist-form autocomplete="off">' +
+      '<h4 class="inc-completo">Editar registro del Excel</h4>' +
+      '<p class="inc-nota inc-completo">Fechas y horas tal como están en el Excel. Cada cambio queda registrado con tu cuenta y la hora; ' +
+      'el libro original sigue siendo el respaldo de lo que había antes.</p>';
+    EDITABLES_HISTORICO.forEach(function (c) {
+      var v = valorEntrada(c[3], r[c[1]]), id = PREFIJO + 'he-' + c[0].toLowerCase();
+      var bloqueado = enLista(r.SinRevisar, c[1]) || enLista(r.Recortados, c[1]);
+      var attrs = ' id="' + id + '" data-campo="' + c[0] + '"' + (bloqueado ? ' disabled' : '');
+      var control;
+      if (c[3] === 'texto') control = '<textarea rows="3"' + attrs + '>' + esc(v) + '</textarea>';
+      else if (c[3] === 'estado') {
+        var opciones = ESTADOS_EXCEL.slice();
+        if (opciones.indexOf(v) < 0) opciones.unshift(v);
+        control = '<select' + attrs + '>' + opciones.map(function (o) {
+          return '<option value="' + esc(o) + '"' + (o === v ? ' selected' : '') + '>' + esc(o || NULO) + '</option>';
+        }).join('') + '</select>';
+      } else {
+        var tipo = c[3] === 'fecha' ? 'datetime-local' : c[3] === 'hora' ? 'time' : c[3] === 'numero' ? 'number' : 'text';
+        control = '<input type="' + tipo + '"' + attrs + (c[3] === 'numero' ? ' min="0" max="5000" step="1"' : '') + ' value="' + esc(v) + '">';
+      }
+      html += '<div class="campo' + (c[3] === 'texto' ? ' inc-completo' : '') + '"><label for="' + id + '">' + esc(c[2]) + '</label>' + control +
+        (bloqueado ? '<span class="inc-nota">No se edita aquí: el texto no se pudo revisar o está recortado.</span>' : '') + '</div>';
+    });
+    return html + '<div class="inc-completo inc-form-acciones"><button class="btn" type="submit">Guardar cambios</button>' +
+      '<button class="btn gris" type="button" data-hist-cancelar>Cancelar</button><p class="inc-msg" data-hist-msg role="status"></p></div></form>';
+  }
+
+  function leerEdicionHistorico(form) {
+    var v = {};
+    Array.prototype.forEach.call(form.querySelectorAll('[data-campo]'), function (el) {
+      if (!el.disabled) v[el.getAttribute('data-campo')] = el.value;
+    });
+    return v;
+  }
+
+  function abrirEdicionHistorico() {
+    var e = histEdicion, caja = $('hist-detalle');
+    if (!e) return;
+    caja.innerHTML = htmlEdicionHistorico(e.d.registro || {});
+    var form = caja.querySelector('[data-hist-form]');
+    e.original = leerEdicionHistorico(form);
+    form.addEventListener('submit', function (ev) { ev.preventDefault(); guardarEdicionHistorico(form); });
+    var primero = form.querySelector('[data-campo]:not([disabled])');
+    if (primero) primero.focus();
+  }
+
+  function guardarEdicionHistorico(form) {
+    var e = histEdicion, msg = form.querySelector('[data-hist-msg]');
+    if (!e || form.getAttribute('aria-busy') === 'true') return;
+    var cambios = cambiosEdicion(e.original, leerEdicionHistorico(form));
+    if (!cambios) { msg.textContent = 'No cambiaste nada.'; msg.classList.add('inc-msg-error'); return; }
+    form.setAttribute('aria-busy', 'true');
+    msg.classList.remove('inc-msg-error');
+    msg.textContent = 'Guardando…';
+    return enviar(API_GUARDAR + '?accion=editar_historico', { id: e.id, version: e.version, cambios: JSON.stringify(cambios) }).then(function () {
+      var celda = $('hist-tbody').querySelector('tr.inc-hist-fila.abierta .inc-origen');
+      if (celda && !celda.querySelector('.inc-editado')) {
+        celda.insertAdjacentHTML('beforeend', ' <span class="inc-editado" title="Cambiado desde el tablero; el detalle dice qué y quién">Editado</span>');
+      }
+      recargarDetalleHistorico();
+    }, function (err) {
+      form.removeAttribute('aria-busy');
+      msg.textContent = err.message;
+      msg.classList.add('inc-msg-error');
+    });
+  }
+
+  function recargarDetalleHistorico() {
+    var tr = $('hist-tbody').querySelector('tr.inc-hist-fila.abierta');
+    if (!tr) return;
+    histAbierto = null;
+    alternarDetalleHistorico(tr);
+  }
+
+  // FechaUtc llega sin "Z" (IncidentesHistorico.Valor), pero es UTC (sql/69).
+  function htmlCambiosHistorico(cambios) {
+    if (!cambios || !cambios.length) return '';
+    var corto = function (v) { v = v == null || v === '' ? NULO : String(v); return v.length > 200 ? v.slice(0, 200) + '…' : v; };
+    return lista('Cambios hechos desde el tablero', cambios, function (c) {
+      return '<span class="inc-ev-fecha">' + esc(fechaHora(c.FechaUtc ? c.FechaUtc + 'Z' : null)) + '</span> <strong>' +
+        esc(CAMPOS_CAMBIO[c.Campo] || c.Campo) + '</strong> · ' + esc(c.Actor) +
+        '<div class="inc-nota"><span class="inc-texto">' + esc(corto(c.Antes)) + '</span> → <span class="inc-texto">' + esc(corto(c.Despues)) + '</span></div>';
+    }, '');
+  }
 
   function enLista(lista, clave) { return !!lista && lista.indexOf(clave) >= 0; }
 
@@ -1125,10 +1494,15 @@
 
   function htmlDetalleHistorico(d) {
     var r = d.registro || {};
+    histEdicion = d.editable ? { id: r.IncidenteId, version: r.VersionEdicion, original: null, d: d } : null;
     var html = '<h4 class="inc-hist-exp-tit"><span class="inc-hist-rotulo">Excel</span> ' + esc(tiendaTexto(r)) + ' · ' + esc(fechaSinZona(r.FechaInicio)) + '</h4>';
+    if (d.editable) html += '<p class="inc-acciones-det"><button type="button" class="btn chico" data-editar-hist>Editar registro</button></p>';
     html += GRUPOS_HISTORICO.map(function (g) { return htmlGrupoHistorico(r, g); }).join('');
-    html += d.bitacora === true ? htmlGrupoHistorico(r, GRUPO_BITACORA)
-      : '<p class="inc-nota">La bitácora IM y las observaciones solo las ven los Incident managers.</p>';
+    html += d.bitacora === true
+      ? htmlGrupoHistorico(r, GRUPO_BITACORA).replace('</h4>', '</h4>' +
+          htmlNotificado('EXCEL', r.IncidenteId, r, fechaHora(r.NotificadoUtc ? r.NotificadoUtc + 'Z' : null)))
+      : '<p class="inc-nota">La bitácora y sus observaciones solo las ven los Incident managers.</p>';
+    html += htmlCambiosHistorico(d.cambios);
     html += '<h4>Procedencia</h4><dl class="inc-campos">' +
       '<dt>Origen</dt><dd>' + esc('Excel: hoja ' + (r.Hoja || NULO) + ', fila ' + (r.Fila != null ? r.Fila : NULO)) + '</dd>' +
       '<dt>Fuente</dt><dd>' + esc(r.Fuente || NULO) + '</dd>' +
@@ -1184,8 +1558,10 @@
     caja.setAttribute('aria-busy', 'true');
     caja.innerHTML = '<p class="inc-nota">Cargando…</p>';
     caja.hidden = false;
-    // Solo lo necesario para ver que el panel abrio; la tabla sigue a la mano.
-    caja.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // El panel va debajo de la tabla y del paginador: se baja hasta el, al
+    // abrir y otra vez cuando llega el contenido (crece y lo empujaria fuera).
+    var bajar = function () { caja.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    bajar();
     return pedir((capturado ? API_DETALLE : API_HISTORICO_DETALLE) + '?id=' + encodeURIComponent(id)).then(function (r) {
       if (turno !== histDetTurno) return;
       var d = r.datos || {};
@@ -1194,6 +1570,7 @@
           htmlDetalleCapturado(d)
         : htmlDetalleHistorico(d);
       caja.removeAttribute('aria-busy');
+      bajar();
     }, function (err) {
       if (turno !== histDetTurno) return;
       caja.removeAttribute('aria-busy');
@@ -1201,6 +1578,7 @@
         err.estado === 404 ? (capturado ? 'El incidente no existe o no tienes acceso a él.' : 'El registro ya no existe en el histórico.')
           : err.estado === 403 ? 'Tu cuenta no tiene acceso al histórico de incidentes.'
             : 'No se pudo cargar el registro: ' + err.message) + '</p>';
+      bajar();
     });
   }
 
@@ -1211,8 +1589,21 @@
     else $('btn-actualizar').addEventListener('click', actualizarAhora);
     $('det-cerrar').addEventListener('click', function () { detalleAbierto = null; $('detalle').hidden = true; });
     $('rol-alta').addEventListener('submit', altaRol);
-    $('btn-nuevo').addEventListener('click', abrirAlta);
-    $('alta-cerrar').addEventListener('click', function () { $('alta').hidden = true; });
+    $('btn-nuevo').addEventListener('click', nuevaAlta);
+    $('alta-cerrar').addEventListener('click', function () { salirEdicion(); $('alta').hidden = true; });
+    // Editar y "Notificado" viven en los dos paneles de detalle (arriba y bajo la tabla).
+    [$('detalle'), $('hist-detalle')].forEach(function (caja) {
+      caja.addEventListener('click', function (ev) {
+        if (!ev.target.closest) return;
+        var b = ev.target.closest('[data-editar-cap]');
+        if (b && detallesCap[b.getAttribute('data-editar-cap')]) abrirEdicion(detallesCap[b.getAttribute('data-editar-cap')]);
+        if (ev.target.closest('[data-editar-hist]')) abrirEdicionHistorico();
+        if (ev.target.closest('[data-hist-cancelar]') && histEdicion) $('hist-detalle').innerHTML = htmlDetalleHistorico(histEdicion.d);
+      });
+      caja.addEventListener('change', function (ev) {
+        if (ev.target.matches && ev.target.matches('[data-notificar]')) notificar(ev.target);
+      });
+    });
     $('alta-form').addEventListener('submit', registrar);
     // El evento reset llega ANTES de que el navegador limpie los campos: lo
     // demas se ajusta despues, con los campos ya vacios.
@@ -1229,6 +1620,10 @@
     if (raiz.Desplegable) raiz.Desplegable.montar($('alta-form'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('rol-alta'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('hist-form'));
+    $('pestanas').addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-vista]');
+      if (b) verVista(b.getAttribute('data-vista'));
+    });
     $('roles-tbody').addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('[data-guardar]');
       if (b && !b.disabled) guardarRol(b.closest('tr'));
@@ -1272,6 +1667,8 @@
       buscarHistorico();
       if (sesion.permisos && sesion.permisos.administrarRoles) {
         $('roles').hidden = false;
+        $('pestanas').hidden = false;
+        verVista('incidentes');
         cargarRoles();
       }
       return cargar(false);

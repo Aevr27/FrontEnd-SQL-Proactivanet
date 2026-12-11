@@ -19,7 +19,7 @@ public class IncidentesHistoricoDetalle : IHttpHandler
         if (!AccesoIncidentes.Exigir(context, AccionIncidentes.Ver)) return;
         IncidentesHttp.Responder(context, "incidentes_historico_detalle.ashx", delegate
         {
-            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET.");
+            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Esta consulta solo acepta GET.");
             var id = IncidentesContrato.Id(context.Request.QueryString["id"]);
             var verBitacora = PermisosIncidentes.Puede(AccesoIncidentes.Rol(context).Rol, AccionIncidentes.VerBitacoraHistorica);
             return IncidentesHistorico.Detalle(AccesoIncidentes.Identidad(context).Original, id, verBitacora);

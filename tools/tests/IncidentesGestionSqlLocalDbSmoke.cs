@@ -1,0 +1,545 @@
+// Prueba de sql/69 (estados, edicion de capturados y del Excel, "Notificado /
+// Enterado", Incident managers con acceso a todo) contra una base DESECHABLE
+// de SQL Server LocalDB (GestionAdminPrueba_Gest<n>, exenta de aprobacion; se
+// borra al final). Nunca toca la VM, QA ni Tickets_Proactivanet.
+//
+// Migraciones 51 a 64 y 69. crit.Incidente con IncidenteId IDENTITY, como en
+// QA. Lo que hace el sitio va como PROACTIVANETAD (DENY sobre las tablas de
+// inc y sobre crit): una llamada directa a un procedimiento es exactamente lo
+// que podria hacer quien se salte la pagina.
+//
+//   M   69 se aplica; otra vez se niega; 69R recien aplicada vuelve exacto y
+//       69 se vuelve a aplicar; con cambios o marcas 69R se niega.
+//   I   Incident managers (COORDINADOR / ADMIN): ven y editan lo de otros,
+//       lo restringido y lo de supervisores, sin VER_RESTRINGIDOS.
+//   E   permisos por fila: LECTOR no; RESPONDEDOR solo donde participa;
+//       supervisor solo registros de supervisor, sin restringir ni bitacora;
+//       la cuenta del sitio no escribe las tablas directo.
+//   S   estados: En curso / En monitoreo / Cancelado sin fin, Resuelto con
+//       fin; cancelado se queda (lista y detalle) y no cuenta como activo;
+//       version vieja 51607, sin cambios 51608, campo desconocido 51661.
+//   N   notificado: marcar el equipo, quitar solo ADMIN (51660), repetir no
+//       deja rastro; supervisor no. En el Excel la marca es BitacoraIM =
+//       'Notificado' (sin tabla aparte): quien y cuando salen del rastro y
+//       quitarla devuelve el valor del libro; marcar no cuenta como editar.
+//   H   Excel: con la carga abierta 51663; cada campo cambiado queda en
+//       inc.HistoricoCambio (antes, despues, quien, hoja y fila); huella
+//       vieja 51607; duracion, anio y mes siguen a las fechas; "Editado" en
+//       la lista; los cambios de bitacora no llegan a quien no es equipo.
+//   K   KPIs del Excel: En curso y En monitoreo son activos.
+//   C   el sitio (App_Code) contra la base: editar, editar el Excel y
+//       notificar con los tipos de verdad; el detalle trae huella y cambios.
+//
+// Compilar (C# 5) y correr con cwd = raiz del repo:
+//   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
+//       /r:System.Web.dll /r:System.Web.Extensions.dll /r:System.Configuration.dll App_Code\*.cs
+//   csc /nologo /out:IncidentesGestionSqlLocalDbSmoke.exe /r:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
+//       /r:System.Web.dll /r:System.Web.Extensions.dll /r:System.Configuration.dll tools\tests\IncidentesGestionSqlLocalDbSmoke.cs
+//   IncidentesGestionSqlLocalDbSmoke.exe
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Data.SqlClient;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+public static class IncidentesGestionSqlLocalDbSmoke
+{
+    const string Servidor = @"Server=(localdb)\MSSQLLocalDB;Integrated Security=true;";
+    const string Global = @"SORIANA\T_ADM";
+    const string Lector = @"SORIANA\T_LECTOR";
+    const string Resp = @"SORIANA\T_RESP";
+    const string Coord = @"SORIANA\T_COORD";
+    const string Coord2 = @"SORIANA\T_COORD2";
+    const string Admin = @"SORIANA\T_INCADM";
+    const string Sup = @"SORIANA\T_SUP";
+
+    static string Base;
+    static int fallos = 0, pasados = 0;
+
+    static void Check(string caso, object esperado, object obtenido)
+    {
+        var e = Convert.ToString(esperado, CultureInfo.InvariantCulture);
+        var o = Convert.ToString(obtenido, CultureInfo.InvariantCulture);
+        var ok = e == o; if (ok) pasados++; else fallos++;
+        Console.WriteLine((ok ? "PASS  " : "FAIL  ") + caso + (ok ? "" : "  esperado=" + e + "  obtenido=" + o));
+    }
+
+    // ---------------------------------------------------------------- base
+    static SqlConnection Abrir(string db)
+    {
+        var cn = new SqlConnection(Servidor + "Database=" + db + ";Pooling=false;");
+        cn.Open();
+        return cn;
+    }
+    static void Exec(SqlConnection cn, string sql) { using (var c = new SqlCommand(sql, cn) { CommandTimeout = 120 }) c.ExecuteNonQuery(); }
+    static void Exec(string db, string sql) { using (var cn = Abrir(db)) Exec(cn, sql); }
+    static string Uno(string sql)
+    {
+        using (var cn = Abrir(Base)) using (var c = new SqlCommand(sql, cn) { CommandTimeout = 120 })
+        {
+            var v = c.ExecuteScalar();
+            return v == null || v == DBNull.Value ? "NULL" : Convert.ToString(v, CultureInfo.InvariantCulture);
+        }
+    }
+    static string ComoSitio(string sql)
+    {
+        try { using (var cn = Abrir(Base)) Exec(cn, "EXECUTE AS USER = N'PROACTIVANETAD'; " + sql); return "ok"; }
+        catch (SqlException ex) { return ex.Number.ToString(CultureInfo.InvariantCulture); }
+    }
+    static string Script(string archivo)
+    {
+        var sql = File.ReadAllText(Path.Combine("sql", archivo));
+        using (var cn = Abrir(Base))
+        {
+            try
+            {
+                foreach (var lote in Regex.Split(sql, @"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+                    if (lote.Trim().Length > 0) Exec(cn, lote);
+                return "sin error";
+            }
+            catch (SqlException ex) { return ex.Number + ":" + ex.Message; }
+            finally { Exec(cn, "SET NOEXEC OFF; IF @@TRANCOUNT > 0 ROLLBACK;"); }
+        }
+    }
+    static void Borrar(string db)
+    {
+        using (var m = Abrir("master"))
+            Exec(m, "IF DB_ID(N'" + db + "') IS NOT NULL BEGIN ALTER DATABASE [" + db + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + db + "]; END");
+    }
+
+    // crit con la forma de QA: IncidenteId IDENTITY; el 3 anulado.
+    const string Crit = @"
+EXEC (N'CREATE SCHEMA crit AUTHORIZATION dbo');
+CREATE TABLE crit.Incidente (
+    IncidenteId int IDENTITY(1,1) NOT NULL CONSTRAINT PK_crit_Incidente PRIMARY KEY CLUSTERED,
+    Fuente varchar(10) NOT NULL, Hoja nvarchar(60) NULL, Fila int NULL, CargaId int NULL, Anio smallint NULL,
+    Tipo nvarchar(60) NULL, QuienNotifico nvarchar(200) NULL, Mes nvarchar(40) NULL,
+    HoraIncidente time(0) NULL, HoraAvisoIM time(0) NULL, HoraWR time(0) NULL,
+    FechaInicio datetime2(0) NULL, FechaFin datetime2(0) NULL, DuracionMin int NULL,
+    Tienda nvarchar(200) NULL, TiendaNumero int NULL, TiendaNombre nvarchar(200) NULL, CantidadSucursales int NULL,
+    TicketPadre nvarchar(400) NULL, TicketPadreCodigo nvarchar(30) NULL, TicketsRelacionados nvarchar(400) NULL,
+    Prioridad nvarchar(60) NULL, Severidad nvarchar(60) NULL, Estado nvarchar(60) NULL, Resolutor nvarchar(200) NULL,
+    Aplicacion nvarchar(200) NULL, Categoria nvarchar(400) NULL, Descripcion nvarchar(max) NULL, Solucion nvarchar(max) NULL,
+    LocucionIVR nvarchar(100) NULL, TicketProblema nvarchar(200) NULL, OtroTicket nvarchar(400) NULL, IM nvarchar(200) NULL,
+    BitacoraIM nvarchar(200) NULL, Observaciones nvarchar(max) NULL, SeRealizoCambio nvarchar(200) NULL,
+    C1 nvarchar(200) NULL, C2 nvarchar(200) NULL, C3 nvarchar(200) NULL, C4 nvarchar(200) NULL,
+    AplicacionMA nvarchar(40) NULL, CausaIM nvarchar(400) NULL, FamiliaIM varchar(20) NULL, Origen varchar(20) NULL,
+    OrigenDetalle nvarchar(60) NULL, RespaldoFallo bit NULL, Alcance varchar(10) NULL, Intermitente bit NULL,
+    Detecto nvarchar(40) NULL, AvisoMin int NULL, ReglasVersion varchar(20) NULL, Original nvarchar(max) NULL,
+    Huella varbinary(32) NULL, Avisos nvarchar(1000) NULL, CreadoEn datetime2(0) NOT NULL, CreadoPor nvarchar(128) NOT NULL,
+    ModificadoEn datetime2(0) NULL, ModificadoPor nvarchar(128) NULL, Anulado bit NOT NULL, AnuladoEn datetime2(0) NULL,
+    AnuladoPor nvarchar(128) NULL, MotivoAnulacion nvarchar(500) NULL, Nivel2 nvarchar(80) NULL, Nivel3 nvarchar(80) NULL);
+CREATE UNIQUE INDEX UX_crit_Incidente_HojaFila ON crit.Incidente (Hoja, Fila) WHERE Hoja IS NOT NULL AND Fila IS NOT NULL;
+CREATE TABLE crit.TicketMA (
+    CodigoTicket nvarchar(30) NOT NULL, FechaRegistro datetime2(0) NOT NULL, Tienda int NULL, IncidenteId int NULL,
+    Grupo nvarchar(30) NULL, Motivo varchar(20) NOT NULL, MotivoTienda varchar(20) NOT NULL, SinContacto bit NOT NULL,
+    Alcance varchar(10) NULL, MotivoFinal varchar(20) NULL, FuenteMotivo varchar(12) NULL, Nivel2 nvarchar(80) NULL,
+    Nivel3 nvarchar(80) NULL, CargaId int NOT NULL, ReglasVersion varchar(20) NULL);
+CREATE TABLE crit.Parametro (Clave varchar(60) NOT NULL PRIMARY KEY, Valor nvarchar(400) NULL);
+INSERT crit.Parametro VALUES ('CargaExcelCerrada', N'0');
+INSERT crit.Incidente (Fuente, Hoja, Fila, Anio, Mes, FechaInicio, FechaFin, DuracionMin, Tienda, TiendaNumero, TiendaNombre, Tipo, Severidad,
+                       Estado, Aplicacion, TicketPadre, TicketPadreCodigo, BitacoraIM, Observaciones, CreadoEn, CreadoPor, Anulado) VALUES
+ ('Excel', N'2026', 10, 2026, N'03 MAR', '2026-03-10T10:00:00', '2026-03-10T11:00:00', 60, N'Tienda 1', 1, N'Uno', N'Masivo', N'S1',
+  N'Pendiente', N'POS', N'IM123', N'IM123', N'Revisar', N'NotaPrivadaXYZ', '2026-12-01', N'cargador', 0),
+ ('Excel', N'2026', 11, 2026, N'04 ABR', '2026-04-10T10:00:00', '2026-04-10T10:30:00', 30, N'Tienda 2', 2, N'Dos', N'Puntual', N'S3',
+  N'Resuelto', N'SAP', NULL, NULL, NULL, NULL, '2026-12-01', N'cargador', 0),
+ ('Excel', N'2026', 12, 2026, N'05 MAY', '2026-05-10T10:00:00', NULL, NULL, N'Tienda 3', 3, N'Tres', N'Puntual', N'S2',
+  N'Pendiente', N'SAP', NULL, NULL, NULL, NULL, '2026-12-01', N'cargador', 1);";
+
+    const string Directorio = @"
+CREATE TABLE dbo.UsuariosAdmin (Usuario nvarchar(50) NULL, CorreoUsuario nvarchar(50) NULL,
+    Acceso nvarchar(3) NOT NULL CONSTRAINT CK_UsuariosAdmin_Acceso CHECK (Acceso IN (N'MOD', N'ADM')) CONSTRAINT DF_UsuariosAdmin_Acceso DEFAULT (N'MOD'),
+    NombreSolicitante nvarchar(255) NULL);
+INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VALUES
+ (N'SORIANA\t_adm', N't_adm@soriana.com', N'ADM', N'Admin global');";
+
+    static void Preparar()
+    {
+        Borrar(Base);
+        using (var m = Abrir("master")) Exec(m, "CREATE DATABASE [" + Base + "]");
+        using (var cn = Abrir(Base))
+        {
+            Exec(cn, "EXEC (N'CREATE SCHEMA adm AUTHORIZATION dbo');");
+            Exec(cn, "CREATE USER [PROACTIVANETAD] WITHOUT LOGIN; ALTER ROLE db_datareader ADD MEMBER [PROACTIVANETAD]; " +
+                     "ALTER ROLE db_datawriter ADD MEMBER [PROACTIVANETAD]; GRANT EXECUTE ON SCHEMA::adm TO [PROACTIVANETAD];");
+            Exec(cn, Directorio);
+            Exec(cn, Crit);
+        }
+    }
+
+    // ------------------------------------------------ llamadas como el sitio
+    static DataSet Resultado;
+    static string Llamar(string proc, Action<SqlCommand> parametros)
+    {
+        Resultado = null;
+        try
+        {
+            using (var cn = Abrir(Base))
+            {
+                Exec(cn, "EXECUTE AS USER = N'PROACTIVANETAD';");
+                using (var c = new SqlCommand(proc, cn) { CommandType = CommandType.StoredProcedure, CommandTimeout = 60 })
+                {
+                    parametros(c);
+                    var ds = new DataSet();
+                    new SqlDataAdapter(c).Fill(ds);
+                    Resultado = ds;
+                    return "ok";
+                }
+            }
+        }
+        catch (SqlException ex) { return ex.Number.ToString(CultureInfo.InvariantCulture); }
+    }
+    static void P(SqlCommand c, string nombre, SqlDbType tipo, object valor) { c.Parameters.Add(nombre, tipo).Value = valor ?? DBNull.Value; }
+    static void Texto(SqlCommand c, string nombre, string valor) { c.Parameters.Add(nombre, SqlDbType.NVarChar, 4000).Value = (object)valor ?? DBNull.Value; }
+    static SqlParameter Salida(SqlCommand c, string nombre, SqlDbType tipo, int tam)
+    {
+        var p = tam > 0 ? c.Parameters.Add(nombre, tipo, tam) : c.Parameters.Add(nombre, tipo);
+        p.Direction = ParameterDirection.Output;
+        return p;
+    }
+    static void Cambios(SqlCommand c, string[] kv)
+    {
+        var t = new DataTable(); t.Columns.Add("Campo", typeof(string)); t.Columns.Add("Valor", typeof(string));
+        for (var i = 0; i < kv.Length; i += 2) t.Rows.Add(kv[i], (object)kv[i + 1] ?? DBNull.Value);
+        var p = c.Parameters.Add("@Cambios", SqlDbType.Structured); p.TypeName = "inc.CampoValorTipo"; p.Value = t;
+    }
+
+    static string Asignar(string usuario, params string[] roles)
+    {
+        return Llamar("adm.usp_Autorizacion_Asignar", delegate (SqlCommand c)
+        {
+            Texto(c, "@Actor", Global); Texto(c, "@Usuario", usuario);
+            Texto(c, "@Nombre", null); Texto(c, "@Correo", null); Texto(c, "@Motivo", "prueba");
+            var tm = new DataTable(); tm.Columns.Add("Codigo", typeof(string)); tm.Rows.Add("INCIDENTES");
+            var pm = c.Parameters.Add("@Modulos", SqlDbType.Structured); pm.TypeName = "adm.CodigoAutorizacionTipo"; pm.Value = tm;
+            var tr = new DataTable(); tr.Columns.Add("Modulo", typeof(string)); tr.Columns.Add("Rol", typeof(string));
+            foreach (var r in roles) tr.Rows.Add("INCIDENTES", r);
+            var pr = c.Parameters.Add("@Roles", SqlDbType.Structured); pr.TypeName = "adm.AsignacionAutorizacionTipo"; pr.Value = tr;
+            c.Parameters.Add("@Version", SqlDbType.Binary, 8).Value = DBNull.Value;
+            Salida(c, "@VersionNueva", SqlDbType.Binary, 8);
+        });
+    }
+
+    // "ok:<id>" o el numero de error.
+    static string Crear(string actor, string categoria, bool restringido, string estado, DateTime? fin, bool? notificado)
+    {
+        SqlParameter id = null;
+        var r = Llamar("inc.usp_Incidente_Crear", delegate (SqlCommand c)
+        {
+            Texto(c, "@Actor", actor);
+            P(c, "@Token", SqlDbType.UniqueIdentifier, Guid.NewGuid());
+            Texto(c, "@Titulo", "t " + estado); Texto(c, "@Descripcion", "d");
+            c.Parameters.Add("@Severidad", SqlDbType.VarChar, 30).Value = "SEV3";
+            c.Parameters.Add("@Categoria", SqlDbType.VarChar, 30).Value = categoria;
+            Texto(c, "@ImpactoNegocio", null);
+            P(c, "@InicioImpactoUtc", SqlDbType.DateTime2, new DateTime(2026, 11, 10, 16, 0, 0));
+            P(c, "@Restringido", SqlDbType.Bit, restringido);
+            var t = new DataTable(); t.Columns.Add("Tipo", typeof(string)); t.Columns.Add("Clave", typeof(string)); t.Columns.Add("Descripcion", typeof(string));
+            var pa = c.Parameters.Add("@Afectados", SqlDbType.Structured); pa.TypeName = "inc.AfectadoTipo"; pa.Value = t;
+            id = Salida(c, "@IdIncidente", SqlDbType.Int, 0);
+            Salida(c, "@Version", SqlDbType.Binary, 8);
+            Salida(c, "@Nuevo", SqlDbType.Bit, 0);
+            c.Parameters.Add("@Estado", SqlDbType.VarChar, 30).Value = estado;
+            Texto(c, "@Aplicacion", "POS");
+            P(c, "@FinImpactoUtc", SqlDbType.DateTime2, fin);
+            if (notificado != null) P(c, "@Notificado", SqlDbType.Bit, notificado.Value);
+        });
+        return r == "ok" ? "ok:" + id.Value : r;
+    }
+    static int IdDe(string r) { return int.Parse(r.Substring(3), CultureInfo.InvariantCulture); }
+    static byte[] VersionDe(int id)
+    {
+        using (var cn = Abrir(Base)) using (var c = new SqlCommand("SELECT CONVERT(binary(8), Version) FROM inc.Incidente WHERE IdIncidente = " + id, cn))
+            return (byte[])c.ExecuteScalar();
+    }
+    static string Editar(string actor, int id, byte[] version, params string[] kv)
+    {
+        return Llamar("inc.usp_Incidente_Editar", delegate (SqlCommand c)
+        {
+            Texto(c, "@Actor", actor); P(c, "@IdIncidente", SqlDbType.Int, id);
+            c.Parameters.Add("@Version", SqlDbType.Binary, 8).Value = version;
+            Cambios(c, kv);
+            Salida(c, "@VersionNueva", SqlDbType.Binary, 8);
+        });
+    }
+    static string Editar(string actor, int id, params string[] kv) { return Editar(actor, id, VersionDe(id), kv); }
+
+    static byte[] HuellaExcel(int id)
+    {
+        using (var cn = Abrir(Base)) using (var c = new SqlCommand("SELECT Version FROM inc.tvf_HistoricoVersion(" + id + ")", cn))
+            return (byte[])c.ExecuteScalar();
+    }
+    static string EditarExcel(string actor, int id, byte[] version, params string[] kv)
+    {
+        return Llamar("inc.usp_Historico_Editar", delegate (SqlCommand c)
+        {
+            Texto(c, "@Actor", actor); P(c, "@IncidenteId", SqlDbType.Int, id);
+            c.Parameters.Add("@Version", SqlDbType.VarBinary, 32).Value = (object)version ?? DBNull.Value;
+            Cambios(c, kv);
+            Salida(c, "@VersionNueva", SqlDbType.VarBinary, 32);
+        });
+    }
+    static string EditarExcel(string actor, int id, params string[] kv) { return EditarExcel(actor, id, HuellaExcel(id), kv); }
+
+    static string Notificar(string actor, string origen, int id, bool marca)
+    {
+        return Llamar("inc.usp_Bitacora_Notificar", delegate (SqlCommand c)
+        {
+            Texto(c, "@Actor", actor); c.Parameters.Add("@Origen", SqlDbType.VarChar, 10).Value = origen;
+            P(c, "@Id", SqlDbType.Int, id); P(c, "@Notificado", SqlDbType.Bit, marca);
+        });
+    }
+
+    // Detalle capturado: "-" si no lo ve; si lo ve, PuedeEditar.
+    static string Detalle(string actor, int id)
+    {
+        var r = Llamar("inc.usp_Incidente_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", actor); P(c, "@IdIncidente", SqlDbType.Int, id); });
+        if (r != "ok") return r;
+        var t = Resultado.Tables[0];
+        return t.Rows.Count == 0 ? "-" : "E" + t.Rows[0]["PuedeEditar"];
+    }
+    // Lista unica: "C<id>:<Estado>" / "X<id>:<Estado>:<Editado>".
+    static string Lista(string actor)
+    {
+        var r = Llamar("inc.usp_Historico_Listar", delegate (SqlCommand c)
+        {
+            Texto(c, "@Actor", actor);
+            P(c, "@Desde", SqlDbType.Date, new DateTime(2025, 12, 15)); P(c, "@Hasta", SqlDbType.Date, new DateTime(2026, 12, 14));
+            Texto(c, "@Texto", null); P(c, "@Pagina", SqlDbType.Int, 1); P(c, "@OffsetMin", SqlDbType.Int, -360);
+        });
+        if (r != "ok") return r;
+        return string.Join(",", Resultado.Tables[0].Rows.Cast<DataRow>().OrderBy(x => (bool)x["Captura"] ? 0 : 1).ThenBy(x => (int)x["IncidenteId"])
+            .Select(x => ((bool)x["Captura"] ? "C" : "X") + x["IncidenteId"] + ":" + x["Estado"] + ((bool)x["Captura"] ? "" : ":" + ((bool)x["Editado"] ? "1" : "0"))));
+    }
+    static string ActivosSitio(string actor)
+    {
+        Llamar("inc.usp_Incidente_Listar", delegate (SqlCommand c)
+        {
+            Texto(c, "@Actor", actor);
+            foreach (var n in new[] { "@Severidades", "@Estados", "@Categorias" })
+            {
+                var t = new DataTable(); t.Columns.Add("Clave", typeof(string));
+                var p = c.Parameters.Add(n, SqlDbType.Structured); p.TypeName = "inc.ClaveTipo"; p.Value = t;
+            }
+        });
+        return Convert.ToString(Resultado.Tables[1].Rows[0]["Activos"], CultureInfo.InvariantCulture);
+    }
+
+    public static int Main()
+    {
+        var exe = Process.GetCurrentProcess().MainModule.FileName;
+        if (Environment.GetEnvironmentVariable("GEST_BASE") == null)
+        {
+            var db = "GestionAdminPrueba_Gest" + DateTime.Now.Ticks % 100000;
+            File.WriteAllText(exe + ".config",
+                "<?xml version=\"1.0\"?><configuration><connectionStrings><add name=\"TicketsProactivanet\" connectionString=\"" +
+                Servidor + "Database=" + db + ";Pooling=false;\" /></connectionStrings></configuration>");
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory };
+            psi.EnvironmentVariables["GEST_BASE"] = db;
+            var p = Process.Start(psi);
+            p.WaitForExit();
+            File.Delete(exe + ".config");
+            return p.ExitCode;
+        }
+        Base = Environment.GetEnvironmentVariable("GEST_BASE");
+        try { Casos(); }
+        catch (Exception ex) { fallos++; Console.WriteLine("FAIL  excepcion: " + ex); }
+        finally
+        {
+            try { Borrar(Base); } catch (Exception ex) { Console.WriteLine("aviso: no se borro la base de prueba: " + ex.Message); }
+        }
+        Console.WriteLine(fallos == 0 ? "OK " + pasados : fallos + " FALLOS (" + pasados + " PASS)");
+        return fallos == 0 ? 0 : 1;
+    }
+
+    static void Casos()
+    {
+        // ---- M migraciones
+        Preparar();
+        foreach (var m in new[] { "51_incidentes.sql", "51_incidentes_permisos.sql", "52_incidentes_historico.sql", "53_autorizacion_central.sql",
+                                  "54_incidentes_autorizacion_central.sql", "55_rol_gestor_iniciativas.sql", "56_incidentes_quitar_roles_viejos.sql",
+                                  "57_incidentes_historico_pagina_bitacora.sql", "58_incidentes_historico_indicadores.sql", "59_incidentes_captura_excel.sql",
+                                  "60_incidentes_historico_filtros.sql", "61_incidentes_historico_exportar.sql", "62_incidentes_vista_unica.sql",
+                                  "63_incidentes_supervisor.sql", "64_incidentes_historico_identidad.sql" })
+            Check("M " + m, "sin error", Script(m));
+        Exec(Base, "DENY SELECT ON SCHEMA::crit TO [PROACTIVANETAD];");
+        Check("M 69", "sin error", Script("69_incidentes_gestion.sql"));
+        Check("M 69 otra vez se niega", true, Script("69_incidentes_gestion.sql").StartsWith("50000:Migracion 69: 7 de los 7"));
+        Check("M 69R recien aplicada", "sin error", Script("69_incidentes_gestion_rollback.sql"));
+        Check("M ... sin restos", "0/0", Uno("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.IncidenteBitacora') AND name LIKE N'Notificado%'") + "/" +
+              Uno("SELECT COUNT(*) FROM sys.objects WHERE name IN (N'HistoricoCambio', N'usp_Incidente_Editar')"));
+        Exec(Base, "UPDATE crit.Incidente SET BitacoraIM = N'Notificado' WHERE IncidenteId = 2;");
+        Check("M 69 se niega si el libro ya trae Notificado en BitacoraIM", true,
+              Script("69_incidentes_gestion.sql").StartsWith("50000:Migracion 69: 1 registros del Excel ya dicen Notificado"));
+        Exec(Base, "UPDATE crit.Incidente SET BitacoraIM = NULL WHERE IncidenteId = 2;");
+        Check("M 69 de nuevo", "sin error", Script("69_incidentes_gestion.sql"));
+        Check("M una sola tabla nueva", "1", Uno("SELECT COUNT(*) FROM sys.tables WHERE SCHEMA_NAME(schema_id) = 'inc' AND name LIKE N'Historico%'"));
+        using (var cn = Abrir(Base))
+        {
+            Exec(cn, "EXEC sys.sp_set_session_context N'adm_inicializar_global', N'" + Global + "';");
+            Exec(cn, "EXEC adm.usp_Autorizacion_Inicializar @Usuario = N'" + Global + "', @Motivo = N'prueba';");
+        }
+        Check("prep roles", "ok/ok/ok/ok/ok/ok", string.Join("/", new[] {
+            Asignar(Lector, "LECTOR"), Asignar(Resp, "RESPONDEDOR"), Asignar(Coord, "COORDINADOR"), Asignar(Coord2, "COORDINADOR"),
+            Asignar(Admin, "ADMIN"), Asignar(Sup, "SUPERVISOR") }));
+
+        // ---- S alta con los estados nuevos
+        var abierto = Crear(Coord2, "RED", false, "ABIERTO", null, null);
+        var monitoreo = Crear(Coord2, "POS", false, "MITIGADO", null, null);
+        var cancelado = Crear(Coord2, "RED", false, "CANCELADO", null, null);
+        Check("S alta: En curso, En monitoreo y Cancelado sin fin", "ok/ok/ok", abierto.Substring(0, 2) + "/" + monitoreo.Substring(0, 2) + "/" + cancelado.Substring(0, 2));
+        Check("S alta: Resuelto sin fin = 51652", "51652", Crear(Coord2, "RED", false, "RESUELTO", null, null));
+        Check("S alta: estado viejo EN_ATENCION = 51653", "51653", Crear(Coord2, "RED", false, "EN_ATENCION", null, null));
+        var restringido = Crear(Admin, "SEGURIDAD", true, "ABIERTO", null, true);
+        var deSup = Crear(Sup, "RED", false, "ABIERTO", null, null);
+        int ia = IdDe(abierto), im = IdDe(monitoreo), ic = IdDe(cancelado), ir = IdDe(restringido), isu = IdDe(deSup);
+        Check("N alta con Notificado: quien y cuando", "True/" + Admin.ToUpperInvariant() + "/1",
+              Uno("SELECT CONCAT(Notificado, '/', NotificadoPor, '/', IIF(NotificadoUtc IS NULL, 0, 1)) FROM inc.IncidenteBitacora WHERE IdIncidente = " + ir)
+                  .Replace("1/", "True/"));
+        Check("N alta: supervisor con Notificado = 51655", "51655", Crear(Sup, "RED", false, "ABIERTO", null, true));
+        Check("S activos del sitio: En curso + En monitoreo + restringido; Cancelado no", "3", ActivosSitio(Coord2));
+
+        // ---- I Incident managers: todo, sin VER_RESTRINGIDOS
+        Check("I coordinador sin VER_RESTRINGIDOS ve y edita el restringido de otro", "E1", Detalle(Coord, ir));
+        Check("I ... y el de supervisor y el de otro coordinador", "E1/E1", Detalle(Coord, isu) + "/" + Detalle(Coord, ia));
+        Check("I coordinador edita el restringido de otro", "ok", Editar(Coord, ir, "DESCRIPCION", "nota del IM"));
+        Check("I coordinador edita el de otro coordinador", "ok", Editar(Coord, ia, "TITULO", "otro titulo"));
+        Check("I coordinador edita el de supervisor", "ok", Editar(Coord, isu, "UBICACION", "Tienda 5"));
+        Check("I admin del modulo edita y cambia la visibilidad", "ok/True", Editar(Admin, ia, "RESTRINGIDO", "1") + "/" + Uno("SELECT Restringido FROM inc.Incidente WHERE IdIncidente = " + ia).Replace("1", "True"));
+        Check("I ADM global edita", "ok", Editar(Global, ia, "RESTRINGIDO", "0"));
+        Check("I lista unica: el coordinador ve el restringido", true, Lista(Coord).Contains("C" + ir + ":"));
+        Check("I lista unica: lector no ve el restringido", false, Lista(Lector).Contains("C" + ir + ":"));
+
+        // ---- E permisos por fila
+        Check("E lector no edita", "51601", Editar(Lector, ia, "TITULO", "x"));
+        Check("E respondedor sin participar no edita", "51601", Editar(Resp, ia, "TITULO", "x"));
+        Check("E supervisor no edita lo del equipo", "51601", Editar(Sup, ia, "TITULO", "x"));
+        Check("E supervisor edita lo suyo", "ok", Editar(Sup, isu, "TITULO", "suyo"));
+        Check("E supervisor no restringe ni toca la bitacora", "51601/51655", Editar(Sup, isu, "RESTRINGIDO", "1") + "/" + Editar(Sup, isu, "BITACORA_OBS", "x"));
+        Check("E supervisor no ve el restringido (51620)", "51620", Editar(Sup, ir, "TITULO", "x"));
+        Check("E la cuenta del sitio no lee ni escribe las tablas", "229/229/229",
+              ComoSitio("UPDATE inc.Incidente SET Titulo = N'x'") + "/" + ComoSitio("SELECT * FROM inc.HistoricoCambio") + "/" +
+              ComoSitio("INSERT inc.HistoricoCambio (IncidenteId, Campo, Actor) VALUES (1, 'X', N'x')"));
+
+        // ---- S estados al editar
+        Check("S cancelar sin fin", "ok/CANCELADO", Editar(Coord, ia, "ESTADO", "CANCELADO") + "/" + Uno("SELECT Estado FROM inc.Incidente WHERE IdIncidente = " + ia));
+        Check("S ... queda en la linea de tiempo", "1",
+              Uno("SELECT COUNT(*) FROM inc.IncidenteEvento WHERE IdIncidente = " + ia + " AND Detalle LIKE N'%estado ABIERTO → CANCELADO%'"));
+        Check("S cancelado se sigue viendo y editando", "E1", Detalle(Coord, ia));
+        Check("S resuelto sin fin = 51652", "51652", Editar(Coord, im, "ESTADO", "RESUELTO"));
+        Check("S resuelto con fin: ResueltoUtc = fin", "ok/2026-11-10 18:00:00",
+              Editar(Coord, im, "ESTADO", "RESUELTO", "FIN", "2026-11-10T18:00:00") + "/" +
+              Uno("SELECT CONVERT(varchar(19), ResueltoUtc, 120) FROM inc.Incidente WHERE IdIncidente = " + im));
+        Check("S de vuelta a En monitoreo: sin ResueltoUtc", "ok/NULL", Editar(Coord, im, "ESTADO", "MITIGADO") + "/" +
+              Uno("SELECT ResueltoUtc FROM inc.Incidente WHERE IdIncidente = " + im));
+        Check("S estado viejo CERRADO no se elige", "51653", Editar(Coord, im, "ESTADO", "CERRADO"));
+        Check("S fin antes del inicio", "51650", Editar(Coord, im, "FIN", "2026-11-10T15:00:00"));
+        Check("S campo desconocido / valor raro", "51661/51662", Editar(Coord, im, "CREADOPOR", "x") + "/" + Editar(Coord, im, "RESTRINGIDO", "si"));
+        Check("S sin cambios de verdad", "51608", Editar(Coord, im, "ESTADO", "MITIGADO"));
+        var vieja = VersionDe(im);
+        Editar(Coord, im, "TITULO", "uno");
+        Check("S version vieja = 51607", "51607", Editar(Coord2, im, vieja, "TITULO", "dos"));
+        Check("S lista unica: rotulos nuevos", true, Lista(Coord).Contains("C" + im + ":En monitoreo") && Lista(Coord).Contains("C" + ia + ":Cancelado") && Lista(Coord).Contains("C" + ir + ":En curso"));
+
+        // ---- N notificado de lo capturado
+        var eventos = Uno("SELECT COUNT(*) FROM inc.IncidenteEvento WHERE IdIncidente = " + im);
+        Check("N coordinador marca", "ok/1", Notificar(Coord, "SITIO", im, true) + "/" + Uno("SELECT CONVERT(int, Notificado) FROM inc.IncidenteBitacora WHERE IdIncidente = " + im));
+        Check("N marcar otra vez no deja rastro", "ok/1", Notificar(Coord, "SITIO", im, true) + "/" +
+              (int.Parse(Uno("SELECT COUNT(*) FROM inc.IncidenteEvento WHERE IdIncidente = " + im)) - int.Parse(eventos)));
+        Check("N coordinador no la quita (51660)", "51660", Notificar(Coord, "SITIO", im, false));
+        Check("N admin la quita", "ok/0", Notificar(Admin, "SITIO", im, false) + "/" + Uno("SELECT CONVERT(int, Notificado) FROM inc.IncidenteBitacora WHERE IdIncidente = " + im));
+        Check("N lector y supervisor no marcan", "51601/51601", Notificar(Lector, "SITIO", im, true) + "/" + Notificar(Sup, "SITIO", isu, true));
+
+        // ---- H el Excel
+        Check("H con la carga del Excel abierta no se edita ni se marca (51663)", "51663/51663",
+              EditarExcel(Coord, 1, "ESTADO", "En curso") + "/" + Notificar(Coord, "EXCEL", 1, true));
+        Exec(Base, "UPDATE crit.Parametro SET Valor = N'1' WHERE Clave = 'CargaExcelCerrada';");
+        var huella = HuellaExcel(1);
+        Check("H coordinador edita estado y observaciones", "ok", EditarExcel(Coord, 1, huella, "ESTADO", "En curso", "OBSERVACIONES", "nueva nota"));
+        Check("H ... en crit", "En curso/nueva nota", Uno("SELECT CONCAT(Estado, '/', Observaciones) FROM crit.Incidente WHERE IncidenteId = 1"));
+        Check("H ... cada campo con antes, despues, quien, hoja y fila", "ESTADO:Pendiente>En curso|OBSERVACIONES:NotaPrivadaXYZ>nueva nota|" + Coord.ToUpperInvariant() + "|2026|10",
+              Uno("SELECT STRING_AGG(CONCAT(Campo, ':', Antes, '>', Despues), '|') WITHIN GROUP (ORDER BY Campo) FROM inc.HistoricoCambio WHERE IncidenteId = 1") + "|" +
+              Uno("SELECT MAX(Actor) FROM inc.HistoricoCambio WHERE IncidenteId = 1") + "|" + Uno("SELECT MAX(Hoja) FROM inc.HistoricoCambio") + "|" +
+              Uno("SELECT MAX(Fila) FROM inc.HistoricoCambio"));
+        Check("H huella vieja = 51607", "51607", EditarExcel(Coord2, 1, huella, "TIPO", "Puntual"));
+        Check("H fechas: duracion, anio y mes siguen al inicio", "ok/90/2025/NULL",
+              EditarExcel(Coord, 1, "INICIO", "2025-12-31T23:30:00", "FIN", "2026-01-01T01:00:00") + "/" +
+              Uno("SELECT CONCAT(DuracionMin, '/', Anio, '/', ISNULL(Mes, 'NULL')) FROM crit.Incidente WHERE IncidenteId = 1"));
+        Check("H tienda nueva vacia numero y nombre; ticket nuevo al codigo", "ok/NULL/IM999",
+              EditarExcel(Coord, 1, "TIENDA", "Tienda 9", "TICKET_PADRE", "IM999") + "/" +
+              Uno("SELECT CONCAT(ISNULL(CONVERT(varchar, TiendaNumero), 'NULL'), '/', TicketPadreCodigo) FROM crit.Incidente WHERE IncidenteId = 1"));
+        Check("H fin antes del inicio / campo desconocido / estado raro", "51650/51661/51653",
+              EditarExcel(Coord, 1, "FIN", "2020-01-01T00:00:00") + "/" + EditarExcel(Coord, 1, "ORIGINAL", "x") + "/" + EditarExcel(Coord, 1, "ESTADO", "Borrado"));
+        Check("H lector, supervisor y respondedor no editan", "51601/51601/51601",
+              EditarExcel(Lector, 1, "TIPO", "x") + "/" + EditarExcel(Sup, 1, "TIPO", "x") + "/" + EditarExcel(Resp, 1, "TIPO", "x"));
+        Check("H anulado o inexistente = 51620", "51620/51620", EditarExcel(Coord, 3, new byte[32], "TIPO", "x") + "/" + EditarExcel(Coord, 99, new byte[32], "TIPO", "x"));
+        Check("H sin cambios de verdad = 51608", "51608", EditarExcel(Coord, 2, "ESTADO", "Resuelto"));
+        Check("H lista: Editado solo en el que se cambio", true, Lista(Lector).Contains("X1:En curso:1") && Lista(Lector).Contains("X2:Resuelto:0"));
+        Check("H notificado del Excel: BitacoraIM, rastro y solo ADMIN quita", "ok/Notificado/NOTIFICADO:>Notificado/51660/ok/NULL",
+              Notificar(Coord, "EXCEL", 2, true) + "/" + Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 2") + "/" +
+              Uno("SELECT CONCAT(Campo, ':', Antes, '>', Despues) FROM inc.HistoricoCambio WHERE IncidenteId = 2") + "/" +
+              Notificar(Coord, "EXCEL", 2, false) + "/" + Notificar(Admin, "EXCEL", 2, false) + "/" +
+              Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 2"));
+        Check("H ... marcar otra vez lo ya marcado no deja rastro", "ok/ok/3",
+              Notificar(Coord, "EXCEL", 2, true) + "/" + Notificar(Coord, "EXCEL", 2, true) + "/" +
+              Uno("SELECT COUNT(*) FROM inc.HistoricoCambio WHERE IncidenteId = 2"));
+        Check("H ... marcar no cuenta como editar en la lista", true, Lista(Lector).Contains("X2:Resuelto:0"));
+        Llamar("inc.usp_Historico_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", Coord); P(c, "@IncidenteId", SqlDbType.Int, 2); });
+        Check("H ... detalle: marcado, quien (del rastro) y cuando", "True/" + Coord.ToUpperInvariant() + "/1",
+              Resultado.Tables[2].Rows[0]["Notificado"] + "/" + Resultado.Tables[2].Rows[0]["NotificadoPor"] + "/" +
+              (Resultado.Tables[2].Rows[0]["NotificadoUtc"] is DateTime ? "1" : "0"));
+        Llamar("inc.usp_Historico_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", Lector); P(c, "@IncidenteId", SqlDbType.Int, 1); });
+        Check("H detalle para lector: sin bitacora, sin cambios de bitacora, no editable", "4/0/ESTADO,FIN,INICIO,TICKET_PADRE,TIENDA/False",
+              Resultado.Tables.Count + "/" + Resultado.Tables[2].Rows.Count + "/" +
+              string.Join(",", Resultado.Tables[3].Rows.Cast<DataRow>().Select(x => (string)x["Campo"]).OrderBy(x => x)) + "/" + Resultado.Tables[0].Rows[0]["PuedeEditar"]);
+        Llamar("inc.usp_Historico_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", Coord); P(c, "@IncidenteId", SqlDbType.Int, 1); });
+        Check("H detalle para el equipo: bitacora, todos los cambios, huella", "1/6/32/True",
+              Resultado.Tables[2].Rows.Count + "/" + Resultado.Tables[3].Rows.Count + "/" + ((byte[])Resultado.Tables[0].Rows[0]["VersionEdicion"]).Length + "/" +
+              Resultado.Tables[0].Rows[0]["PuedeEditar"]);
+
+        // ---- K KPIs del Excel
+        Llamar("inc.usp_Historico_Indicadores", delegate (SqlCommand c) { Texto(c, "@Actor", Lector); P(c, "@Ahora", SqlDbType.DateTime2, new DateTime(2026, 12, 11)); });
+        Check("K En curso cuenta como activo (el 1; el 3 esta anulado)", "1", Resultado.Tables[0].Rows[0]["Activos"]);
+
+        // ---- C el sitio contra la base
+        var vSitio = IncidentesContrato.VersionTexto(VersionDe(im));
+        var nuevaSitio = IncidentesAlmacen.Editar(Coord, im, IncidentesContrato.VersionDe(vSitio),
+            IncidentesContrato.CambiosIncidente("{\"ESTADO\":\"CANCELADO\",\"OCURRIO\":\"2026-11-10T09:30\"}"));
+        Check("C editar desde el sitio: estado y hora de Mexico a UTC", "16/CANCELADO/2026-11-10 15:30",
+              (nuevaSitio ?? "").Length + "/" + Uno("SELECT CONCAT(Estado, '/', CONVERT(varchar(16), OcurrioUtc, 120)) FROM inc.Incidente WHERE IdIncidente = " + im));
+        var det = IncidentesHistorico.Detalle(Coord, 1, true);
+        var reg = (Dictionary<string, object>)det["registro"];
+        Check("C detalle del Excel en el sitio: huella en hex, editable, cambios", "64/True/6/False",
+              ((string)reg["VersionEdicion"]).Length + "/" + det["editable"] + "/" + ((List<Dictionary<string, object>>)det["cambios"]).Count + "/" + reg.ContainsKey("BitacoraIM").Equals(false));
+        var nuevaExcel = IncidentesAlmacen.EditarHistorico(Coord, 1, IncidentesContrato.VersionHistoricoDe((string)reg["VersionEdicion"]),
+            IncidentesContrato.CambiosHistorico("{\"HORA_WR\":\"7:05\",\"SUCURSALES\":12}"));
+        Check("C editar el Excel desde el sitio", "64/07:05:00/12",
+              (nuevaExcel ?? "").Length + "/" + Uno("SELECT CONCAT(CONVERT(varchar(8), HoraWR, 108), '/', CantidadSucursales) FROM crit.Incidente WHERE IncidenteId = 1"));
+        IncidentesAlmacen.Notificar(Coord, "SITIO", ia, true);
+        Check("C notificar desde el sitio", "1", Uno("SELECT CONVERT(int, Notificado) FROM inc.IncidenteBitacora WHERE IdIncidente = " + ia));
+        var detLector = IncidentesHistorico.Detalle(Lector, 1, false);
+        Check("C detalle del Excel para lector: sin huella ni cambios de bitacora", "False/False/False",
+              ((Dictionary<string, object>)detLector["registro"]).ContainsKey("VersionEdicion") + "/" + detLector["editable"] + "/" +
+              ((List<Dictionary<string, object>>)detLector["cambios"]).Any(c => (string)c["Campo"] == "OBSERVACIONES"));
+        try { IncidentesAlmacen.Notificar(Coord, "SITIO", ia, false); Check("C quitar la marca sin ser ADMIN = 403", "403", "sin error"); }
+        catch (SqlException ex) { Check("C quitar la marca sin ser ADMIN = 403", "403", IncidentesContrato.DesdeSql(ex).Estado); }
+
+        // ---- N el Excel: quitar la marca devuelve lo que decia el libro
+        Check("N Excel: marcar y quitar devuelve Revisar", "ok/Notificado/ok/Revisar",
+              Notificar(Admin, "EXCEL", 1, true) + "/" + Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 1") + "/" +
+              Notificar(Admin, "EXCEL", 1, false) + "/" + Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 1"));
+        Llamar("inc.usp_Historico_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", Coord); P(c, "@IncidenteId", SqlDbType.Int, 1); });
+        Check("N ... sin marca no hay quien ni cuando", "False//",
+              Resultado.Tables[2].Rows[0]["Notificado"] + "/" + Resultado.Tables[2].Rows[0]["NotificadoPor"] + "/" + Resultado.Tables[2].Rows[0]["NotificadoUtc"]);
+
+        // ---- M 69R con cambios o marcas se niega
+        var r69 = Script("69_incidentes_gestion_rollback.sql");
+        Check("M 69R con cambios se niega", true, r69.StartsWith("50000:Rollback 69: ya hay"));
+        Check("M ... y no toco nada", "1/1", Uno("SELECT COUNT(*) FROM sys.tables WHERE name = N'HistoricoCambio'") + "/" +
+              Uno("SELECT COUNT(*) FROM sys.procedures WHERE name = N'usp_Incidente_Editar'"));
+    }
+}

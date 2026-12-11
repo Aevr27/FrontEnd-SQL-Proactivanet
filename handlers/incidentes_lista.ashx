@@ -4,6 +4,7 @@
 //
 //   GET ?severidad=SEV1,SEV2&estado=ABIERTO&categoria=RED&desde=aaaa-mm-dd&hasta=aaaa-mm-dd
 //       [&registro=INCIDENTES|SUPERVISOR] (sql/63; por omision el equipo)
+//       [&rutas=1] agrega categoriasRuta (hojas del catalogo de iniciativas)
 //   -> { catalogos: { severidades, categorias },
 //        incidentes: [ ... hasta 500, activos primero, por severidad ... ],
 //        resumen: { Total, Activos, Criticos, Altos, Resueltos7, ResolucionMin,
@@ -29,7 +30,7 @@ public class IncidentesLista : IHttpHandler
         IncidentesHttp.Responder(context, "incidentes_lista.ashx", delegate
         {
             var q = context.Request.QueryString;
-            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET.");
+            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Esta consulta solo acepta GET.");
             var filtros = IncidentesContrato.Filtros(q["severidad"], q["estado"], q["categoria"], q["desde"], q["hasta"]);
             filtros.TipoRegistro = IncidentesContrato.TipoRegistro(q["registro"]);
             var supervisores = filtros.TipoRegistro == "SUPERVISOR";
@@ -40,9 +41,14 @@ public class IncidentesLista : IHttpHandler
                 supervisores ? null : IncidentesHistorico.Indicadores(actor, DashboardDataInfo.UtcAPresentacion(DateTime.UtcNow)));
             ((Dictionary<string, object>)salida["resumen"])["TipoRegistro"] = supervisores ? "SUPERVISOR" : "INCIDENTES";
             salida["catalogos"] = IncidentesQueries.Catalogos();
+            var rol = AccesoIncidentes.Rol(context).Rol;
             // Sugerencias del formulario de alta: solo a quien puede registrar.
-            if (PermisosIncidentes.Puede(AccesoIncidentes.Rol(context).Rol, AccionIncidentes.Crear))
+            if (PermisosIncidentes.Puede(rol, AccionIncidentes.Crear))
                 salida["sugerencias"] = IncidentesQueries.Sugerencias(actor);
+            // Catalogo de categorias (miles de rutas): solo en la primera carga
+            // (rutas=1) y a quien registra o edita, no en cada refresco.
+            if (q["rutas"] == "1" && PermisosIncidentes.Puede(rol, AccionIncidentes.Actualizar))
+                salida["categoriasRuta"] = IncidentesQueries.CategoriasRuta();
             return salida;
         });
     }

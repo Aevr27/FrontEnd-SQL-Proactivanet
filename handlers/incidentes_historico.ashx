@@ -28,7 +28,7 @@ public class IncidentesHistoricoLista : IHttpHandler
         IncidentesHttp.Responder(context, "incidentes_historico.ashx", delegate
         {
             var q = context.Request.QueryString;
-            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET.");
+            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Esta consulta solo acepta GET.");
             var periodo = IncidentesHistorico.Periodo(q["desde"], q["hasta"], q["texto"]);
             var pagina = IncidentesHistorico.Pagina(q["pagina"]);
             foreach (var c in IncidentesHistorico.CamposFiltro)

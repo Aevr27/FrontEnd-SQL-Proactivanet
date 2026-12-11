@@ -48,6 +48,11 @@ public enum AccionIncidentes
     // aplica la misma regla con @Actor; el sitio la repite por si la base
     // aun no tiene sql/57.
     VerBitacoraHistorica,
+    // sql/69: cambiar un registro del Excel (crit.Incidente) y marcar la
+    // bitacora "Notificado / Enterado". Solo los Incident managers; quitar la
+    // marca lo decide la base (solo ADMIN, 51660).
+    EditarHistorico,
+    Notificar,
 }
 
 public static class PermisosIncidentes
@@ -62,6 +67,8 @@ public static class PermisosIncidentes
             case AccionIncidentes.Actualizar: return rol != RolIncidentes.Lector;
             case AccionIncidentes.Crear: return rol == RolIncidentes.Supervisor || rol == RolIncidentes.Coordinador || rol == RolIncidentes.Admin;
             case AccionIncidentes.Asignar:
+            case AccionIncidentes.EditarHistorico:
+            case AccionIncidentes.Notificar:
             case AccionIncidentes.VerBitacoraHistorica: return rol == RolIncidentes.Coordinador || rol == RolIncidentes.Admin;
             case AccionIncidentes.AdministrarRoles: return rol == RolIncidentes.Admin;
             default: return false;
@@ -149,6 +156,8 @@ public sealed class SolicitudCrearIncidente
     public DateTime? FinImpactoUtc;
     public string BitacoraEstado;
     public string BitacoraObservaciones;
+    // sql/69: true = marcado al registrar; null = sin marcar (no se manda).
+    public bool? Notificado;
 }
 
 public static class IncidentesContrato
@@ -164,7 +173,8 @@ public static class IncidentesContrato
     public const int MaxTicketProblema = 100;
     public const int MaxResolutor = 150;
     public const int MaxSucursales = 5000;
-    public static readonly string[] EstadosAlta = { "ABIERTO", "RESUELTO" };
+    // En curso, En monitoreo, Resuelto, Cancelado (sql/69).
+    public static readonly string[] EstadosAlta = { "ABIERTO", "MITIGADO", "RESUELTO", "CANCELADO" };
     public static readonly string[] TiposIncidente = { "MASIVO", "PUNTUAL", "INFORMATIVO" };
     public static readonly string[] EstadosBitacora = { "APLICA", "NA", "REVISAR", "OK" };
     public const int MaxAfectados = 200;
@@ -294,10 +304,11 @@ public static class IncidentesContrato
         s.WarRoomUtc = InstanteMexico(campo("war_room"), "hora de war room");
         s.FinImpactoUtc = InstanteMexico(campo("fin_impacto"), "fin del impacto");
         s.BitacoraEstado = Opcion(campo("bitacora"), EstadosBitacora, "bitacora IM");
-        s.BitacoraObservaciones = Texto(campo("bitacora_obs"), MaxDescripcion, "observaciones de la bitacora", false);
+        s.BitacoraObservaciones = Texto(campo("bitacora_obs"), MaxDescripcion, "observaciones de la bitácora", false);
+        s.Notificado = Bandera(campo("notificado")) ? true : (bool?)null;
         if (s.InicioImpactoUtc == null) throw IncidentesError.Invalida("Falta el inicio del impacto.");
-        if (s.FinImpactoUtc == null && s.Estado != "ABIERTO")
-            throw IncidentesError.Invalida("Falta el fin del impacto (solo un incidente pendiente puede no tenerlo).");
+        if (s.FinImpactoUtc == null && s.Estado == "RESUELTO")
+            throw IncidentesError.Invalida("Falta el fin del impacto: un incidente resuelto debe tenerlo.");
         if (s.FinImpactoUtc < s.InicioImpactoUtc) throw IncidentesError.Invalida("El fin del impacto es anterior al inicio.");
         return s;
     }
@@ -466,6 +477,108 @@ public static class IncidentesContrato
         return v;
     }
 
+    // ---------------- Edicion (sql/69) ----------------
+    // El navegador manda solo lo que la persona cambio, como JSON
+    // {"CAMPO": "valor" | null}; null o vacio = dejar el campo vacio. La lista
+    // de campos es la de inc.usp_Incidente_Editar / _Historico_Editar: un
+    // campo de mas es 400 aqui y 51661 en la base.
+    public static readonly string[] CamposEdicion = {
+        "ESTADO", "TIPO", "SEVERIDAD", "CATEGORIA", "RESTRINGIDO", "TITULO", "DESCRIPCION", "IMPACTO", "APLICACION",
+        "NOTIFICO", "CATEGORIA_RUTA", "UBICACION", "SUCURSALES", "TICKET_PADRE", "TICKETS_RELACIONADOS",
+        "TICKET_PROBLEMA", "RESOLUTOR", "SOLUCION", "LOCUCION_IVR", "OCURRIO", "AVISO_IM", "WAR_ROOM", "INICIO",
+        "FIN", "BITACORA_OBS" };
+    // Hora de Mexico en el formulario; a la base van en UTC.
+    public static readonly string[] FechasEdicion = { "OCURRIO", "AVISO_IM", "WAR_ROOM", "INICIO", "FIN" };
+    public static readonly string[] CamposEdicionHistorico = {
+        "TIPO", "NOTIFICO", "HORA_INCIDENTE", "HORA_AVISO", "HORA_WR", "INICIO", "FIN", "TIENDA", "SUCURSALES",
+        "TICKET_PADRE", "TICKETS_RELACIONADOS", "TICKET_PROBLEMA", "SEVERIDAD", "ESTADO", "RESOLUTOR", "APLICACION",
+        "CATEGORIA", "DESCRIPCION", "SOLUCION", "LOCUCION_IVR", "OBSERVACIONES" };
+    public const int MaxJsonCambios = 200000;
+    public const int MaxValorCambio = 8000;
+    private static readonly Regex VersionHistorico = new Regex(@"^[0-9A-Fa-f]{64}$", RegexOptions.CultureInvariant);
+
+    public static Dictionary<string, string> CambiosIncidente(string json)
+    {
+        var c = Cambios(json, CamposEdicion);
+        foreach (var f in FechasEdicion)
+        {
+            string v;
+            if (!c.TryGetValue(f, out v) || v == null) continue;
+            c[f] = InstanteMexico(v, "la fecha (" + f.ToLowerInvariant().Replace('_', ' ') + ")").Value
+                .ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+        }
+        return c;
+    }
+
+    // Fechas y horas del Excel van SIN zona, tal como estan en crit.
+    public static Dictionary<string, string> CambiosHistorico(string json)
+    {
+        var c = Cambios(json, CamposEdicionHistorico);
+        foreach (var k in new List<string>(c.Keys))
+        {
+            var v = c[k];
+            if (v == null) continue;
+            DateTime d;
+            if (k == "INICIO" || k == "FIN")
+            {
+                if (!DateTime.TryParseExact(v, new[] { "yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
+                    throw IncidentesError.Invalida("La fecha de " + (k == "INICIO" ? "inicio" : "fin") + " no es válida (aaaa-mm-dd hh:mm).");
+                c[k] = d.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+            }
+            else if (k.StartsWith("HORA_", StringComparison.Ordinal))
+            {
+                if (!DateTime.TryParseExact(v, new[] { "H:mm", "H:mm:ss" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
+                    throw IncidentesError.Invalida("Una hora no es válida (hh:mm).");
+                c[k] = d.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            }
+        }
+        return c;
+    }
+
+    public static Dictionary<string, string> Cambios(string json, string[] permitidos)
+    {
+        if (string.IsNullOrWhiteSpace(json)) throw IncidentesError.Invalida("No hay cambios que guardar.");
+        if (json.Length > MaxJsonCambios) throw IncidentesError.Invalida("Los cambios son demasiado grandes.");
+        object raiz;
+        try { raiz = new JavaScriptSerializer { MaxJsonLength = MaxJsonCambios }.DeserializeObject(json); }
+        catch (ArgumentException) { throw IncidentesError.Invalida("Los cambios no llegaron bien; recarga la página."); }
+        catch (InvalidOperationException) { throw IncidentesError.Invalida("Los cambios no llegaron bien; recarga la página."); }
+        var d = raiz as Dictionary<string, object>;
+        if (d == null || d.Count == 0) throw IncidentesError.Invalida("No hay cambios que guardar.");
+        var salida = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var kv in d)
+        {
+            var campo = (kv.Key ?? "").Trim().ToUpperInvariant();
+            if (Array.IndexOf(permitidos, campo) < 0) throw IncidentesError.Invalida("Ese campo no se puede editar: " + Recorte(campo) + ".");
+            string v;
+            if (kv.Value == null) v = null;
+            else if (kv.Value is string) v = ((string)kv.Value).Trim();
+            else if (kv.Value is bool) v = (bool)kv.Value ? "1" : "0";
+            else if (kv.Value is int || kv.Value is long || kv.Value is decimal) v = Convert.ToString(kv.Value, CultureInfo.InvariantCulture);
+            else throw IncidentesError.Invalida("Valor no válido para " + campo.ToLowerInvariant() + ".");
+            if (v != null && v.Length == 0) v = null;
+            if (v != null && v.Length > MaxValorCambio) throw IncidentesError.Invalida("Un texto pasa de " + MaxValorCambio + " caracteres.");
+            salida[campo] = v;
+        }
+        return salida;
+    }
+
+    // Huella de inc.tvf_HistoricoVersion: 32 bytes en 64 hex.
+    public static byte[] VersionHistoricoDe(string crudo)
+    {
+        var v = (crudo ?? "").Trim();
+        if (!VersionHistorico.IsMatch(v)) throw IncidentesError.Invalida("Falta la versión del registro; recarga el detalle.");
+        var b = new byte[32];
+        for (var i = 0; i < 32; i++) b[i] = Convert.ToByte(v.Substring(i * 2, 2), 16);
+        return b;
+    }
+
+    public static bool Origen(string crudo, out string origen)
+    {
+        origen = (crudo ?? "").Trim().ToUpperInvariant();
+        return origen == "SITIO" || origen == "EXCEL";
+    }
+
     private static string Recorte(string s)
     {
         return s.Length <= 20 ? s : s.Substring(0, 20) + "...";
@@ -486,7 +599,8 @@ public static class IncidentesContrato
         int estado; string tipo;
         switch (numero)
         {
-            case 51601: case 51610: case 51612: case 51655: case 51656: estado = 403; tipo = "SinPermiso"; break;
+            case 51601: case 51610: case 51612: case 51655: case 51656: case 51660: estado = 403; tipo = "SinPermiso"; break;
+            case 51663: estado = 409; tipo = "CargaExcelAbierta"; break;
             case 51606: case 51620: estado = 404; tipo = "NoEncontrado"; break;
             case 51607: estado = 409; tipo = "Desactualizado"; break;
             case 51604: case 51611: case 51629: estado = 409; tipo = "Duplicado"; break;
@@ -495,6 +609,35 @@ public static class IncidentesContrato
             default: estado = 400; tipo = "SolicitudInvalida"; break;
         }
         return new IncidentesError(estado, tipo, mensaje);
+    }
+
+    // Los mensajes de sql/51-64 y de varias clases del sitio se escribieron
+    // sin acentos. Se corrigen al responder (IncidentesHttp.Escribir), para no
+    // volver a crear 20 procedimientos por ortografia. Solo palabras y frases
+    // cuyo acento no cambia con el contexto en un mensaje de error.
+    private static readonly string[][] SinAcento = {
+        new[] { "usuario cambio", "usuario cambió" }, new[] { "esta repetido", "está repetido" },
+        new[] { "esta cerrado", "está cerrado" }, new[] { "asigna el.", "asigna él." },
+        new[] { "modulo", "módulo" }, new[] { "Gestion", "Gestión" }, new[] { "invalida", "inválida" },
+        new[] { "invalido", "inválido" }, new[] { "Invalida", "Inválida" }, new[] { "cambiala", "cámbiala" },
+        new[] { "descripcion", "descripción" }, new[] { "solucion", "solución" }, new[] { "aplicacion", "aplicación" },
+        new[] { "titulo", "título" }, new[] { "Titulo", "Título" }, new[] { "maximo", "máximo" },
+        new[] { "sesion", "sesión" }, new[] { "region", "región" }, new[] { "despues", "después" },
+        new[] { "dias", "días" }, new[] { "busqueda", "búsqueda" }, new[] { "Pagina", "Página" },
+        new[] { "mas", "más" }, new[] { "Mas", "Más" }, new[] { "bitacora", "bitácora" }, new[] { "Periodo", "Período" },
+        new[] { "periodo", "período" }, new[] { "Categoria", "Categoría" }, new[] { "categoria", "categoría" },
+        new[] { "valida", "válida" }, new[] { "valido", "válido" }, new[] { "Accion", "Acción" }, new[] { "accion", "acción" },
+        new[] { "version", "versión" }, new[] { "pagina", "página" }, new[] { "aun no", "aún no" }, new[] { "no esta", "no está" },
+        new[] { "rechazo la", "rechazó la" }, new[] { "rechazo el", "rechazó el" }, new[] { "notifico", "notificó" }, new[] { "ubicacion", "ubicación" }, new[] { "numero", "número" },
+        new[] { "Locucion", "Locución" }, new[] { "locucion", "locución" }, new[] { "conexion", "conexión" },
+    };
+
+    public static string Acentos(string mensaje)
+    {
+        if (string.IsNullOrEmpty(mensaje)) return mensaje;
+        foreach (var par in SinAcento)
+            mensaje = Regex.Replace(mensaje, @"(?<![\p{L}\\])" + Regex.Escape(par[0]) + @"(?!\p{L})", par[1], RegexOptions.CultureInvariant);
+        return mensaje;
     }
 }
 
@@ -521,12 +664,14 @@ public static class IncidentesHttp
         }
         catch (HttpRequestValidationException)
         {
-            Escribir(r, json, 400, "TextoNoPermitido", "ASP.NET rechazo el texto (marcado HTML como \"<x\").");
+            Escribir(r, json, 400, "TextoNoPermitido", "El texto no se puede guardar porque parece código HTML (por ejemplo \"<x\"). Quita los signos < y >.");
         }
         catch (SqlException ex)
         {
             var propio = IncidentesContrato.DesdeSql(ex);
             if (propio != null) { Escribir(r, json, propio.Estado, propio.Tipo, propio.Message); return; }
+            // 2812: el procedimiento no existe (base sin la migracion que el sitio ya usa).
+            if (ex.Number == 2812) { Escribir(r, json, 501, "SinMigracion", "Esta función aún no está instalada en la base de datos. Avisa al administrador del tablero."); return; }
             int estado; string tipo;
             if (AutorizacionAdmin.Estado(ex, out estado, out tipo)) { Escribir(r, json, estado, tipo, ex.Message); return; }
             DashboardHandler.Registrar(categoria, ex);
@@ -546,6 +691,6 @@ public static class IncidentesHttp
         r.TrySkipIisCustomErrors = true;
         r.ContentType = "application/json; charset=utf-8";
         r.Cache.SetCacheability(HttpCacheability.NoCache);
-        r.Write(json.Serialize(new Dictionary<string, object> { { "error", mensaje }, { "tipo", tipo } }));
+        r.Write(json.Serialize(new Dictionary<string, object> { { "error", IncidentesContrato.Acentos(mensaje) }, { "tipo", tipo } }));
     }
 }

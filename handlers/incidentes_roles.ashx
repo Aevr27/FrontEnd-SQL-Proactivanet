@@ -29,7 +29,7 @@ public class IncidentesRoles : IHttpHandler
             var actor = AccesoIncidentes.Identidad(context).Original;
             if (req.HttpMethod == "GET")
                 return new Dictionary<string, object> { { "roles", IncidentesQueries.Roles(actor) } };
-            if (req.HttpMethod != "POST") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET y POST.");
+            if (req.HttpMethod != "POST") throw new IncidentesError(405, "MetodoNoPermitido", "Esta acción solo acepta GET o POST.");
 
             var f = req.Form;
             var motivo = IncidentesContrato.Texto(f["motivo"], IncidentesContrato.MaxMotivo, "motivo", true);

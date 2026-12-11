@@ -208,8 +208,8 @@ public static class IncidentesAccesoSmoke
         // ---- P matriz de permisos
         var esperado = new Dictionary<string, string>
         {
-            { "LECTOR", "ver" }, { "RESPONDEDOR", "ver,actualizar" }, { "COORDINADOR", "ver,crear,actualizar,asignar,verBitacoraHistorica" },
-            { "ADMIN", "ver,crear,actualizar,asignar,administrarRoles,verBitacoraHistorica" }, { "", "" }, { "ADM", "" }, { "lector", "" },
+            { "LECTOR", "ver" }, { "RESPONDEDOR", "ver,actualizar" }, { "COORDINADOR", "ver,crear,actualizar,asignar,verBitacoraHistorica,editarHistorico,notificar" },
+            { "ADMIN", "ver,crear,actualizar,asignar,administrarRoles,verBitacoraHistorica,editarHistorico,notificar" }, { "", "" }, { "ADM", "" }, { "lector", "" },
         };
         foreach (var par in esperado)
         {
@@ -276,6 +276,37 @@ public static class IncidentesAccesoSmoke
               sc.AvisoImUtc.Value.ToString("s") + "/" + sc.WarRoomUtc.HasValue);
         completo["fin_impacto"] = completo["inicio_impacto"];
         Check("V fin = inicio (0 min) vale", 0, (int)(IncidentesContrato.Crear(Campos(completo)).FinImpactoUtc.Value - IncidentesContrato.Crear(Campos(completo)).InicioImpactoUtc.Value).TotalMinutes);
+        // sql/69: En curso / En monitoreo / Cancelado sin fin; Resuelto lo exige (arriba).
+        foreach (var est in new[] { "abierto", "mitigado", "cancelado" })
+        {
+            var d = new Dictionary<string, string>(ok); d["estado"] = est;
+            Check("V alta " + est + " sin fin vale", est.ToUpperInvariant(), IncidentesContrato.Crear(Campos(d)).Estado);
+        }
+        var notif = new Dictionary<string, string>(ok); notif["notificado"] = "1";
+        Check("V alta notificado = true; sin el = null", "True/null", IncidentesContrato.Crear(Campos(notif)).Notificado + "/" + (s.Notificado == null ? "null" : "x"));
+
+        // Edicion (sql/69): solo campos conocidos; fechas de Mexico a UTC; vacio = null.
+        var ce = IncidentesContrato.CambiosIncidente("{\"estado\":\"cancelado\",\"fin\":\"2026-01-01T10:00\",\"titulo\":\"  \",\"restringido\":true,\"sucursales\":12}");
+        Check("V cambios normaliza", "cancelado/2026-01-01T16:00:00/null/1/12",
+              ce["ESTADO"] + "/" + ce["FIN"] + "/" + (ce["TITULO"] ?? "null") + "/" + ce["RESTRINGIDO"] + "/" + ce["SUCURSALES"]);
+        foreach (var malo in new[] { "", "{}", "[]", "no json", "{\"Folio\":\"x\"}", "{\"CREADO_POR\":\"x\"}", "{\"fin\":\"ayer\"}",
+                                     "{\"titulo\":{\"a\":1}}", "{\"descripcion\":\"" + new string('x', 8001) + "\"}" })
+            Check("V cambios '" + (malo.Length > 24 ? malo.Substring(0, 24) + "..." : malo) + "' = 400", 400, Estado(() => IncidentesContrato.CambiosIncidente(malo)));
+        var ch = IncidentesContrato.CambiosHistorico("{\"HORA_INCIDENTE\":\"8:05\",\"INICIO\":\"2026-03-10T10:00\",\"OBSERVACIONES\":null,\"ESTADO\":\"En curso\"}");
+        Check("V cambios del Excel: sin zona, horas hh:mm:ss", "08:05:00/2026-03-10T10:00:00/null/En curso",
+              ch["HORA_INCIDENTE"] + "/" + ch["INICIO"] + "/" + (ch["OBSERVACIONES"] ?? "null") + "/" + ch["ESTADO"]);
+        foreach (var malo in new[] { "{\"TITULO\":\"x\"}", "{\"HORA_WR\":\"25:00\"}", "{\"FIN\":\"10/03/2026\"}" })
+            Check("V cambios del Excel '" + malo + "' = 400", 400, Estado(() => IncidentesContrato.CambiosHistorico(malo)));
+        Check("V version del Excel ida y vuelta", new string('A', 64), IncidentesContrato.VersionTexto(IncidentesContrato.VersionHistoricoDe(new string('a', 64))));
+        Check("V version del Excel corta = 400", 400, Estado(() => IncidentesContrato.VersionHistoricoDe("00000000000007D1")));
+        string origen;
+        Check("V origen", "True:SITIO/True:EXCEL/False", IncidentesContrato.Origen(" sitio ", out origen) + ":" + origen + "/"
+              + IncidentesContrato.Origen("excel", out origen) + ":" + origen + "/" + IncidentesContrato.Origen("crit", out origen));
+        Check("V acentos al responder", "Categoría inválida. Más de 200; Gestión, módulo, búsqueda, más. DOMINIO\\cuenta",
+              IncidentesContrato.Acentos("Categoria invalida. Mas de 200; Gestion, modulo, busqueda, mas. DOMINIO\\cuenta"));
+        Check("V acentos no tocan lo ya acentuado ni partes de palabras", "Más maslow demasiado; válida",
+              IncidentesContrato.Acentos("Más maslow demasiado; válida"));
+
         Check("V cuenta normaliza", "SORIANA\\JPEREZ", IncidentesContrato.Cuenta(" soriana\\jperez "));
         foreach (var c in new[] { "", "jperez", "soriana\\", "\\jperez", "a\\b\\c", "soriana\\j perez", "jperez@soriana.com", new string('a', 250) + "\\" + new string('b', 10) })
             Check("V cuenta '" + (c.Length > 20 ? c.Substring(0, 20) + "..." : c) + "' = 400", 400, Estado(() => IncidentesContrato.Cuenta(c)));
@@ -292,7 +323,8 @@ public static class IncidentesAccesoSmoke
             { 51601, "403/SinPermiso" }, { 51610, "403/SinPermiso" }, { 51612, "403/SinPermiso" }, { 51606, "404/NoEncontrado" },
             { 51620, "404/NoEncontrado" }, { 51607, "409/Desactualizado" }, { 51604, "409/Duplicado" }, { 51611, "409/Duplicado" },
             { 51629, "409/Duplicado" }, { 51608, "409/SinCambios" }, { 51631, "409/IncidenteCerrado" }, { 51621, "400/SolicitudInvalida" },
-            { 51632, "400/SolicitudInvalida" },
+            { 51632, "400/SolicitudInvalida" }, { 51660, "403/SinPermiso" }, { 51661, "400/SolicitudInvalida" },
+            { 51662, "400/SolicitudInvalida" }, { 51663, "409/CargaExcelAbierta" },
         };
         foreach (var par in mapa516)
         {
@@ -303,6 +335,10 @@ public static class IncidentesAccesoSmoke
         Check("V error 51599 no se traduce", true, IncidentesContrato.DesdeSql(ErrorSql(51599, "x")) == null);
         Check("V Responder: 51607 = 409 con el texto de sql/51", true,
               Responder(() => { throw ErrorSql(51607, "Otro usuario cambio este incidente"); }, out cuerpo) == 409 && cuerpo.Contains("Desactualizado") && cuerpo.Contains("Otro usuario"));
+        Check("V Responder: texto de la base con acentos", true,
+              Responder(() => { throw ErrorSql(51623, "Categoria invalida."); }, out cuerpo) == 400 && (cuerpo.Contains("Categor\\u00eda inv\\u00e1lida") || cuerpo.Contains("Categoría inválida")));
+        Check("V Responder: procedimiento que falta (base sin sql/69) = 501", true,
+              Responder(() => { throw ErrorSql(2812, "Could not find stored procedure 'inc.usp_Incidente_Editar'."); }, out cuerpo) == 501 && !cuerpo.Contains("usp_"));
         Check("V Responder: error SQL ajeno = 500 sin el texto del servidor", true,
               Responder(() => { throw ErrorSql(208, "Invalid object name 'inc.Secreto'"); }, out cuerpo) == 500 && !cuerpo.Contains("inc.Secreto"));
         Check("V Responder: excepcion cualquiera = 500 sin su texto", true,

@@ -4,6 +4,13 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-11 · PR #61 · Incidentes: los Incident managers pueden editar cualquier incidente, también los del histórico del Excel, y cada cambio queda registrado con quién y cuándo
+- 2026-12-11 · PR #61 · Incidentes: nuevos estados En curso, En monitoreo, Resuelto y Cancelado; un incidente cancelado se sigue viendo pero ya no cuenta como activo
+- 2026-12-11 · PR #61 · Incidentes: la bitácora tiene la casilla «Notificado / Enterado» con quién la marcó y cuándo; solo un administrador la puede quitar
+- 2026-12-11 · PR #61 · Incidentes: Aplicación y las demás listas aceptan «Otros» con texto libre, y la categoría usa el mismo catálogo que las iniciativas
+- 2026-12-11 · PR #61 · Incidentes: los roles del módulo están en su propia pestaña, solo para el administrador del módulo
+- 2026-12-11 · PR #61 · Incidentes: al abrir un registro de la lista, la página baja hasta su detalle
+- 2026-12-11 · PR #61 · Todo el tablero: al hacer clic en el nombre de un campo se abre su lista normal y no otra distinta
 - 2026-12-10 · PR #60 · SLA: nuevo filtro de Servicio para ver los indicadores de uno o varios servicios
 - 2026-12-10 · PR #60 · Iniciativas: los Problem registran si cuentan con RCA y, si no, el motivo; se pide al aprobar o crear un PRB y se puede corregir mientras siga abierto
 - 2026-12-10 · PR #60 · Productividad: llega el módulo de KPIs de productividad, todavía apagado hasta preparar su base y activarlo
