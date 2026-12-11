@@ -66,6 +66,8 @@ public static class IncidentesAlmacen
             cmd.Parameters.Add("@FinImpactoUtc", SqlDbType.DateTime2).Value = (object)s.FinImpactoUtc ?? DBNull.Value;
             cmd.Parameters.Add("@BitacoraEstado", SqlDbType.VarChar, 30).Value = (object)s.BitacoraEstado ?? DBNull.Value;
             Texto(cmd, "@BitacoraObservaciones", s.BitacoraObservaciones, -1);
+            // Solo si se marco: una base sin sql/69 no conoce el parametro.
+            if (s.Notificado != null) cmd.Parameters.Add("@Notificado", SqlDbType.Bit).Value = s.Notificado.Value;
             var id = Salida(cmd, "@IdIncidente", SqlDbType.Int);
             var ver = Salida(cmd, "@Version", SqlDbType.Binary, 8);
             var nuevo = Salida(cmd, "@Nuevo", SqlDbType.Bit);
@@ -113,6 +115,64 @@ public static class IncidentesAlmacen
             return delegate { nueva = IncidentesContrato.VersionTexto(v.Value); };
         });
         return nueva;
+    }
+
+    // sql/69: solo los campos que la persona cambio; la base combina, valida
+    // como en el alta y decide por fila quien puede.
+    public static string Editar(string actor, int idIncidente, byte[] version, Dictionary<string, string> cambios)
+    {
+        string nueva = null;
+        Ejecutar("inc.usp_Incidente_Editar", delegate (SqlCommand cmd)
+        {
+            IncidentesQueries.Actor(cmd, actor);
+            cmd.Parameters.Add("@IdIncidente", SqlDbType.Int).Value = idIncidente;
+            cmd.Parameters.Add("@Version", SqlDbType.Binary, 8).Value = version;
+            CamposValor(cmd, cambios);
+            var v = Salida(cmd, "@VersionNueva", SqlDbType.Binary, 8);
+            return delegate { nueva = IncidentesContrato.VersionTexto(v.Value); };
+        });
+        return nueva;
+    }
+
+    // Registro del Excel (crit.Incidente): cada campo cambiado queda en
+    // inc.HistoricoCambio en la misma transaccion.
+    public static string EditarHistorico(string actor, int incidenteId, byte[] version, Dictionary<string, string> cambios)
+    {
+        string nueva = null;
+        Ejecutar("inc.usp_Historico_Editar", delegate (SqlCommand cmd)
+        {
+            IncidentesQueries.Actor(cmd, actor);
+            cmd.Parameters.Add("@IncidenteId", SqlDbType.Int).Value = incidenteId;
+            cmd.Parameters.Add("@Version", SqlDbType.VarBinary, 32).Value = version;
+            CamposValor(cmd, cambios);
+            var v = Salida(cmd, "@VersionNueva", SqlDbType.VarBinary, 32);
+            return delegate { nueva = IncidentesContrato.VersionTexto(v.Value); };
+        });
+        return nueva;
+    }
+
+    // origen SITIO (inc.Incidente) o EXCEL (crit.Incidente).
+    public static void Notificar(string actor, string origen, int id, bool notificado)
+    {
+        Ejecutar("inc.usp_Bitacora_Notificar", delegate (SqlCommand cmd)
+        {
+            IncidentesQueries.Actor(cmd, actor);
+            cmd.Parameters.Add("@Origen", SqlDbType.VarChar, 10).Value = origen;
+            cmd.Parameters.Add("@Id", SqlDbType.Int).Value = id;
+            cmd.Parameters.Add("@Notificado", SqlDbType.Bit).Value = notificado;
+            return null;
+        });
+    }
+
+    private static void CamposValor(SqlCommand cmd, Dictionary<string, string> cambios)
+    {
+        var t = new DataTable();
+        t.Columns.Add("Campo", typeof(string));
+        t.Columns.Add("Valor", typeof(string));
+        foreach (var kv in cambios) t.Rows.Add(kv.Key, (object)kv.Value ?? DBNull.Value);
+        var p = cmd.Parameters.Add("@Cambios", SqlDbType.Structured);
+        p.TypeName = "inc.CampoValorTipo";
+        p.Value = t;
     }
 
     // Roles de INCIDENTES en el modelo central (sql/54). activo = false

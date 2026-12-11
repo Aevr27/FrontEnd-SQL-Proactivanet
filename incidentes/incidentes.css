@@ -182,3 +182,16 @@ header.top #inc-estado:empty { display: none; }
   padding: 1px 6px; border-radius: 4px; border: 1px solid var(--muted); color: var(--muted); margin-left: 4px;
 }
 #inc-hist-sincap[hidden] { display: none; }
+
+/* ---- Gestion (sql/69): cancelado, editado, notificado, edicion del Excel ---- */
+/* Cancelado: el registro se queda (no se borra); se atenua para que no se confunda con uno activo. */
+.inc-cancelado { text-decoration: line-through; color: var(--muted); }
+.inc-hist-fila.inc-fila-cancelada td { color: var(--muted); }
+.inc-editado {
+  display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px;
+  padding: 1px 6px; border-radius: 4px; border: 1px solid var(--ambr); color: #8a4b00; margin-left: 4px;
+}
+.inc-notificado { margin: 0 0 8px; font-size: 13px; }
+.inc-notificado label { font-weight: 700; cursor: pointer; }
+.inc-acciones-det { margin: 0 0 10px; }
+.inc-hist-edicion { margin-top: 8px; }

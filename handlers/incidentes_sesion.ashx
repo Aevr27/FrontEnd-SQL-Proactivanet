@@ -20,7 +20,7 @@ public class IncidentesSesion : IHttpHandler
         if (!AccesoIncidentes.Exigir(context, null)) return;
         IncidentesHttp.Responder(context, "incidentes_sesion.ashx", delegate
         {
-            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET.");
+            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Esta consulta solo acepta GET.");
             var rol = AccesoIncidentes.Rol(context);
             return new Dictionary<string, object>
             {

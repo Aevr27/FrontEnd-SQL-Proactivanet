@@ -24,7 +24,24 @@ check('consulta completa y codificada', 'severidad=SEV1%2CSEV2&estado=EN_ATENCIO
 check('clase SEV1', 'inc-sev inc-sev-1', V.claseSeveridad('SEV1'));
 check('clase rara sin nivel', 'inc-sev', V.claseSeveridad('SEV1" onmouseover="x'));
 check('estado activo', [true, true, true, false, false, false], ['ABIERTO', 'EN_ATENCION', 'MITIGADO', 'RESUELTO', 'CERRADO', 'CANCELADO'].map(V.activo));
-check('estado texto', 'En atención', V.estadoTexto('EN_ATENCION'));
+// sql/69: los rotulos del formulario; los codigos viejos se muestran como la lista unica.
+check('estado texto', ['En curso', 'En curso', 'En monitoreo', 'Resuelto', 'Resuelto', 'Cancelado'],
+  ['ABIERTO', 'EN_ATENCION', 'MITIGADO', 'RESUELTO', 'CERRADO', 'CANCELADO'].map(V.estadoTexto));
+check('cancelado: codigo o rotulo', [true, true, false, false], ['CANCELADO', 'Cancelado', 'RESUELTO', null].map(V.cancelado));
+check('UTC -> datetime-local de Mexico', ['2025-12-31T20:30', '', ''],
+  [V.utcALocal('2026-01-01T02:30:00Z'), V.utcALocal('2026-01-01T02:30:00'), V.utcALocal(null)]);
+check('cambios: solo lo distinto; vacio = null; lados no cuentan',
+  JSON.stringify({ ESTADO: 'CANCELADO', FIN: null }),
+  JSON.stringify(V.cambiosEdicion({ ESTADO: 'ABIERTO', TITULO: 'a', FIN: '2026-01-01T10:00', X: null },
+                                  { ESTADO: 'CANCELADO', TITULO: ' a ', FIN: '', X: '' })));
+check('cambios: nada distinto = null', null, V.cambiosEdicion({ A: '1' }, { A: '1' }));
+check('mensaje sin respuesta del servidor', 'No hubo respuesta del servidor. Revisa tu conexión e intenta de nuevo.', V.mensajeHttp(0));
+check('mensaje 502 en español', true, /error 502/.test(V.mensajeHttp(502)) && !/HTTP/.test(V.mensajeHttp(502)));
+check('Excel: Notificado en lugar de Bitacora IM', ['Notificado / Enterado', 'Sí', 'No', 'No'],
+  [V.columnasExcel(true).filter(function (c) { return c[1] === 'Notificado'; })[0][0]].concat(
+    [true, false, null].map(function (v) {
+      return V.filaExcelHistorico({ Notificado: v }, V.columnasExcel(true).filter(function (c) { return c[1] === 'Notificado'; }))[0];
+    })));
 check('entero', ['3', '—', '—', '0'], [V.entero(3), V.entero(null), V.entero('x'), V.entero(0)]);
 check('sin criticos no hay aviso', null, V.textoCriticos(0));
 check('aviso singular', 'Hay 1 incidente crítico (SEV1) activo.', V.textoCriticos(1));

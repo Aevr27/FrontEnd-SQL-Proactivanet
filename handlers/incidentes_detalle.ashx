@@ -21,7 +21,7 @@ public class IncidentesDetalle : IHttpHandler
         if (!AccesoIncidentes.Exigir(context, AccionIncidentes.Ver)) return;
         IncidentesHttp.Responder(context, "incidentes_detalle.ashx", delegate
         {
-            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Solo GET.");
+            if (context.Request.HttpMethod != "GET") throw new IncidentesError(405, "MetodoNoPermitido", "Esta consulta solo acepta GET.");
             var id = IncidentesContrato.Id(context.Request.QueryString["id"]);
             var d = IncidentesQueries.Detalle(AccesoIncidentes.Identidad(context).Original, id);
             if (d == null) throw new IncidentesError(404, "NoEncontrado", "El incidente no existe.");

@@ -56,6 +56,18 @@ public static class IncidentesQueries
         };
     }
 
+    // Categorias del formulario: las hojas del catalogo de iniciativas (las
+    // mismas que elige Nueva solicitud). La llave es la ruta completa, que es
+    // lo que guarda inc.Incidente.CategoriaRuta: no hay catalogo propio.
+    public static List<string> CategoriasRuta()
+    {
+        using (var cn = new SqlConnection(DashboardDb.CadenaConexion()))
+        {
+            cn.Open();
+            return CatalogoRutasIniciativa.Hojas(CatalogoRutasIniciativa.LeerRutasActivas(cn));
+        }
+    }
+
     // null = no existe o el actor no lo puede ver (el handler responde 404).
     public static Dictionary<string, object> Detalle(string actor, int idIncidente)
     {

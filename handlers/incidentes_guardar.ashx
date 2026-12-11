@@ -12,11 +12,19 @@
 //        id, version, titulo, [descripcion], [impacto]  -> { version }
 //   POST ?accion=asignar     (COORDINADOR, ADMIN)
 //        id, version, usuario (DOMINIO\cuenta), rol (RESPONSABLE|APOYO) -> { version }
+//   POST ?accion=editar      (sql/69; mismos roles que actualizar, la base decide
+//        por fila: COORDINADOR y ADMIN todos)
+//        id, version, cambios = JSON {CAMPO: valor} solo con lo cambiado -> { version }
+//   POST ?accion=editar_historico  (COORDINADOR, ADMIN) registro del Excel
+//        id, version (64 hex), cambios = JSON -> { version }
+//   POST ?accion=notificar   (COORDINADOR, ADMIN; quitar la marca solo ADMIN)
+//        origen SITIO|EXCEL, id, notificado 1|0 -> { notificado }
 //
 // La accion viaja en el query string para decidir el permiso ANTES de leer
 // el formulario. Quien firma es la identidad de IIS, nunca un campo.
 // Errores: 400 invalido, 403, 404, 409 (Desactualizado, Duplicado,
-// SinCambios, IncidenteCerrado), 405, 500.
+// SinCambios, IncidenteCerrado, CargaExcelAbierta), 405, 501 (base sin
+// sql/69), 500.
 
 using System.Collections.Generic;
 using System.Web;
@@ -32,14 +40,17 @@ public class IncidentesGuardar : IHttpHandler
             case "crear": permiso = AccionIncidentes.Crear; break;
             case "actualizar": permiso = AccionIncidentes.Actualizar; break;
             case "asignar": permiso = AccionIncidentes.Asignar; break;
+            case "editar": permiso = AccionIncidentes.Actualizar; break;
+            case "editar_historico": permiso = AccionIncidentes.EditarHistorico; break;
+            case "notificar": permiso = AccionIncidentes.Notificar; break;
             default: permiso = AccionIncidentes.Ver; accion = null; break;
         }
         if (!AccesoIncidentes.Exigir(context, permiso)) return;
 
         IncidentesHttp.Responder(context, "incidentes_guardar.ashx", delegate
         {
-            if (context.Request.HttpMethod != "POST") throw new IncidentesError(405, "MetodoNoPermitido", "Solo POST.");
-            if (accion == null) throw IncidentesError.Invalida("Accion no valida.");
+            if (context.Request.HttpMethod != "POST") throw new IncidentesError(405, "MetodoNoPermitido", "Esta acción solo acepta envíos del formulario (POST).");
+            if (accion == null) throw IncidentesError.Invalida("Acción no válida.");
             var f = context.Request.Form;
             var actor = AccesoIncidentes.Identidad(context).Original;
 
@@ -47,9 +58,9 @@ public class IncidentesGuardar : IHttpHandler
             {
                 var s = IncidentesContrato.Crear(delegate (string campo) { return f[campo]; });
                 // La base tambien lo rechaza (51655); aqui, antes de abrir conexion.
-                if ((s.BitacoraEstado != null || s.BitacoraObservaciones != null)
+                if ((s.BitacoraEstado != null || s.BitacoraObservaciones != null || s.Notificado != null)
                     && !PermisosIncidentes.Puede(AccesoIncidentes.Rol(context).Rol, AccionIncidentes.VerBitacoraHistorica))
-                    throw new IncidentesError(403, "SinPermiso", "La bitacora IM y sus observaciones son solo del equipo de Incidentes.");
+                    throw new IncidentesError(403, "SinPermiso", "La bitácora y sus observaciones son solo del equipo de Incidentes.");
                 var r = IncidentesAlmacen.Crear(actor, s);
                 return new Dictionary<string, object>
                 {
@@ -58,9 +69,22 @@ public class IncidentesGuardar : IHttpHandler
             }
 
             var id = IncidentesContrato.Id(f["id"]);
+            if (accion == "notificar")
+            {
+                string origen;
+                if (!IncidentesContrato.Origen(f["origen"], out origen)) throw IncidentesError.Invalida("Falta el origen del registro.");
+                var marca = IncidentesContrato.Bandera(f["notificado"]);
+                IncidentesAlmacen.Notificar(actor, origen, id, marca);
+                return new Dictionary<string, object> { { "notificado", marca } };
+            }
+            if (accion == "editar_historico")
+                return new Dictionary<string, object> { { "version", IncidentesAlmacen.EditarHistorico(actor, id,
+                    IncidentesContrato.VersionHistoricoDe(f["version"]), IncidentesContrato.CambiosHistorico(f["cambios"])) } };
             var version = IncidentesContrato.VersionDe(f["version"]);
             string nueva;
-            if (accion == "actualizar")
+            if (accion == "editar")
+                nueva = IncidentesAlmacen.Editar(actor, id, version, IncidentesContrato.CambiosIncidente(f["cambios"]));
+            else if (accion == "actualizar")
                 nueva = IncidentesAlmacen.Actualizar(actor, id, version,
                     IncidentesContrato.Texto(f["titulo"], IncidentesContrato.MaxTitulo, "titulo", true),
                     IncidentesContrato.Texto(f["descripcion"], IncidentesContrato.MaxDescripcion, "descripcion", false),
