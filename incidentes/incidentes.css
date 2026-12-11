@@ -218,3 +218,6 @@ header.top #inc-estado:empty { display: none; }
 /* Lo que no es de la pestaña elegida; no toca el atributo hidden, que cada
    seccion sigue manejando por su cuenta. */
 .inc-fuera-vista { display: none !important; }
+
+/* Al abrir un registro la pagina baja hasta el panel: que no quede pegado al borde. */
+.inc-hist-exp-caja { scroll-margin-top: 12px; }

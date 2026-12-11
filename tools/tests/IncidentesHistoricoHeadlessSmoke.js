@@ -7,6 +7,7 @@
 //          filtros de la ULTIMA busqueda (no lo escrito sin buscar); Buscar
 //          vuelve a la 1; limites de anterior / siguiente; ultima parcial;
 //          vacio; nunca se pide la lista sin pagina.
+//   X8     al abrir un registro la pagina baja hasta su panel.
 //   X1-X7  detalle en un panel debajo del paginador (fuera del scroll de la
 //          tabla), pedido solo al abrirlo; una fila marcada a la vez; el
 //          mismo clic lo cierra; clic dentro no; error; cambiar de pagina lo
@@ -98,7 +99,8 @@ var ANTES = '<script>\n' +
   '      Despues: "En curso", Actor: "SORIANA\\\\T_IM", FechaUtc: "2026-12-11T18:00:00" }] : [], tickets: [{ CodigoTicket: "S2L-" + id, FechaRegistro: "2026-03-10T10:05:00", Tienda: id, Motivo: "servidor", SinContacto: false }] },\n' +
   '                  id === 140 ? 400 : 10); }\n' +
   '  return __resp(500, { error: "sin datos en la prueba", tipo: "Error" }); };\n' +
-  'Element.prototype.scrollIntoView = function () {};\n' +
+  'window.__bajadas = [];\n' +
+  'Element.prototype.scrollIntoView = function (o) { window.__bajadas.push(this.id + ":" + (o && o.block)); };\n' +
   '</script>\n';
 
 function sonda() {
@@ -133,9 +135,12 @@ function sonda() {
       apunta('scroll', { desplaza: hc.scrollHeight > hc.clientHeight, cabe: hc.clientHeight <= Math.max(320, window.innerHeight - 230) + 1,
                          overflow: getComputedStyle(hc).overflowY, fijo: getComputedStyle(th).position,
                          pagerFuera: !hc.contains($('hist-paginas')), pagerDespues: hc.nextElementSibling !== null && !!(hc.compareDocumentPosition($('hist-paginas')) & Node.DOCUMENT_POSITION_FOLLOWING) });
+      window.__bajadas.length = 0;
       clic(fila(234).children[3]);
+      var bajadaAlAbrir = window.__bajadas.slice();
       apunta('cargando', { ubic: ubicacion(), texto: texto(), busy: !!exp()[0] && exp()[0].getAttribute('aria-busy') === 'true' });
       await espera(150);
+      apunta('bajada', { alAbrir: bajadaAlAbrir, alLlegar: window.__bajadas.slice(bajadaAlAbrir.length) });
       apunta('expandir', { ubic: ubicacion(), detalles: window.__detalles.slice(), aria: chev(234).getAttribute('aria-expanded'),
                            controla: chev(234).getAttribute('aria-controls') === 'inc-hist-detalle',
                            tiene: ['Tienda 234', 'Caida del POS 234', 'S2L-234', 'Tickets ligados'].filter(function (t) { return texto().indexOf(t) < 0; }),
@@ -430,6 +435,8 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
     { total: i.total, filas: i.filas, primera: i.primera, ultima: i.ultima, pager: i.pager, detalles: i.detalles, chevrones: i.chevrones });
   Check('X1 clic en la fila: panel bajo el paginador, fuera del scroll; fila marcada; "Cargando…" mientras llega',
     { ubic: { n: 1, fila: 234, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, texto: 'Cargando…', busy: true }, L.cargando);
+  Check('X8 clic en la fila: la pagina baja hasta el panel al abrir y otra vez cuando llega el detalle',
+    { alAbrir: ['inc-hist-detalle:start'], alLlegar: ['inc-hist-detalle:start'] }, L.bajada);
   var x = L.expandir || {};
   Check('X1 ...detalle pedido una vez (bajo demanda), con tickets y texto tapado; chevron y fila abiertos',
     { ubic: { n: 1, fila: 234, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 100 }, detalles: [234], aria: 'true', controla: true, tiene: [], tapado: true, abierta: true }, x);

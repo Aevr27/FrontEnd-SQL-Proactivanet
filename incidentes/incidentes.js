@@ -1558,8 +1558,10 @@
     caja.setAttribute('aria-busy', 'true');
     caja.innerHTML = '<p class="inc-nota">Cargando…</p>';
     caja.hidden = false;
-    // Solo lo necesario para ver que el panel abrio; la tabla sigue a la mano.
-    caja.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // El panel va debajo de la tabla y del paginador: se baja hasta el, al
+    // abrir y otra vez cuando llega el contenido (crece y lo empujaria fuera).
+    var bajar = function () { caja.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    bajar();
     return pedir((capturado ? API_DETALLE : API_HISTORICO_DETALLE) + '?id=' + encodeURIComponent(id)).then(function (r) {
       if (turno !== histDetTurno) return;
       var d = r.datos || {};
@@ -1568,6 +1570,7 @@
           htmlDetalleCapturado(d)
         : htmlDetalleHistorico(d);
       caja.removeAttribute('aria-busy');
+      bajar();
     }, function (err) {
       if (turno !== histDetTurno) return;
       caja.removeAttribute('aria-busy');
@@ -1575,6 +1578,7 @@
         err.estado === 404 ? (capturado ? 'El incidente no existe o no tienes acceso a él.' : 'El registro ya no existe en el histórico.')
           : err.estado === 403 ? 'Tu cuenta no tiene acceso al histórico de incidentes.'
             : 'No se pudo cargar el registro: ' + err.message) + '</p>';
+      bajar();
     });
   }
 
