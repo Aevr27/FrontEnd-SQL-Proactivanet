@@ -58,7 +58,7 @@ public class IncidentesGuardar : IHttpHandler
             {
                 var s = IncidentesContrato.Crear(delegate (string campo) { return f[campo]; });
                 // La base tambien lo rechaza (51655); aqui, antes de abrir conexion.
-                if ((s.BitacoraEstado != null || s.BitacoraObservaciones != null || s.Notificado != null)
+                if ((s.BitacoraEstado != null || s.BitacoraObservaciones != null || s.Notificado != null || s.ReporteDireccion != null)
                     && !PermisosIncidentes.Puede(AccesoIncidentes.Rol(context).Rol, AccionIncidentes.VerBitacoraHistorica))
                     throw new IncidentesError(403, "SinPermiso", "La bitácora y sus observaciones son solo del equipo de Incidentes.");
                 var r = IncidentesAlmacen.Crear(actor, s);

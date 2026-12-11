@@ -284,7 +284,10 @@
     ['Aplicación', 'Aplicacion', 22], ['Categoria', 'Categoria', 34], ['Descripción', 'Descripcion', 50],
     ['Solución', 'Solucion', 60], ['Ticket Problema', 'TicketProblema', 18],
     ['Otro Ticket', 'OtroTicket', 18], ['IM', 'IM', 16],
-    ['Notificado / Enterado', 'Notificado', 12, 'sino', true], ['Observaciones Bitacora', 'Observaciones', 30, null, true],
+    ['Notificado / Enterado', 'Notificado', 12, 'sino', true],
+    // Solo lo capturado lo tiene (sql/70): en las filas del Excel queda vacio.
+    ['Reporte a Dirección', 'ReporteDireccion', 12, 'sinoCaptura', true],
+    ['Observaciones Bitacora', 'Observaciones', 30, null, true],
   ];
   var MESES_EXCEL = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
   var ROTULOS_FILTRO = { severidad: ['Severidad', 'Todas'], estado: ['Estado', 'Todos'], tipo: ['Tipo', 'Todos'], aplicacion: ['Aplicación', 'Todas'] };
@@ -343,7 +346,7 @@
       if (c[3] === 'hora') return serialHora(v);
       if (c[3] === 'duracion') return Number(v) / 1440;
       if (c[3] === 'registro') return REGISTROS[v] || v;
-      if (c[3] === 'sino') return v === true ? 'Sí' : v === false ? 'No' : v;
+      if (c[3] === 'sino' || c[3] === 'sinoCaptura') return v === true ? 'Sí' : v === false ? 'No' : v;
       return v;
     });
   }
@@ -646,6 +649,16 @@
       ' <span class="inc-msg" data-msg-notificar role="status"></span></p>';
   }
 
+  // "Reporte a Dirección" (sql/70): se cambia editando el incidente. Sin el
+  // campo (base sin sql/70) no se muestra.
+  function htmlReporteDireccion(b) {
+    if (b.ReporteDireccion === undefined) return '';
+    var si = b.ReporteDireccion === true;
+    return '<dt>Reporte a Dirección</dt><dd>' + (si ? 'Sí' : 'No') +
+      (si && b.ReporteDireccionPor ? ' <span class="inc-nota">' + esc(b.ReporteDireccionPor) + ' · ' + esc(fechaHora(b.ReporteDireccionUtc)) + '</span>' : '') +
+      '</dd>';
+  }
+
   function htmlDetalleCapturado(d) {
     var i = d.incidente;
     detallesCap[i.IdIncidente] = d;
@@ -683,7 +696,7 @@
     // Solo llega al equipo (sql/59 y el handler); a los demas, null.
     if (d.bitacora) {
       html += '<h4>Bitácora (Incident managers)</h4>' + htmlNotificado('SITIO', i.IdIncidente, d.bitacora, fechaHora(d.bitacora.NotificadoUtc)) +
-        '<dl class="inc-campos"><dt>Observaciones</dt><dd><span class="inc-texto">' + esc(d.bitacora.Observaciones || NULO) + '</span></dd></dl>';
+        '<dl class="inc-campos">' + htmlReporteDireccion(d.bitacora) + '<dt>Observaciones</dt><dd><span class="inc-texto">' + esc(d.bitacora.Observaciones || NULO) + '</span></dd></dl>';
     }
     html += '<div class="inc-det-cols"><div>' + lista('Afectados', d.afectados || [], function (a) {
       // Lo capturado ahora repite el codigo o el nombre del tipo en la descripcion.
@@ -818,7 +831,8 @@
       solucion: $('al-solucion').value, ocurrio: $('al-ocurrio').value,
       aviso_im: $('al-aviso').value, war_room: $('al-wr').value, fin_impacto: $('al-fin').value,
       // Solo el equipo la manda; el servidor rechaza la de otro rol (403).
-      notificado: veBitacora() && $('al-notificado').checked ? '1' : '', bitacora_obs: veBitacora() ? $('al-bitacora-obs').value : '',
+      notificado: veBitacora() && $('al-notificado').checked ? '1' : '',
+      reporte_direccion: veBitacora() && $('al-reporte-dir').checked ? '1' : '', bitacora_obs: veBitacora() ? $('al-bitacora-obs').value : '',
       restringido: veBitacora() && $('al-restr').checked ? '1' : '0', afectados: afectadosJson(elegidos('al-afectados')),
     }).then(function (r) {
       var d = r.datos || {};
@@ -854,7 +868,7 @@
     ['TICKET_PROBLEMA', 'al-problema', 'valor'], ['RESOLUTOR', 'al-resolutor', 'sugerido'], ['SOLUCION', 'al-solucion', 'valor'],
     ['OCURRIO', 'al-ocurrio', 'valor'], ['AVISO_IM', 'al-aviso', 'valor'],
     ['WAR_ROOM', 'al-wr', 'valor'], ['INICIO', 'al-inicio', 'valor'], ['FIN', 'al-fin', 'valor'],
-    ['BITACORA_OBS', 'al-bitacora-obs', 'valor', true],
+    ['BITACORA_OBS', 'al-bitacora-obs', 'valor', true], ['REPORTE_DIRECCION', 'al-reporte-dir', 'check', true],
   ];
   var edicion = null;   // { id, version, folio, original }
 
@@ -900,9 +914,10 @@
       OCURRIO: utcALocal(i.OcurrioUtc), AVISO_IM: utcALocal(i.AvisoImUtc), WAR_ROOM: utcALocal(i.WarRoomUtc),
       INICIO: utcALocal(i.InicioImpactoUtc), FIN: utcALocal(i.FinImpactoUtc),
       BITACORA_OBS: bitacora ? bitacora.Observaciones : '',
+      RESTRINGIDO: i.Restringido, REPORTE_DIRECCION: !!(bitacora && bitacora.ReporteDireccion),
     };
     CAMPOS_FORM.forEach(function (c) {
-      if (c[2] === 'check') { $(c[1]).checked = !!i.Restringido; return; }
+      if (c[2] === 'check') { $(c[1]).checked = !!valores[c[0]]; return; }
       ponerValor(c[1], valores[c[0]], c[0] === 'ESTADO' ? estadoTexto(i.Estado) : null);
       if (c[2] === 'sugerido') sincronizarOtro(c[1], false);
     });

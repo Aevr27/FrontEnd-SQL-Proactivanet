@@ -25,6 +25,8 @@
 //          manda a incidentes_guardar; LECTOR no ve el boton.
 //   V1-V3  lista unica (sql/62): Excel y capturados juntos; el mismo id no
 //          se confunde y cada origen abre su propio detalle.
+//   M7     "Se reporta a Dirección" (sql/70): casilla del equipo en el alta y
+//          en la edicion; el detalle dice "Reporte a Dirección".
 //   M1-M6  gestion (sql/69): categoria del catalogo de iniciativas; editar un
 //          capturado con el formulario del alta (solo lo cambiado); casilla
 //          Notificado / Enterado; editar un registro del Excel con su huella.
@@ -72,7 +74,8 @@ var ANTES = '<script>\n' +
   '  if (/incidentes_detalle\\.ashx/.test(u)) return __resp(200, { incidente: { IdIncidente: 7, Folio: "INC-000007", Titulo: null, Aplicacion: "POS", Ubicacion: "Varias sucursales",\n' +
   '    Severidad: "SEV2", SeveridadNombre: "Alta", Estado: "RESUELTO", DuracionMin: 120, Categoria: "RED", PuedeEditar: __equipo, Version: "00000000000007D1",\n' +
   '    CategoriaRuta: "/Ruta/Vieja", InicioImpactoUtc: "2026-12-08T14:00:00Z", FinImpactoUtc: "2026-12-08T16:00:00Z" },\n' +
-  '    afectados: [], participantes: [], eventos: [], bitacora: { Estado: "REVISAR", Observaciones: "NotaEquipo", Notificado: false } });\n' +
+  '    afectados: [], participantes: [], eventos: [], bitacora: { Estado: "REVISAR", Observaciones: "NotaEquipo", Notificado: false,\n' +
+  '    ReporteDireccion: true, ReporteDireccionPor: "SORIANA\\\\T_DIR", ReporteDireccionUtc: "2026-12-08T17:00:00Z" } });\n' +
   '  if (/incidentes_historico\\.ashx/.test(u)) { window.__urls.push(u.split("?")[1]);\n' +
   '    var t = decodeURIComponent((/texto=([^&]*)/.exec(u) || [])[1] || ""), total = t ? (t === "zeta" ? 7 : 0) : 234;\n' +
   '    if (t === "cap") return __resp(200, { capturados: true, resumen: { Total: 2, Pagina: 1, Paginas: 1, PorPagina: 100, SinFecha: 0 }, registros: [\n' +
@@ -289,7 +292,7 @@ function sonda() {
         pon('al-ubicacion', 'Varias sucursales'); pon('al-sucursales', '12');
         pon('al-resolutor', '__otro__');
         var otroVisible = !$('al-resolutor-otro').hidden;
-        $('al-resolutor-otro').value = 'Mesa nueva'; $('al-notificado').checked = true;
+        $('al-resolutor-otro').value = 'Mesa nueva'; $('al-notificado').checked = true; $('al-reporte-dir').checked = true;
         pon('al-inicio', '2026-12-08T08:00'); pon('al-fin', '2026-12-08T10:00'); pon('al-ocurrio', '2026-12-08T07:55');
         var dur = $('al-duracion').textContent;
         ['TIENDA', 'SISTEMA'].forEach(function (t) { $('al-afectados').querySelector('option[value="' + t + '"]').selected = true; });
@@ -297,10 +300,11 @@ function sonda() {
         await espera(400);
         var q = new URLSearchParams(window.__alta || '');
         apunta('alta', { finPendiente: finPendiente, dur: dur, estado: q.get('estado'), tipo: q.get('tipo'), aplicacion: q.get('aplicacion'),
-                         ubicacion: q.get('ubicacion'), sucursales: q.get('sucursales'), ivr: q.get('locucion_ivr'), ivrCampo: !!$('al-ivr'), notificado: q.get('notificado'),
+                         ubicacion: q.get('ubicacion'), sucursales: q.get('sucursales'), ivr: q.get('locucion_ivr'), ivrCampo: !!$('al-ivr'), reporte: q.get('reporte_direccion'), notificado: q.get('notificado'),
                          inicio: q.get('inicio_impacto'), fin: q.get('fin_impacto'), ocurrio: q.get('ocurrio'), wr: q.get('war_room'),
                          afectados: q.get('afectados'), titulo: q.get('titulo'), resolutor: q.get('resolutor'), otroVisible: otroVisible });
         await espera(300);
+        apunta('reporteDetalle', /Reporte a DirecciónSí.*SORIANA\\T_DIR/.test($('det-cuerpo').textContent));
         apunta('altaDetalle', { titulo: $('det-titulo').textContent, bitacora: $('det-cuerpo').textContent.indexOf('NotaEquipo') >= 0,
                                 duracion: $('det-cuerpo').textContent.indexOf('2 h') >= 0 });
         apunta('rutas', [window.__listas[0].indexOf('rutas=1') >= 0, window.__listas.slice(1).some(function (q) { return q.indexOf('rutas=1') >= 0; }),
@@ -309,7 +313,8 @@ function sonda() {
         // ---- editar el capturado (sql/69): el mismo formulario, solo lo cambiado
         clic($('det-cuerpo').querySelector('[data-editar-cap]'));
         await espera(200);
-        var editar = { titulo: $('tit-alta').textContent, estado: $('al-estado').value, ruta: $('al-ruta').value, inicio: $('al-inicio').value,
+        var editar = { titulo: $('tit-alta').textContent, estado: $('al-estado').value, reporte: $('al-reporte-dir').checked,
+                       reporteVisible: !$('al-reporte-dir').closest('.campo').hidden, ruta: $('al-ruta').value, inicio: $('al-inicio').value,
                        afectadosOculto: document.querySelector('#inc-alta-form .inc-afectados').hidden, boton: $('al-enviar').textContent };
         pon('al-estado', 'CANCELADO');
         window.__alta = undefined;
@@ -419,9 +424,9 @@ var paginas = { '/incidentes/__hist.html': Banco.pagina('incidentes/incidentes.h
                 '/incidentes/__sup.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sondaSup),
                 '/incidentes/__admin.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sondaAdmin) };
 
-// 40 s de tiempo virtual: con la edicion (sql/69) la sonda del equipo ya no cabe en 20 y Chrome
-// corta sin entregar resultado.
-Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1', '/incidentes/__sup.html?sup=1', '/incidentes/__admin.html?admin=1'], 40000).then(function (res) {
+// 80 s de tiempo virtual (no de reloj): la sonda del equipo crecio con la edicion (sql/69) y el
+// reporte a Direccion (sql/70); si no cabe, Chrome corta sin entregar resultado.
+Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equipo=1', '/incidentes/__sup.html?sup=1', '/incidentes/__admin.html?admin=1'], 80000).then(function (res) {
   var L = Banco.mapa(res[0]), E = Banco.mapa(res[1]), U = Banco.mapa(res[2]), A = Banco.mapa(res[3]);
   [['lector', res[0], L], ['equipo', res[1], E], ['supervisor', res[2], U], ['admin', res[3], A]].forEach(function (x) {
     if (!x[1]) console.log('ERROR sin resultado de la sonda (' + x[0] + ')');
@@ -488,7 +493,7 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('D4 aviso de listo', 'Listo: se descargaron 2 registros.', D.estado);
   Check('D5 con texto (sin buscar): cuenta como filtro, sin aviso; Cerrar oculta', [false, 'Descargar', 'Búsqueda: “zeta”', true],
     [(L.descarga2 || {}).aviso, (L.descarga2 || {}).boton, (L.descarga2 || {}).busqueda, L.descarga3]);
-  Check('D6 equipo: el libro trae Notificado y Observaciones', [28, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
+  Check('D6 equipo: el libro trae Notificado y Observaciones', [29, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
   Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
   Check('A3 equipo: aplicacion = desplegable del tablero con lo del Excel y "Otro"; tienda = texto; fin obligatorio con Resuelto',
     [['Elige…', 'POS', 'Intelexion', 'Otros (escribir)…'], true, 'INPUT', true], E.sugerencias);
@@ -496,7 +501,7 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('A6 todos los select de la pestaña usan el desplegable del tablero (ninguno nativo)', [], E.sinNativos);
   Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',
     { finPendiente: false, dur: 'Duración: 2 h', estado: 'RESUELTO', tipo: 'MASIVO', aplicacion: 'POS', ubicacion: 'Varias sucursales', sucursales: '12',
-      ivr: null, ivrCampo: false, notificado: '1', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',
+      ivr: null, ivrCampo: false, reporte: '1', notificado: '1', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',
       afectados: '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SISTEMA","clave":null,"descripcion":"Sistema"}]', titulo: '', resolutor: 'Mesa nueva', otroVisible: true }, E.alta);
   Check('A5 detalle tras el alta: titulo de aplicacion · ubicacion, bitacora del equipo, duracion',
     { titulo: 'INC-000007 · POS · Varias sucursales', bitacora: true, duracion: true }, E.altaDetalle);
@@ -505,7 +510,7 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('S2 otra pagina vuelve arriba de la caja', { bajado: true, arriba: 0 }, L.scrollPag);
   Check('B1 LECTOR (bitacora: false): sin seccion de bitacora, con el aviso', { seccion: false, valor: false, aviso: true }, L.bitacora);
   Check('B2 equipo (bitacora: true): seccion con sus valores, sin el aviso', { seccion: true, valor: true, aviso: false }, E.bitacora);
-  Check('U1 supervisor: el alta oculta bitacora, observaciones y restringido; avisa como queda', { ocultos: [true, true, true, true], nota: true }, U.altaSup);
+  Check('U1 supervisor: el alta oculta bitacora (notificado, reporte a Direccion), observaciones y restringido; avisa como queda', { ocultos: [true, true, true, true, true], nota: true }, U.altaSup);
   Check('U5 clic en la etiqueta: abre el desplegable propio, no la lista nativa del <select> escondido',
     { abierto: true, foco: true, nativoSinFoco: true, sinDefault: true }, U.etiqueta);
   Check('R1 admin del modulo: pestañas visibles; abre en Incidentes, roles fuera de vista',
@@ -517,8 +522,9 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { notificado: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
   Check('M1 categoria = hojas del catalogo de iniciativas, pedidas solo en la primera carga', [true, false, ['/POS/Cobro/Falla', '/Red/Enlace/Caido', 'Otra (escribir)…']], E.rutas);
   Check('M2 editar: el formulario del alta con lo guardado (valor fuera del catalogo se conserva), sin afectados; viaja solo lo cambiado',
-    { titulo: 'Editar INC-000007', estado: 'RESUELTO', ruta: '/Ruta/Vieja', inicio: '2026-12-08T08:00', afectadosOculto: true, boton: 'Guardar cambios',
+    { titulo: 'Editar INC-000007', estado: 'RESUELTO', reporte: true, reporteVisible: true, ruta: '/Ruta/Vieja', inicio: '2026-12-08T08:00', afectadosOculto: true, boton: 'Guardar cambios',
       url: true, envio: ['7', '00000000000007D1', '{"ESTADO":"CANCELADO"}'] }, E.editar);
+  Check('M7 detalle del capturado: "Reporte a Dirección" Sí con quien', true, E.reporteDetalle);
   Check('M3 notificado del capturado: casilla del equipo, se guarda al marcar', [true, true, 'SITIO', '7', '1'], E.notificar);
   var he = E.editarExcel || {};
   Check('M4 Excel: Editar, notificado marcado (fijo para un coordinador), cambios con quien y cuando; sin Bitacora IM', [true, true, true, true, false],

@@ -27,6 +27,10 @@
 //       vieja 51607; duracion, anio y mes siguen a las fechas; "Editado" en
 //       la lista; los cambios de bitacora no llegan a quien no es equipo.
 //   K   KPIs del Excel: En curso y En monitoreo son activos.
+//   D   sql/70 "Se reporta a Direccion": se aplica, otra vez se niega, 70R
+//       ida y vuelta; solo el equipo lo marca al registrar y al editar,
+//       cualquier IM lo quita, queda en la linea de tiempo y en la descarga
+//       (vacio en el Excel); con marcas 70R se niega.
 //   C   el sitio (App_Code) contra la base: editar, editar el Excel y
 //       notificar con los tipos de verdad; el detalle trae huella y cambios.
 //
@@ -225,7 +229,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
     }
 
     // "ok:<id>" o el numero de error.
-    static string Crear(string actor, string categoria, bool restringido, string estado, DateTime? fin, bool? notificado)
+    static string Crear(string actor, string categoria, bool restringido, string estado, DateTime? fin, bool? notificado, bool? reporte = null)
     {
         SqlParameter id = null;
         var r = Llamar("inc.usp_Incidente_Crear", delegate (SqlCommand c)
@@ -247,6 +251,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
             Texto(c, "@Aplicacion", "POS");
             P(c, "@FinImpactoUtc", SqlDbType.DateTime2, fin);
             if (notificado != null) P(c, "@Notificado", SqlDbType.Bit, notificado.Value);
+            if (reporte != null) P(c, "@ReporteDireccion", SqlDbType.Bit, reporte.Value);
         });
         return r == "ok" ? "ok:" + id.Value : r;
     }
@@ -541,5 +546,63 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("M 69R con cambios se niega", true, r69.StartsWith("50000:Rollback 69: ya hay"));
         Check("M ... y no toco nada", "1/1", Uno("SELECT COUNT(*) FROM sys.tables WHERE name = N'HistoricoCambio'") + "/" +
               Uno("SELECT COUNT(*) FROM sys.procedures WHERE name = N'usp_Incidente_Editar'"));
+
+        // ---- D sql/70: Reporte a Direccion
+        Check("D 70", "sin error", Script("70_incidentes_reporte_direccion.sql"));
+        Check("D 70 otra vez se niega", true, Script("70_incidentes_reporte_direccion.sql").StartsWith("50000:Migracion 70: 4 de los 4"));
+        Check("D 70R recien aplicada", "sin error", Script("70_incidentes_reporte_direccion_rollback.sql"));
+        Check("D ... sin columnas ni parametro", "0/0",
+              Uno("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.IncidenteBitacora') AND name LIKE N'ReporteDireccion%'") + "/" +
+              Uno("SELECT COUNT(*) FROM sys.parameters WHERE object_id = OBJECT_ID(N'inc.usp_Incidente_Crear') AND name = N'@ReporteDireccion'"));
+        Check("D 70R otra vez se niega", true, Script("70_incidentes_reporte_direccion_rollback.sql").StartsWith("50000:Rollback 70: 4 de los 4"));
+        Check("D 70 de nuevo", "sin error", Script("70_incidentes_reporte_direccion.sql"));
+        Check("D ninguna tabla nueva", "1", Uno("SELECT COUNT(*) FROM sys.tables WHERE SCHEMA_NAME(schema_id) = 'inc' AND name LIKE N'Historico%'"));
+
+        var conReporte = Crear(Coord, "RED", false, "ABIERTO", null, null, true);
+        int idr = IdDe(conReporte);
+        Check("D alta del equipo con la casilla: marcado, quien y cuando; en la linea de tiempo", "1/" + Coord.ToUpperInvariant() + "/1/1",
+              Uno("SELECT CONCAT(CONVERT(int, ReporteDireccion), '/', ReporteDireccionPor, '/', IIF(ReporteDireccionUtc IS NULL, 0, 1)) FROM inc.IncidenteBitacora WHERE IdIncidente = " + idr) + "/" +
+              Uno("SELECT COUNT(*) FROM inc.IncidenteEvento WHERE IdIncidente = " + idr + " AND Detalle LIKE N'%se reporta a Dirección%'"));
+        Check("D alta sin la casilla: sin bitacora", "0", Uno("SELECT COUNT(*) FROM inc.IncidenteBitacora WHERE IdIncidente = " + IdDe(Crear(Coord, "RED", false, "ABIERTO", null, null))));
+        Check("D supervisor con la casilla = 51655", "51655", Crear(Sup, "RED", false, "ABIERTO", null, null, true));
+        Llamar("inc.usp_Incidente_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", Coord2); P(c, "@IdIncidente", SqlDbType.Int, idr); });
+        var bit = Resultado.Tables[Resultado.Tables.Count - 1].Rows[0];
+        Check("D detalle del equipo: Reporte a Direccion con quien", "True/" + Coord.ToUpperInvariant(), bit["ReporteDireccion"] + "/" + bit["ReporteDireccionPor"]);
+        Check("D otro Incident manager lo quita al editar; quien y cuando se limpian", "ok/0/NULL",
+              Editar(Coord2, idr, "REPORTE_DIRECCION", "0") + "/" +
+              Uno("SELECT CONCAT(CONVERT(int, ReporteDireccion), '/', ISNULL(ReporteDireccionPor, 'NULL')) FROM inc.IncidenteBitacora WHERE IdIncidente = " + idr));
+        Check("D ... y queda en la linea de tiempo", "1",
+              Uno("SELECT COUNT(*) FROM inc.IncidenteEvento WHERE IdIncidente = " + idr + " AND Detalle LIKE N'%reporte a Dirección: no%'"));
+        Check("D marcar al editar sin bitacora previa la crea", "ok/1/" + Coord2.ToUpperInvariant(),
+              Editar(Coord2, im, "REPORTE_DIRECCION", "1") + "/" +
+              Uno("SELECT CONCAT(CONVERT(int, ReporteDireccion), '/', ReporteDireccionPor) FROM inc.IncidenteBitacora WHERE IdIncidente = " + im));
+        Check("D sin cambio real = 51608; valor raro = 51662", "51608/51662", Editar(Coord2, im, "REPORTE_DIRECCION", "1") + "/" + Editar(Coord2, im, "REPORTE_DIRECCION", "si"));
+        Check("D supervisor no lo edita = 51655", "51655", Editar(Sup, isu, "REPORTE_DIRECCION", "1"));
+        Check("D lector no lo edita = 51601", "51601", Editar(Lector, im, "REPORTE_DIRECCION", "0"));
+        Check("D lector: el detalle no trae la bitacora", "4", (Llamar("inc.usp_Incidente_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", Lector); P(c, "@IdIncidente", SqlDbType.Int, im); }) == "ok" ? Resultado.Tables.Count : -1));
+        Llamar("inc.usp_Historico_Exportar", delegate (SqlCommand c)
+        {
+            Texto(c, "@Actor", Coord); P(c, "@Desde", SqlDbType.Date, new DateTime(2025, 12, 15)); P(c, "@Hasta", SqlDbType.Date, new DateTime(2026, 12, 14));
+            P(c, "@OffsetMin", SqlDbType.Int, -360);
+        });
+        var bt = Resultado.Tables[Resultado.Tables.Count - 1];
+        Check("D descarga del equipo: ReporteDireccion al final; Excel vacio, capturado si/no", "ReporteDireccion/NULL/1",
+              bt.Columns[bt.Columns.Count - 1].ColumnName + "/" +
+              (bt.Rows.Cast<DataRow>().Where(r => !(bool)r["Captura"]).All(r => r["ReporteDireccion"] == DBNull.Value) ? "NULL" : "x") + "/" +
+              bt.Rows.Cast<DataRow>().Count(r => (bool)r["Captura"] && Convert.ToInt32(r["IncidenteId"]) == im && (bool)r["ReporteDireccion"]));
+        var sitio = IncidentesContrato.Crear(delegate (string campo)
+        {
+            switch (campo)
+            {
+                case "token": return Guid.NewGuid().ToString(); case "afectados": return "[]";
+                case "titulo": return "desde el sitio"; case "severidad": return "SEV3"; case "categoria": return "RED";
+                case "estado": return "ABIERTO"; case "aplicacion": return "POS"; case "inicio_impacto": return "2026-11-10T09:00";
+                case "reporte_direccion": return "1"; default: return null;
+            }
+        });
+        var creado = IncidentesAlmacen.Crear(Coord, sitio);
+        Check("D desde el sitio: la casilla llega a la base", "1", Uno("SELECT CONVERT(int, ReporteDireccion) FROM inc.IncidenteBitacora WHERE IdIncidente = " + creado.IdIncidente));
+        Check("D 70R con marcas se niega y no toca nada", "True/3", Script("70_incidentes_reporte_direccion_rollback.sql").StartsWith("50000:Rollback 70: 2 incidentes") + "/" +
+              Uno("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.IncidenteBitacora') AND name LIKE N'ReporteDireccion%'"));
     }
 }

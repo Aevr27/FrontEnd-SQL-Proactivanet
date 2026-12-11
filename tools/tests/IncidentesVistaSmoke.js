@@ -98,7 +98,7 @@ check('nombre del archivo', 'incidentes_criticos_2026-11-01_a_2026-12-08.xlsx', 
 check('serial de Excel: fecha sin zona y hora', [46091 + 10 / 24, 46023, (9 * 60 + 55) / 1440, null, null],
   [V.serialFecha('2026-03-10T10:00:00'), V.serialFecha('2026-01-01T00:00'), V.serialHora('09:55:00'), V.serialFecha(''), V.serialHora('-')]);
 var cols = V.columnasExcel(false);
-check('columnas: 26 sin bitacora, 28 con ella (sin Locucion de IVR); Folio, Registrado por y luego Tipo', [26, 28, 'Folio', 'Registrado por', 'Tipo', 'IM'],
+check('columnas: 26 sin bitacora, 29 con ella (Notificado, Reporte a Direccion, Observaciones; sin Locucion de IVR); Folio, Registrado por y luego Tipo', [26, 29, 'Folio', 'Registrado por', 'Tipo', 'IM'],
   [cols.length, V.columnasExcel(true).length, cols[0][0], cols[1][0], cols[2][0], cols[25][0]]);
 var fx = V.filaExcelHistorico({ Tipo: 'Masivo', Mes: null, FechaInicio: '2026-03-10T10:00:00', DuracionMin: 90, Tienda: '', CantidadSucursales: 0 }, cols);
 check('fila: sin Folio (Excel) = null, Mes del inicio si falta, duracion en dias, vacio = null, 0 se queda', [null, 'Masivo', '03 MAR', 46091 + 10 / 24, 90 / 1440, null, 0],
