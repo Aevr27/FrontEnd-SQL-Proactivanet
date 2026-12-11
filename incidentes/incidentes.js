@@ -282,7 +282,7 @@
     ['Cantidad de Sucursales', 'CantidadSucursales', 12], ['Tickets', 'TicketPadre', 22], ['Tickets Relacionados', 'TicketsRelacionados', 12],
     ['Prioridad', 'Prioridad', 10], ['Severidad', 'Severidad', 10], ['Estado', 'Estado', 11], ['Resolutor', 'Resolutor', 22],
     ['Aplicación', 'Aplicacion', 22], ['Categoria', 'Categoria', 34], ['Descripción', 'Descripcion', 50],
-    ['Solución', 'Solucion', 60], ['Locución de IVR', 'LocucionIVR', 11], ['Ticket Problema', 'TicketProblema', 18],
+    ['Solución', 'Solucion', 60], ['Ticket Problema', 'TicketProblema', 18],
     ['Otro Ticket', 'OtroTicket', 18], ['IM', 'IM', 16],
     ['Notificado / Enterado', 'Notificado', 12, 'sino', true], ['Observaciones Bitacora', 'Observaciones', 30, null, true],
   ];
@@ -670,7 +670,6 @@
       ['Ticket(s) padre', esc(i.TicketPadre || NULO)],
       ['Número de tickets', esc(entero(i.TicketsRelacionados))],
       ['Ticket de problema', esc(i.TicketProblema || NULO)],
-      ['Locución de IVR', i.LocucionIvr === true ? 'Sí' : i.LocucionIvr === false ? 'No' : NULO],
       ['Registrado', esc(fechaHora(i.CreadoUtc)) + ' por ' + esc(i.CreadoPor)],
       ['Registro de', esc(REGISTROS[i.TipoRegistro] || REGISTROS.INCIDENTES)],
       ['Última modificación', i.ModificadoUtc ? esc(fechaHora(i.ModificadoUtc)) + ' por ' + esc(i.ModificadoPor) : NULO],
@@ -816,7 +815,7 @@
       categoria_ruta: valorSugerido('al-ruta'), notifico: valorSugerido('al-notifico'), resolutor: valorSugerido('al-resolutor'),
       ubicacion: $('al-ubicacion').value, sucursales: $('al-sucursales').value, ticket_padre: $('al-ticket').value,
       tickets_relacionados: $('al-relacionados').value, ticket_problema: $('al-problema').value,
-      locucion_ivr: $('al-ivr').value, solucion: $('al-solucion').value, ocurrio: $('al-ocurrio').value,
+      solucion: $('al-solucion').value, ocurrio: $('al-ocurrio').value,
       aviso_im: $('al-aviso').value, war_room: $('al-wr').value, fin_impacto: $('al-fin').value,
       // Solo el equipo la manda; el servidor rechaza la de otro rol (403).
       notificado: veBitacora() && $('al-notificado').checked ? '1' : '', bitacora_obs: veBitacora() ? $('al-bitacora-obs').value : '',
@@ -853,7 +852,7 @@
     ['NOTIFICO', 'al-notifico', 'sugerido'], ['CATEGORIA_RUTA', 'al-ruta', 'sugerido'], ['UBICACION', 'al-ubicacion', 'valor'],
     ['SUCURSALES', 'al-sucursales', 'valor'], ['TICKET_PADRE', 'al-ticket', 'valor'], ['TICKETS_RELACIONADOS', 'al-relacionados', 'valor'],
     ['TICKET_PROBLEMA', 'al-problema', 'valor'], ['RESOLUTOR', 'al-resolutor', 'sugerido'], ['SOLUCION', 'al-solucion', 'valor'],
-    ['LOCUCION_IVR', 'al-ivr', 'valor'], ['OCURRIO', 'al-ocurrio', 'valor'], ['AVISO_IM', 'al-aviso', 'valor'],
+    ['OCURRIO', 'al-ocurrio', 'valor'], ['AVISO_IM', 'al-aviso', 'valor'],
     ['WAR_ROOM', 'al-wr', 'valor'], ['INICIO', 'al-inicio', 'valor'], ['FIN', 'al-fin', 'valor'],
     ['BITACORA_OBS', 'al-bitacora-obs', 'valor', true],
   ];
@@ -898,7 +897,6 @@
       CATEGORIA_RUTA: i.CategoriaRuta, UBICACION: i.Ubicacion, SUCURSALES: i.CantidadSucursales,
       TICKET_PADRE: i.TicketPadre, TICKETS_RELACIONADOS: i.TicketsRelacionados, TICKET_PROBLEMA: i.TicketProblema,
       RESOLUTOR: i.Resolutor, SOLUCION: i.Solucion,
-      LOCUCION_IVR: i.LocucionIvr === true ? '1' : i.LocucionIvr === false ? '0' : '',
       OCURRIO: utcALocal(i.OcurrioUtc), AVISO_IM: utcALocal(i.AvisoImUtc), WAR_ROOM: utcALocal(i.WarRoomUtc),
       INICIO: utcALocal(i.InicioImpactoUtc), FIN: utcALocal(i.FinImpactoUtc),
       BITACORA_OBS: bitacora ? bitacora.Observaciones : '',
@@ -1354,7 +1352,7 @@
       ['FamiliaIM', 'Familia IM'], ['CausaIM', 'Causa IM'], ['Origen', 'Origen'], ['OrigenDetalle', 'Detalle del origen'],
       ['Alcance', 'Alcance'], ['Intermitente', 'Intermitente', 'bool'], ['RespaldoFallo', 'Falló el respaldo', 'bool'],
       ['Detecto', 'Detectó'], ['QuienNotifico', 'Quién notificó'], ['SeRealizoCambio', '¿Se realizó cambio?'],
-      ['LocucionIVR', 'Locución IVR'], ['Nivel2', 'Nivel 2'], ['Nivel3', 'Nivel 3'],
+      ['Nivel2', 'Nivel 2'], ['Nivel3', 'Nivel 3'],
       ['C1', 'C1'], ['C2', 'C2'], ['C3', 'C3'], ['C4', 'C4']]],
     ['Texto libre', [['Descripcion', 'Descripción', 'texto'], ['Solucion', 'Solución', 'texto'], ['Avisos', 'Avisos', 'texto']]],
   ];
@@ -1372,7 +1370,7 @@
     ['HORA_INCIDENTE', 'HoraIncidente', 'Hora del incidente', 'hora'], ['HORA_AVISO', 'HoraAvisoIM', 'Hora de aviso al IM', 'hora'],
     ['HORA_WR', 'HoraWR', 'Hora de war room', 'hora'], ['TICKET_PADRE', 'TicketPadre', 'Ticket padre'],
     ['TICKETS_RELACIONADOS', 'TicketsRelacionados', 'Tickets relacionados'], ['TICKET_PROBLEMA', 'TicketProblema', 'Ticket de problema'],
-    ['LOCUCION_IVR', 'LocucionIVR', 'Locución de IVR'], ['DESCRIPCION', 'Descripcion', 'Descripción', 'texto'],
+    ['DESCRIPCION', 'Descripcion', 'Descripción', 'texto'],
     ['SOLUCION', 'Solucion', 'Solución', 'texto'], ['OBSERVACIONES', 'Observaciones', 'Observaciones de la bitácora', 'texto'],
   ];
   var ESTADOS_EXCEL = ['En curso', 'En monitoreo', 'Resuelto', 'Cancelado', 'Pendiente'];

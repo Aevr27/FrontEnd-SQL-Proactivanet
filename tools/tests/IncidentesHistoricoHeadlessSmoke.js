@@ -289,7 +289,7 @@ function sonda() {
         pon('al-ubicacion', 'Varias sucursales'); pon('al-sucursales', '12');
         pon('al-resolutor', '__otro__');
         var otroVisible = !$('al-resolutor-otro').hidden;
-        $('al-resolutor-otro').value = 'Mesa nueva'; pon('al-ivr', '1'); $('al-notificado').checked = true;
+        $('al-resolutor-otro').value = 'Mesa nueva'; $('al-notificado').checked = true;
         pon('al-inicio', '2026-12-08T08:00'); pon('al-fin', '2026-12-08T10:00'); pon('al-ocurrio', '2026-12-08T07:55');
         var dur = $('al-duracion').textContent;
         ['TIENDA', 'SISTEMA'].forEach(function (t) { $('al-afectados').querySelector('option[value="' + t + '"]').selected = true; });
@@ -297,7 +297,7 @@ function sonda() {
         await espera(400);
         var q = new URLSearchParams(window.__alta || '');
         apunta('alta', { finPendiente: finPendiente, dur: dur, estado: q.get('estado'), tipo: q.get('tipo'), aplicacion: q.get('aplicacion'),
-                         ubicacion: q.get('ubicacion'), sucursales: q.get('sucursales'), ivr: q.get('locucion_ivr'), notificado: q.get('notificado'),
+                         ubicacion: q.get('ubicacion'), sucursales: q.get('sucursales'), ivr: q.get('locucion_ivr'), ivrCampo: !!$('al-ivr'), notificado: q.get('notificado'),
                          inicio: q.get('inicio_impacto'), fin: q.get('fin_impacto'), ocurrio: q.get('ocurrio'), wr: q.get('war_room'),
                          afectados: q.get('afectados'), titulo: q.get('titulo'), resolutor: q.get('resolutor'), otroVisible: otroVisible });
         await espera(300);
@@ -481,14 +481,14 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
     { visible: c1.visible, tit: c1.tit, clase: c1.clase, boton: c1.boton, aviso: c1.aviso, lineas: (c1.lineas || []).length, ultima: (c1.lineas || [])[6] });
   Check('D2 pide el exportador con los mismos filtros, sin pagina', [true, false], [/^desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2}$/.test(D.url || ''), /pagina/.test(D.url || '')]);
   Check('D3 el libro: hojas, Folio, Registrado por + columnas de Masivo sin bitacora (LECTOR), fechas como en el Excel',
-    { hojas: ['Incidentes', 'Filtros'], columnas: 27, primera: 'Folio', ultima: 'IM', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
+    { hojas: ['Incidentes', 'Filtros'], columnas: 26, primera: 'Folio', ultima: 'IM', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
       mes: '03 MAR', sev: 'FFF4CCCC', filtro: true, registros: 2 },
     { hojas: lb.hojas, columnas: lb.columnas, primera: lb.primera, ultima: lb.ultima, filas: lb.filas, inicio: lb.inicio, fmt: lb.fmt, dur: lb.dur,
       mes: lb.mes, sev: lb.sev, filtro: lb.filtro, registros: lb.registros });
   Check('D4 aviso de listo', 'Listo: se descargaron 2 registros.', D.estado);
   Check('D5 con texto (sin buscar): cuenta como filtro, sin aviso; Cerrar oculta', [false, 'Descargar', 'Búsqueda: “zeta”', true],
     [(L.descarga2 || {}).aviso, (L.descarga2 || {}).boton, (L.descarga2 || {}).busqueda, L.descarga3]);
-  Check('D6 equipo: el libro trae Notificado y Observaciones', [29, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
+  Check('D6 equipo: el libro trae Notificado y Observaciones', [28, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
   Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
   Check('A3 equipo: aplicacion = desplegable del tablero con lo del Excel y "Otro"; tienda = texto; fin obligatorio con Resuelto',
     [['Elige…', 'POS', 'Intelexion', 'Otros (escribir)…'], true, 'INPUT', true], E.sugerencias);
@@ -496,7 +496,7 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('A6 todos los select de la pestaña usan el desplegable del tablero (ninguno nativo)', [], E.sinNativos);
   Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',
     { finPendiente: false, dur: 'Duración: 2 h', estado: 'RESUELTO', tipo: 'MASIVO', aplicacion: 'POS', ubicacion: 'Varias sucursales', sucursales: '12',
-      ivr: '1', notificado: '1', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',
+      ivr: null, ivrCampo: false, notificado: '1', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',
       afectados: '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SISTEMA","clave":null,"descripcion":"Sistema"}]', titulo: '', resolutor: 'Mesa nueva', otroVisible: true }, E.alta);
   Check('A5 detalle tras el alta: titulo de aplicacion · ubicacion, bitacora del equipo, duracion',
     { titulo: 'INC-000007 · POS · Varias sucursales', bitacora: true, duracion: true }, E.altaDetalle);
