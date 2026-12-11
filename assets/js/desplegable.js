@@ -380,6 +380,24 @@ window.Desplegable = (function () {
     boton.addEventListener('click', function () {
       if (envoltura.classList.contains('abierto')) cerrar(); else abrir();
     });
+    // Un clic en la etiqueta enfocaria el <select> escondido y Chrome abre su
+    // lista nativa, fuera de lugar: se manda al boton. Un solo listener por
+    // etiqueta, que abre el control vigente (el <select> puede rehacerse).
+    if (etiqueta) {
+      etiqueta.__ddAbrir = function (e) {
+        if (envoltura.contains(e.target)) return;
+        e.preventDefault();
+        if (select.disabled) return;
+        // El mismo clic llega despues al documento, que cierra lo que no es .dd.
+        e.ddAbre = true;
+        boton.focus();
+        abrir();
+      };
+      if (!etiqueta.__ddEscucha) {
+        etiqueta.__ddEscucha = true;
+        etiqueta.addEventListener('click', function (e) { if (etiqueta.__ddAbrir) etiqueta.__ddAbrir(e); });
+      }
+    }
     boton.addEventListener('keydown', function (e) {
       if (e.key === FLECHA_ABAJO || e.key === FLECHA_ARRIBA || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -425,7 +443,7 @@ window.Desplegable = (function () {
     docsListos.push(doc);
 
     doc.addEventListener('click', function (e) {
-      if (!e.target.closest('.dd')) cerrarTodos(null);
+      if (!e.target.closest('.dd') && !e.ddAbre) cerrarTodos(null);
       // Red de seguridad para los botones de "Limpiar" / "Reset" de los
       // tableros: dejan los <select> en su valor por omision escribiendo la
       // propiedad, que NO dispara `change`. En vez de acoplar este modulo a

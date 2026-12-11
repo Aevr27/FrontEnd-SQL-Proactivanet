@@ -27,6 +27,7 @@
 //   M1-M6  gestion (sql/69): categoria del catalogo de iniciativas; editar un
 //          capturado con el formulario del alta (solo lo cambiado); casilla
 //          Notificado / Enterado; editar un registro del Excel con su huella.
+//   U5     clic en la etiqueta de un campo: abre el desplegable propio.
 //   U1-U4  supervisor (sql/63): alta sin bitacora ni restringido, ni aunque
 //          se llenen a mano; "Registrado por" en la lista y en los KPIs.
 //   S1-S2  la tabla tiene su propio scroll (encabezado fijo) y Anterior /
@@ -339,6 +340,15 @@ function sondaSup() {
       await espera(100);
       var ocultos = Array.prototype.map.call(document.querySelectorAll('#inc-alta-form .inc-solo-equipo'), function (el) { return el.hidden; });
       apunta('altaSup', { ocultos: ocultos, nota: !$('alta-como').hidden });
+      var etq = document.querySelector('label[for="inc-al-severidad"]'), caja = $('al-severidad').parentNode;
+      var clicEtq = new MouseEvent('click', { bubbles: true, cancelable: true });
+      etq.dispatchEvent(clicEtq);
+      await espera(50);
+      apunta('etiqueta', { abierto: caja.classList.contains('abierto'), foco: caja.contains(document.activeElement),
+                           nativoSinFoco: document.activeElement !== $('al-severidad'), sinDefault: clicEtq.defaultPrevented });
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await espera(50);
       var pon = function (id, v) { var el = $(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
       pon('al-estado', 'ABIERTO'); pon('al-severidad', 'SEV2'); pon('al-categoria', 'RED'); pon('al-aplicacion', 'POS');
       pon('al-inicio', '2026-12-08T08:00');
@@ -454,6 +464,8 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('B1 LECTOR (bitacora: false): sin seccion de bitacora, con el aviso', { seccion: false, valor: false, aviso: true }, L.bitacora);
   Check('B2 equipo (bitacora: true): seccion con sus valores, sin el aviso', { seccion: true, valor: true, aviso: false }, E.bitacora);
   Check('U1 supervisor: el alta oculta bitacora, observaciones y restringido; avisa como queda', { ocultos: [true, true, true, true], nota: true }, U.altaSup);
+  Check('U5 clic en la etiqueta: abre el desplegable propio, no la lista nativa del <select> escondido',
+    { abierto: true, foco: true, nativoSinFoco: true, sinDefault: true }, U.etiqueta);
   Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { notificado: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
   Check('M1 categoria = hojas del catalogo de iniciativas, pedidas solo en la primera carga', [true, false, ['/POS/Cobro/Falla', '/Red/Enlace/Caido', 'Otra (escribir)…']], E.rutas);
   Check('M2 editar: el formulario del alta con lo guardado (valor fuera del catalogo se conserva), sin afectados; viaja solo lo cambiado',
