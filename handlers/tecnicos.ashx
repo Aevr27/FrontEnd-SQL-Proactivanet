@@ -89,7 +89,7 @@ public class Tecnicos : IHttpHandler
         salida["errores"] = r.Errores;
         salida["avisos"] = r.Avisos;
         salida["dataInfo"] = DashboardDataInfo.Periodo(
-            "Técnicos",
+            "T\u00e9cnicos",
             DashboardDataInfo.LeerUltimoEtlTickets(),
             ZonaSello.YaLocal,
             Dia(r.FechaInicio),

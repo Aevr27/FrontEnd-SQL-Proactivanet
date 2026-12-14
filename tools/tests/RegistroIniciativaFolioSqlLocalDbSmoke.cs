@@ -331,8 +331,10 @@ INSERT dbo.ProblemFechaEvento (Codigo, Campo, FechaAnterior, FechaNueva, Operaci
             Lista(nada).Count + "|" + nada.ContainsKey("estados_activos") + "|" + nada.ContainsKey("agrupadores") + "|" +
             nada.ContainsKey("fecha_gen") + "|" + nada.ContainsKey("historial_estado") + "|" + nada.ContainsKey("historial_desde"));
         var i1 = (Dictionary<string, object>)Lista(uno)[0];
-        Check("R6 folio 1: retrasada por su categoria con fecha propia, foto de TR, 2 categorias vigentes",
-            "1|17|2|Esperando|PRB|Ana PO|Beto SO",
+        // La fecha de analisis es UNA por iniciativa: la vencida de la
+        // categoria (FechaAnalisisCategoria 2026-01-15) ya no la retrasa.
+        Check("R6 folio 1: no retrasada aunque su categoria tenga fecha vencida, foto de TR, 2 categorias vigentes",
+            "0|17|2|Esperando|PRB|Ana PO|Beto SO",
             i1["retrazado"] + "|" + i1["tickets_reduce"] + "|" + ((IList)i1["categorias"]).Count + "|" + i1["subestado"] + "|" +
             i1["prefijo"] + "|" + i1["po_capturado"] + "|" + i1["so_capturado"]);
     }
