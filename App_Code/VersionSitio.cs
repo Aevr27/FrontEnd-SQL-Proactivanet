@@ -35,7 +35,10 @@ public static class VersionSitio
     {
         try
         {
-            var ruta = Path.Combine(raizSitio ?? string.Empty, Archivo);
+            // Sin raiz no se adivina: Path.Combine("", ...) leeria el
+            // version.json del directorio actual, que no es el del sitio.
+            if (string.IsNullOrEmpty(raizSitio)) return NoIdentificada();
+            var ruta = Path.Combine(raizSitio, Archivo);
             var info = new FileInfo(ruta);
             if (!info.Exists || info.Length > MaxBytes) return NoIdentificada();
             return Interpretar(File.ReadAllText(ruta, Encoding.UTF8));
