@@ -205,7 +205,10 @@ function sonda() {
         [q('#tec-f-inicio').value, q('#tec-f-fin').value].join('|') === fechas.join('|'), txt('#tec-kpis .kpi .val')];
 
       var n = window.__peticiones.length;
-      cambiar(q('#tec-f-inicio'), '2026-11-28'); await espera(80);
+      // Un dia despues del fin que tenga la pagina (hoy): una fecha fija deja de
+      // ser posterior al fin con el paso de los dias y la prueba falla sola.
+      var trasFin = new Date(Date.parse(q('#tec-f-fin').value + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+      cambiar(q('#tec-f-inicio'), trasFin); await espera(80);
       R.fechasInvertidas = [window.__peticiones.length - n, !q('#tec-error').hidden, txt('#tec-error-msg')];
     }
     R.errores = errores;
