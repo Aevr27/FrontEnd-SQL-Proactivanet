@@ -91,8 +91,11 @@ header.top #inc-estado:empty { display: none; }
 .inc-form .inc-form-grupo { margin: 8px 0 -4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .inc-form .inc-form-grupo:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
 .inc-oblig { color: var(--rojo); }
-.inc-afectados { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px 12px; margin: 0; }
-.inc-afectados legend { font-size: 12px; font-weight: 700; padding: 0 4px; }
+/* Flex y no rejilla: lo que sincronizarAfectacion oculta deja su lugar a los otros. */
+.inc-fila-afectacion { display: flex; gap: 12px 16px; align-items: flex-start; }
+.inc-fila-afectacion > .campo { flex: 1 1 0; min-width: 0; }
+@media (max-width: 560px) { .inc-fila-afectacion { flex-wrap: wrap; } .inc-fila-afectacion > .campo { flex-basis: 100%; } }
+.inc-fila-afectacion .campo[hidden] { display: none; }
 #inc-al-afectados { max-width: 420px; }
 .inc-form-acciones { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .inc-form-acciones .inc-msg { margin: 0; }

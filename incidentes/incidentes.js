@@ -218,6 +218,16 @@
     return salida.length ? JSON.stringify(salida) : '';
   }
 
+  // Que campos de lugar pide el alta segun lo elegido en "Que se afecto": con
+  // un solo tipo se escribe el lugar; con varios, o con Sucursales (que ya es
+  // "muchas tiendas"), cuantas sucursales. Sin nada elegido, los dos.
+  function camposAfectacion(tipos) {
+    tipos = tipos || [];
+    if (!tipos.length) return { ubicacion: true, cantidad: true };
+    var varios = tipos.length > 1 || tipos.indexOf('SUCURSAL') >= 0;
+    return { ubicacion: !varios, cantidad: varios };
+  }
+
   // Rotulo de una categoria del catalogo (ruta "/C1/C2/C3"): la jerarquia
   // "C1 › C2 › C3" si cabe; si no, solo la hoja, salvo que otra ruta de
   // `todas` tenga la misma hoja (entonces la jerarquia, para no confundirlas).
@@ -425,7 +435,7 @@
     fechaHora: fechaHora, estadoTexto: estadoTexto, tipoAfectado: tipoAfectado,
     claseSeveridad: claseSeveridad, activo: activo, consulta: consulta, entero: entero,
     textoCriticos: textoCriticos, ROLES: ROLES, TIPOS_AFECTADO: TIPOS_AFECTADO,
-    TIPOS_AFECTADO_ALTA: TIPOS_AFECTADO_ALTA, opcionesListaHistorico: opcionesListaHistorico, rotuloCategoria: rotuloCategoria, jerarquiaCategoria: jerarquiaCategoria,
+    TIPOS_AFECTADO_ALTA: TIPOS_AFECTADO_ALTA, camposAfectacion: camposAfectacion, opcionesListaHistorico: opcionesListaHistorico, rotuloCategoria: rotuloCategoria, jerarquiaCategoria: jerarquiaCategoria,
     uuidDesdeBytes: uuidDesdeBytes, afectadosJson: afectadosJson, ahoraMexicoLocal: ahoraMexicoLocal,
     fechaSinZona: fechaSinZona, horaSinZona: horaSinZona, errorPeriodo: errorPeriodo,
     periodoPorOmision: periodoPorOmision, consultaHistorico: consultaHistorico,
@@ -846,6 +856,7 @@
     sincronizarFin();
     restrAutomatico = false;
     sincronizarRestringido();
+    sincronizarAfectacion();
     msgAlta('');
     tokenAlta = nuevoToken();
   }
@@ -873,7 +884,9 @@
       descripcion: $('al-desc').value, impacto: $('al-impacto').value, inicio_impacto: $('al-inicio').value,
       estado: $('al-estado').value, tipo: $('al-tipo').value, aplicacion: valorSugerido('al-aplicacion'),
       categoria_ruta: valorSugerido('al-ruta'), notifico: valorSugerido('al-notifico'), resolutor: valorSugerido('al-resolutor'),
-      ubicacion: $('al-ubicacion').value, sucursales: $('al-sucursales').value, ticket_padre: $('al-ticket').value,
+      // Lo que la fila de afectacion oculta no se manda, aunque se haya escrito antes.
+      ubicacion: campoVisible('al-ubicacion') ? $('al-ubicacion').value : '',
+      sucursales: campoVisible('al-sucursales') ? $('al-sucursales').value : '', ticket_padre: $('al-ticket').value,
       tickets_relacionados: $('al-relacionados').value, ticket_problema: $('al-problema').value,
       solucion: $('al-solucion').value, ocurrio: $('al-ocurrio').value,
       aviso_im: $('al-aviso').value, war_room: $('al-wr').value, fin_impacto: $('al-fin').value,
@@ -919,6 +932,15 @@
   ];
   var edicion = null;   // { id, version, folio, original }
 
+  function campoVisible(id) { return !$(id).closest('.campo').hidden; }
+
+  // Al editar no se ven los afectados (no se editan): quedan los dos campos.
+  function sincronizarAfectacion() {
+    var c = edicion ? { ubicacion: true, cantidad: true } : camposAfectacion(elegidos('al-afectados'));
+    $('al-ubicacion').closest('.campo').hidden = !c.ubicacion;
+    $('al-sucursales').closest('.campo').hidden = !c.cantidad;
+  }
+
   function modoFormulario(folio) {
     var editar = !!folio;
     $('tit-alta').textContent = editar ? 'Editar ' + folio : 'Registrar incidente';
@@ -927,6 +949,7 @@
       el.hidden = editar || (el.classList.contains('inc-solo-equipo') && !veBitacora());
     });
     $('alta-como').hidden = editar || !(sesion && sesion.rol === 'SUPERVISOR');
+    sincronizarAfectacion();
   }
 
   function leerFormulario() {
@@ -1719,6 +1742,7 @@
     $('al-restr').addEventListener('change', function () { restrAutomatico = false; });
     var tipos = $('al-afectados');
     TIPOS_AFECTADO_ALTA.forEach(function (k) { opcion(tipos, k, TIPOS_AFECTADO[k]); });
+    tipos.addEventListener('change', sincronizarAfectacion);
     prepararDesplegablesAlta();
     if (raiz.Desplegable) raiz.Desplegable.montar($('alta-form'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('rol-alta'));
