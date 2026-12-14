@@ -17,18 +17,24 @@ Lo que sigue es lo implementado hoy, no una propuesta.
 
 ### 0.1 Estados (`inc.Incidente.Estado`, `CK_Incidente_Estado` en sql/51)
 
-El CHECK admite seis valores; el DEFAULT es `ABIERTO`. sql/51 dice: *"Estado
-admite el ciclo completo, pero en la fase 1 solo se crea ABIERTO"*. **Ningún
-documento del repositorio define el significado de negocio de ningún estado.**
+El CHECK admite seis valores; el DEFAULT es `ABIERTO`. Desde sql/69 el
+formulario ofrece cuatro, con rótulos propios: En curso (`ABIERTO`), En
+monitoreo (`MITIGADO`), Resuelto y Cancelado; se eligen al registrar
+(`usp_Incidente_Crear`) y al editar (`usp_Incidente_Editar`), en cualquier
+dirección. Esta tabla describe sql/72. **Ningún documento del repositorio
+define el significado de negocio de ningún estado.**
 
-| Estado | ¿La aplicación lo asigna? | ¿Algún procedimiento entra o sale de él? | Efecto actual | Fechas |
+| Estado | ¿La aplicación lo asigna? | Activo (KPIs Activos, Críticos, Altos) | Efecto actual | Fechas |
 |---|---|---|---|---|
-| `ABIERTO` | Sí, solo al crear (DEFAULT en `usp_Incidente_Crear`) | Entra al crear; nada lo saca | Cuenta como activo en el resumen; editable y asignable | `CreadoUtc` |
-| `EN_ATENCION` | No | Ninguno | Cuenta como activo (`usp_Incidente_Listar`, KPI "Activos") | Ninguna |
-| `MITIGADO` | No | Ninguno | Cuenta como activo | Ninguna |
-| `RESUELTO` | No | Ninguno | Va al final de la lista; **no** cuenta como activo; sigue editable y asignable | `ResueltoUtc` existe y alimenta el KPI "Resueltos 7 días", pero **nada la escribe** |
-| `CERRADO` | No | Ninguno | Va al final; bloquea editar y asignar (THROW 51631; `PuedeEditar`/`PuedeAsignar` = 0 en `usp_Incidente_Detalle`) | `CerradoUtc` existe, **nada la escribe** |
-| `CANCELADO` | No | Ninguno | Igual que `CERRADO` (bloquea editar y asignar) | Ninguna columna propia |
+| `ABIERTO` | Sí, al registrar (DEFAULT) y al editar | Sí | Editable y asignable | `CreadoUtc` |
+| `EN_ATENCION` | No: se conserva si ya lo tenía, pero no se puede pasar a él (51653) | Sí | Se muestra como "En curso"; editable y asignable | Ninguna |
+| `MITIGADO` | Sí, al registrar y al editar | Sí | Editable y asignable | Ninguna |
+| `RESUELTO` | Sí, al registrar y al editar; exige fin del impacto (51652) | No | Va al final de la lista; editable y asignable | `ResueltoUtc` = fin del impacto; alimenta "Resueltos 7 días". Al salir de `RESUELTO` se borra |
+| `CERRADO` | No | No | Se muestra como "Resuelto"; va al final; editable, no asignable (`PuedeAsignar` = 0, 51631 en `usp_Incidente_Asignar`) | `CerradoUtc` existe, **nada la escribe**; sin `ResueltoUtc` no cuenta en "Resueltos 7 días" |
+| `CANCELADO` | Sí, al registrar y al editar | No | Va al final, con estilo de cancelado; editable (se puede corregir o volver a otro estado), no asignable | Ninguna columna propia; `ResueltoUtc` queda vacío, así que **no** cuenta como resuelto |
+
+En el histórico del Excel (`usp_Historico_Indicadores`) son activos Pendiente,
+En curso y En monitoreo; Cancelado tampoco cuenta como activo ni como resuelto.
 
 El estado **no** cambia quién puede ver un incidente: la visibilidad depende
 solo de `Restringido`, del rol y de ser creador o participante.
@@ -204,7 +210,7 @@ del impacto y afectados opcionales.
 - Respuesta: PENDIENTE DE DEFINIR
 
 **D4. ¿Cuál es la diferencia entre resolver y cerrar?** ¿Quién confirma el cierre?
-- Por qué importa: hay dos fechas (`ResueltoUtc`, `CerradoUtc`) y hoy `RESUELTO` sigue editable mientras `CERRADO` bloquea todo.
+- Por qué importa: hay dos fechas (`ResueltoUtc`, `CerradoUtc`); hoy el formulario ya no ofrece `CERRADO` y lo muestra como "Resuelto", pero `CerradoUtc` sigue sin escribirse.
 - Afecta: `inc.Incidente`, KPIs.
 - Bloquea: el diseño de los procedimientos y de los KPIs de tiempo.
 - Respuesta: PENDIENTE DE DEFINIR
@@ -226,8 +232,8 @@ del impacto y afectados opcionales.
 - Bloquea: el diseño de los procedimientos.
 - Respuesta: PENDIENTE DE DEFINIR
 
-**D8. ¿El estado debe cambiar la visibilidad o la edición?** Hoy CERRADO y CANCELADO bloquean edición y asignación; nada cambia la visibilidad.
-- Afecta: `usp_Incidente_Actualizar`, `_Asignar`, `_Detalle`.
+**D8. ¿El estado debe cambiar la visibilidad o la edición?** Hoy CERRADO y CANCELADO solo bloquean la asignación; desde sql/69 se pueden editar. Nada cambia la visibilidad.
+- Afecta: `usp_Incidente_Editar`, `_Asignar`, `_Detalle`.
 - Bloquea: Puede esperar (la regla actual se puede conservar).
 - Respuesta: PENDIENTE DE DEFINIR
 
