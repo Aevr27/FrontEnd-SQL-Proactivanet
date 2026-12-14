@@ -4,6 +4,8 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-14 · PR #71 · Administración: la línea «Versión» ya no puede mostrar una versión equivocada cuando no encuentra la carpeta del sitio
+- 2026-12-14 · PR #71 · Técnicos: el nombre de la pestaña en el aviso de datos ya no puede salir con el acento roto
 - 2026-12-14 · PR #69 · Incidentes: al registrar, «Qué se afectó» va en la misma fila que Tienda / ubicación y Cantidad de sucursales; con un solo tipo se escribe el lugar y con varios (o Sucursales) la cantidad
 - 2026-12-14 · PR #67 · Incidentes: al editar un registro del histórico del Excel, Tipo, Severidad, Aplicación, Categoría, Resolutor y Quién notificó se eligen de una lista, con «Otro» para escribir
 - 2026-12-14 · PR #65 · Incidentes: los Incident managers ya pueden editar y marcar «Notificado» en los incidentes del histórico del Excel sin esperar a que se cierre la carga del Excel
