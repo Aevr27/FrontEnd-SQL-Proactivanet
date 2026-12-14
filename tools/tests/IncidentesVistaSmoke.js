@@ -72,6 +72,8 @@ check('categoria larga con la hoja repetida en otra rama: jerarquia', 'Sistemas 
     ['/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Falla', '/Red/Falla']));
 check('categoria: texto que no es ruta (Excel) y vacio quedan igual', ['Caida de POS', ''], [V.rotuloCategoria('Caida de POS'), V.rotuloCategoria(null)]);
 check('categoria: jerarquia completa para el detalle', 'A › B', V.jerarquiaCategoria('/A//B/'));
+check('afectacion: sin tipo, uno, varios, Sucursales', [{ ubicacion: true, cantidad: true }, { ubicacion: true, cantidad: false }, { ubicacion: false, cantidad: true }, { ubicacion: false, cantidad: true }],
+  [[], ['CEDIS'], ['TIENDA', 'CAD'], ['SUCURSAL']].map(V.camposAfectacion));
 // Edicion del Excel: listas con lo que ya conoce la pagina.
 const F = { rutas: ['/POS/Cobro/Falla'], sugerencias: { APLICACION: ['POS', 'pos', 'SAP'], CATEGORIA: ['Red'] }, periodo: { tipo: [{ Valor: 'masivo', N: 2 }, { Valor: 'Especial', N: 1 }], severidad: [{ Valor: 'S1', N: 4 }] } };
 check('lista Excel: tipo fijo + periodo, sin repetidos', ['Masivo', 'Puntual', 'Informativo', 'Especial'], V.opcionesListaHistorico('TIPO', 'Puntual', F).map(o => o[0]));
