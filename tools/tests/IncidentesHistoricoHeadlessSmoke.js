@@ -69,7 +69,7 @@ var ANTES = '<script>\n' +
   '  if (/incidentes_lista\\.ashx/.test(u)) { window.__listas.push(u.split("?")[1] || ""); return __resp(200, { incidentes: [],\n' +
   '    resumen: /registro=SUPERVISOR/.test(u) ? { Total: 0, TipoRegistro: "SUPERVISOR", Excel: null } : { Total: 0 }, catalogos: { severidades: [{ Codigo: "SEV2", Nombre: "Alta" }],\n' +
   '    categorias: [{ Clave: "RED", Nombre: "Red" }] }, sugerencias: __equipo || __sup ? { APLICACION: ["POS", "Intelexion"], UBICACION: ["Varias sucursales"] } : undefined,\n' +
-  '    categoriasRuta: /rutas=1/.test(u) && (__equipo || __sup) ? ["/POS/Cobro/Falla", "/Red/Enlace/Caido", "/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta"] : undefined }); }\n' +
+  '    categoriasRuta: /rutas=1/.test(u) && (__equipo || __sup) ? ["/POS/Cobro/Falla", "/Red/Enlace/Caido", "/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta", "/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Falla"] : undefined }); }\n' +
   '  if (/incidentes_guardar\\.ashx/.test(u)) { window.__alta = String(o && o.body || ""); window.__altaUrl = u; return __resp(200, { idIncidente: 7, nuevo: true, version: "00000000000007D2" }); }\n' +
   '  if (/incidentes_detalle\\.ashx/.test(u)) return __resp(200, { incidente: { IdIncidente: 7, Folio: "INC-000007", Titulo: null, Aplicacion: "POS", Ubicacion: "Varias sucursales",\n' +
   '    Severidad: "SEV2", SeveridadNombre: "Alta", Estado: "RESUELTO", DuracionMin: 120, Categoria: "RED", PuedeEditar: __equipo, Version: "00000000000007D1",\n' +
@@ -307,6 +307,15 @@ function sonda() {
                          afectados: q.get('afectados'), titulo: q.get('titulo'), resolutor: q.get('resolutor'), otroVisible: otroVisible });
         await espera(300);
         apunta('reporteDetalle', /Reporte a DirecciónSí.*SORIANA\\T_DIR/.test($('det-cuerpo').textContent));
+        var ddRuta = $('al-ruta').closest('.dd');
+        clic(ddRuta.querySelector('.dd-boton'));
+        await espera(50);
+        var spans = Array.prototype.slice.call(ddRuta.querySelectorAll('.dd-opcion span'));
+        apunta('rutaCompleta', { clase: ddRuta.classList.contains('dd-completo'), maxAncho: ddRuta.querySelector('.dd-panel').style.maxWidth,
+                                 cortadas: spans.filter(function (x) { return x.scrollWidth > x.clientWidth + 1; }).length,
+                                 otroSinCambio: !$('al-aplicacion').closest('.dd').classList.contains('dd-completo') });
+        clic(ddRuta.querySelector('.dd-boton'));
+        await espera(50);
         apunta('afectadosDetalle', ['Sucursales', 'Sistema'].map(function (t) { return $('det-cuerpo').textContent.indexOf(t) >= 0; }));
         apunta('altaDetalle', { titulo: $('det-titulo').textContent, bitacora: $('det-cuerpo').textContent.indexOf('NotaEquipo') >= 0,
                                 duracion: $('det-cuerpo').textContent.indexOf('2 h') >= 0 });
@@ -479,6 +488,8 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
     { ubic: { n: 1, fila: 7, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 2 }, pedidos: [7], rotulo: true }, cp.excel);
   Check('A1 alta: afectados es un selector multiple de 7 tipos (Sucursales; sin Servicio ni Sistema), con el desplegable del tablero',
     { multiple: true, opciones: 7, montado: true, valores: ['TIENDA:Tienda', 'CITY_CLUB:City Club', 'CEDIS:CEDIS', 'CAD:CAD', 'CORPORATIVO:Corporativo', 'SUCURSAL:Sucursales', 'OTRO:Otro'] }, L.afectados);
+  Check('M8 categoria: menu ancho (data-dd-completo) y ninguna opcion cortada; los demas desplegables igual',
+    { clase: true, maxAncho: '560px', cortadas: 0, otroSinCambio: true }, E.rutaCompleta);
   Check('A7 detalle: Sucursales y lo ya guardado como Sistema se siguen viendo', [true, true], E.afectadosDetalle);
   Check('H1 sin opciones de la base (sin sql/60): no hay filtros extra', 0, (L.filtrosHist || {}).visibles);
   var fh = E.filtrosHist || {};
@@ -528,7 +539,7 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('R4 sin administrar roles (supervisor): sin pestañas', false, U.pestanas);
   Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { notificado: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
   Check('M1 categoria = hojas del catalogo de iniciativas, pedidas solo en la primera carga; se ve la jerarquia (o solo la hoja si es larga), se guarda la ruta',
-    [true, false, ['POS › Cobro › Falla', 'Red › Enlace › Caido', 'Cobro con tarjeta', 'Otra (escribir)…'], ['/POS/Cobro/Falla', '/Red/Enlace/Caido', '/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta'], true], E.rutas);
+    [true, false, ['POS › Cobro › Falla', 'Red › Enlace › Caido', 'Cobro con tarjeta', 'Sistemas Comerciales y Operacion de Tiendas › Punto de Venta Corporativo › Falla'], ['/POS/Cobro/Falla', '/Red/Enlace/Caido', '/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta'], true], E.rutas);
   Check('M2 editar: el formulario del alta con lo guardado (valor fuera del catalogo se conserva), sin afectados; viaja solo lo cambiado',
     { titulo: 'Editar INC-000007', estado: 'RESUELTO', reporte: true, reporteVisible: true, ruta: '/Ruta/Vieja', rutaTexto: 'Ruta › Vieja', inicio: '2026-12-08T08:00', afectadosOculto: true, boton: 'Guardar cambios',
       url: true, envio: ['7', '00000000000007D1', '{"ESTADO":"CANCELADO"}'] }, E.editar);
