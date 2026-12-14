@@ -69,12 +69,13 @@ var ANTES = '<script>\n' +
   '  if (/incidentes_lista\\.ashx/.test(u)) { window.__listas.push(u.split("?")[1] || ""); return __resp(200, { incidentes: [],\n' +
   '    resumen: /registro=SUPERVISOR/.test(u) ? { Total: 0, TipoRegistro: "SUPERVISOR", Excel: null } : { Total: 0 }, catalogos: { severidades: [{ Codigo: "SEV2", Nombre: "Alta" }],\n' +
   '    categorias: [{ Clave: "RED", Nombre: "Red" }] }, sugerencias: __equipo || __sup ? { APLICACION: ["POS", "Intelexion"], UBICACION: ["Varias sucursales"] } : undefined,\n' +
-  '    categoriasRuta: /rutas=1/.test(u) && (__equipo || __sup) ? ["/POS/Cobro/Falla", "/Red/Enlace/Caido"] : undefined }); }\n' +
+  '    categoriasRuta: /rutas=1/.test(u) && (__equipo || __sup) ? ["/POS/Cobro/Falla", "/Red/Enlace/Caido", "/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta", "/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Falla"] : undefined }); }\n' +
   '  if (/incidentes_guardar\\.ashx/.test(u)) { window.__alta = String(o && o.body || ""); window.__altaUrl = u; return __resp(200, { idIncidente: 7, nuevo: true, version: "00000000000007D2" }); }\n' +
   '  if (/incidentes_detalle\\.ashx/.test(u)) return __resp(200, { incidente: { IdIncidente: 7, Folio: "INC-000007", Titulo: null, Aplicacion: "POS", Ubicacion: "Varias sucursales",\n' +
   '    Severidad: "SEV2", SeveridadNombre: "Alta", Estado: "RESUELTO", DuracionMin: 120, Categoria: "RED", PuedeEditar: __equipo, Version: "00000000000007D1",\n' +
   '    CategoriaRuta: "/Ruta/Vieja", InicioImpactoUtc: "2026-12-08T14:00:00Z", FinImpactoUtc: "2026-12-08T16:00:00Z" },\n' +
-  '    afectados: [], participantes: [], eventos: [], bitacora: { Estado: "REVISAR", Observaciones: "NotaEquipo", Notificado: false,\n' +
+  '    afectados: [{ Tipo: "SUCURSAL", Clave: null, Descripcion: "Sucursales" }, { Tipo: "SISTEMA", Clave: null, Descripcion: "Sistema" }],\n' +
+  '    participantes: [], eventos: [], bitacora: { Estado: "REVISAR", Observaciones: "NotaEquipo", Notificado: false,\n' +
   '    ReporteDireccion: true, ReporteDireccionPor: "SORIANA\\\\T_DIR", ReporteDireccionUtc: "2026-12-08T17:00:00Z" } });\n' +
   '  if (/incidentes_historico\\.ashx/.test(u)) { window.__urls.push(u.split("?")[1]);\n' +
   '    var t = decodeURIComponent((/texto=([^&]*)/.exec(u) || [])[1] || ""), total = t ? (t === "zeta" ? 7 : 0) : 234;\n' +
@@ -131,7 +132,8 @@ function sonda() {
     try {
       await espera(1500);
       var af = $('al-afectados');
-      apunta('afectados', { multiple: af.multiple, opciones: af.options.length, montado: af.hasAttribute('data-dd-montado') });
+      apunta('afectados', { multiple: af.multiple, opciones: af.options.length, montado: af.hasAttribute('data-dd-montado'),
+                             valores: Array.prototype.map.call(af.options, function (o) { return o.value + ':' + o.text; }) });
       apunta('inicio', { url: window.__urls[0], total: $('hist-total').textContent, filas: filas().length, primera: filas()[0], ultima: filas()[99],
                          pager: pager(), detalles: window.__detalles.length, chevrones: document.querySelectorAll('#inc-hist-tbody .inc-chev').length });
       var hc = $('hist-caja'), th = document.querySelector('#inc-hist-tabla thead th');
@@ -295,7 +297,7 @@ function sonda() {
         $('al-resolutor-otro').value = 'Mesa nueva'; $('al-notificado').checked = true; $('al-reporte-dir').checked = true;
         pon('al-inicio', '2026-12-08T08:00'); pon('al-fin', '2026-12-08T10:00'); pon('al-ocurrio', '2026-12-08T07:55');
         var dur = $('al-duracion').textContent;
-        ['TIENDA', 'SISTEMA'].forEach(function (t) { $('al-afectados').querySelector('option[value="' + t + '"]').selected = true; });
+        ['TIENDA', 'SUCURSAL'].forEach(function (t) { $('al-afectados').querySelector('option[value="' + t + '"]').selected = true; });
         $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await espera(400);
         var q = new URLSearchParams(window.__alta || '');
@@ -305,16 +307,28 @@ function sonda() {
                          afectados: q.get('afectados'), titulo: q.get('titulo'), resolutor: q.get('resolutor'), otroVisible: otroVisible });
         await espera(300);
         apunta('reporteDetalle', /Reporte a DirecciónSí.*SORIANA\\T_DIR/.test($('det-cuerpo').textContent));
+        var ddRuta = $('al-ruta').closest('.dd');
+        clic(ddRuta.querySelector('.dd-boton'));
+        await espera(50);
+        var spans = Array.prototype.slice.call(ddRuta.querySelectorAll('.dd-opcion span'));
+        apunta('rutaCompleta', { clase: ddRuta.classList.contains('dd-completo'), maxAncho: ddRuta.querySelector('.dd-panel').style.maxWidth,
+                                 cortadas: spans.filter(function (x) { return x.scrollWidth > x.clientWidth + 1; }).length,
+                                 otroSinCambio: !$('al-aplicacion').closest('.dd').classList.contains('dd-completo') });
+        clic(ddRuta.querySelector('.dd-boton'));
+        await espera(50);
+        apunta('afectadosDetalle', ['Sucursales', 'Sistema'].map(function (t) { return $('det-cuerpo').textContent.indexOf(t) >= 0; }));
         apunta('altaDetalle', { titulo: $('det-titulo').textContent, bitacora: $('det-cuerpo').textContent.indexOf('NotaEquipo') >= 0,
                                 duracion: $('det-cuerpo').textContent.indexOf('2 h') >= 0 });
         apunta('rutas', [window.__listas[0].indexOf('rutas=1') >= 0, window.__listas.slice(1).some(function (q) { return q.indexOf('rutas=1') >= 0; }),
-                         textos('al-ruta').slice(1, 4)]);
+                         textos('al-ruta').slice(1, 5), Array.prototype.map.call($('al-ruta').options, function (o) { return o.value; }).slice(1, 4),
+                         $('det-cuerpo').textContent.indexOf('Ruta › Vieja') >= 0]);
 
         // ---- editar el capturado (sql/69): el mismo formulario, solo lo cambiado
         clic($('det-cuerpo').querySelector('[data-editar-cap]'));
         await espera(200);
         var editar = { titulo: $('tit-alta').textContent, estado: $('al-estado').value, reporte: $('al-reporte-dir').checked,
-                       reporteVisible: !$('al-reporte-dir').closest('.campo').hidden, ruta: $('al-ruta').value, inicio: $('al-inicio').value,
+                       reporteVisible: !$('al-reporte-dir').closest('.campo').hidden, ruta: $('al-ruta').value,
+                       rutaTexto: $('al-ruta').options[$('al-ruta').selectedIndex].text, inicio: $('al-inicio').value,
                        afectadosOculto: document.querySelector('#inc-alta-form .inc-afectados').hidden, boton: $('al-enviar').textContent };
         pon('al-estado', 'CANCELADO');
         window.__alta = undefined;
@@ -472,7 +486,11 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('V2 capturado: detalle del modulo (incidentes_detalle), no el del Excel', { texto: 'Registrado aquí INC-000007 · POS · Varia', excelPedidos: 0, abierta: true }, cp.cap);
   Check('V3 la fila del Excel con el mismo id reemplaza el panel y pide su propio detalle',
     { ubic: { n: 1, fila: 7, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 2 }, pedidos: [7], rotulo: true }, cp.excel);
-  Check('A1 alta: afectados es un selector multiple de los 8 tipos, con el desplegable del tablero', { multiple: true, opciones: 8, montado: true }, L.afectados);
+  Check('A1 alta: afectados es un selector multiple de 7 tipos (Sucursales; sin Servicio ni Sistema), con el desplegable del tablero',
+    { multiple: true, opciones: 7, montado: true, valores: ['TIENDA:Tienda', 'CITY_CLUB:City Club', 'CEDIS:CEDIS', 'CAD:CAD', 'CORPORATIVO:Corporativo', 'SUCURSAL:Sucursales', 'OTRO:Otro'] }, L.afectados);
+  Check('M8 categoria: menu ancho (data-dd-completo) y ninguna opcion cortada; los demas desplegables igual',
+    { clase: true, maxAncho: '560px', cortadas: 0, otroSinCambio: true }, E.rutaCompleta);
+  Check('A7 detalle: Sucursales y lo ya guardado como Sistema se siguen viendo', [true, true], E.afectadosDetalle);
   Check('H1 sin opciones de la base (sin sql/60): no hay filtros extra', 0, (L.filtrosHist || {}).visibles);
   var fh = E.filtrosHist || {};
   Check('H2 con opciones: 4 filtros, con conteo, montados con el desplegable', [4, ['Resuelto (200)', 'Pendiente (34)'], true], [fh.visibles, fh.estado, fh.montado]);
@@ -502,7 +520,7 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',
     { finPendiente: false, dur: 'Duración: 2 h', estado: 'RESUELTO', tipo: 'MASIVO', aplicacion: 'POS', ubicacion: 'Varias sucursales', sucursales: '12',
       ivr: null, ivrCampo: false, reporte: '1', notificado: '1', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',
-      afectados: '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SISTEMA","clave":null,"descripcion":"Sistema"}]', titulo: '', resolutor: 'Mesa nueva', otroVisible: true }, E.alta);
+      afectados: '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SUCURSAL","clave":null,"descripcion":"Sucursales"}]', titulo: '', resolutor: 'Mesa nueva', otroVisible: true }, E.alta);
   Check('A5 detalle tras el alta: titulo de aplicacion · ubicacion, bitacora del equipo, duracion',
     { titulo: 'INC-000007 · POS · Varias sucursales', bitacora: true, duracion: true }, E.altaDetalle);
   Check('S1 la tabla desplaza dentro de su caja (cabe en la ventana, encabezado fijo); el paginador va fuera, despues',
@@ -520,9 +538,10 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('R3 de vuelta a Incidentes: como al abrir', A.inicio, A.vuelta);
   Check('R4 sin administrar roles (supervisor): sin pestañas', false, U.pestanas);
   Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { notificado: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
-  Check('M1 categoria = hojas del catalogo de iniciativas, pedidas solo en la primera carga', [true, false, ['/POS/Cobro/Falla', '/Red/Enlace/Caido', 'Otra (escribir)…']], E.rutas);
+  Check('M1 categoria = hojas del catalogo de iniciativas, pedidas solo en la primera carga; se ve la jerarquia (o solo la hoja si es larga), se guarda la ruta',
+    [true, false, ['POS › Cobro › Falla', 'Red › Enlace › Caido', 'Cobro con tarjeta', 'Sistemas Comerciales y Operacion de Tiendas › Punto de Venta Corporativo › Falla'], ['/POS/Cobro/Falla', '/Red/Enlace/Caido', '/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta'], true], E.rutas);
   Check('M2 editar: el formulario del alta con lo guardado (valor fuera del catalogo se conserva), sin afectados; viaja solo lo cambiado',
-    { titulo: 'Editar INC-000007', estado: 'RESUELTO', reporte: true, reporteVisible: true, ruta: '/Ruta/Vieja', inicio: '2026-12-08T08:00', afectadosOculto: true, boton: 'Guardar cambios',
+    { titulo: 'Editar INC-000007', estado: 'RESUELTO', reporte: true, reporteVisible: true, ruta: '/Ruta/Vieja', rutaTexto: 'Ruta › Vieja', inicio: '2026-12-08T08:00', afectadosOculto: true, boton: 'Guardar cambios',
       url: true, envio: ['7', '00000000000007D1', '{"ESTADO":"CANCELADO"}'] }, E.editar);
   Check('M7 detalle del capturado: "Reporte a Dirección" Sí con quien', true, E.reporteDetalle);
   Check('M3 notificado del capturado: casilla del equipo, se guarda al marcar', [true, true, 'SITIO', '7', '1'], E.notificar);

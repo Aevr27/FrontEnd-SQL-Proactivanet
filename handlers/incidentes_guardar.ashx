@@ -23,8 +23,8 @@
 // La accion viaja en el query string para decidir el permiso ANTES de leer
 // el formulario. Quien firma es la identidad de IIS, nunca un campo.
 // Errores: 400 invalido, 403, 404, 409 (Desactualizado, Duplicado,
-// SinCambios, IncidenteCerrado, CargaExcelAbierta), 405, 501 (base sin
-// sql/69), 500.
+// SinCambios, IncidenteCerrado, CargaExcelAbierta solo sin sql/71), 405,
+// 501 (base sin sql/69), 500.
 
 using System.Collections.Generic;
 using System.Web;

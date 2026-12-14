@@ -39,10 +39,14 @@
     ABIERTO: 'En curso', EN_ATENCION: 'En curso', MITIGADO: 'En monitoreo',
     RESUELTO: 'Resuelto', CERRADO: 'Resuelto', CANCELADO: 'Cancelado',
   };
+  // Rotulos de todo lo que puede estar guardado. SISTEMA y SERVICIO ya no se
+  // ofrecen (usuario, 2026-12-14) pero hay registros que los tienen;
+  // SUCURSAL necesita sql/72 (sin ella la base la rechaza, 51624).
   var TIPOS_AFECTADO = {
     TIENDA: 'Tienda', CITY_CLUB: 'City Club', CEDIS: 'CEDIS', CAD: 'CAD',
-    CORPORATIVO: 'Corporativo', SISTEMA: 'Sistema', SERVICIO: 'Servicio', OTRO: 'Otro',
+    CORPORATIVO: 'Corporativo', SISTEMA: 'Sistema', SERVICIO: 'Servicio', SUCURSAL: 'Sucursales', OTRO: 'Otro',
   };
+  var TIPOS_AFECTADO_ALTA = ['TIENDA', 'CITY_CLUB', 'CEDIS', 'CAD', 'CORPORATIVO', 'SUCURSAL', 'OTRO'];
   // Solo el rotulo: los codigos (COORDINADOR...) son los de la base y los procedimientos.
   var ROLES = { LECTOR: 'Solo consulta', RESPONDEDOR: 'Resolutor', SUPERVISOR: 'Supervisor', COORDINADOR: 'Incident manager', ADMIN: 'Administrador del módulo' };
   // Tipo de registro (sql/63): lo fija la base al registrar, por el rol.
@@ -194,11 +198,36 @@
   function afectadosJson(tipos) {
     var salida = [], vistos = {};
     (tipos || []).forEach(function (t) {
-      if (!TIPOS_AFECTADO[t] || vistos[t]) return;
+      if (TIPOS_AFECTADO_ALTA.indexOf(t) < 0 || vistos[t]) return;
       vistos[t] = true;
       salida.push({ tipo: t, clave: null, descripcion: TIPOS_AFECTADO[t] });
     });
     return salida.length ? JSON.stringify(salida) : '';
+  }
+
+  // Rotulo de una categoria del catalogo (ruta "/C1/C2/C3"): la jerarquia
+  // "C1 › C2 › C3" si cabe; si no, solo la hoja, salvo que otra ruta de
+  // `todas` tenga la misma hoja (entonces la jerarquia, para no confundirlas).
+  // Solo cambia lo que se ve: el valor que se guarda sigue siendo la ruta.
+  var MAX_ROTULO_CATEGORIA = 60;
+  function partesRuta(ruta) {
+    return String(ruta || '').split('/').map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  // La jerarquia completa; lo que no es ruta (texto del Excel) queda igual.
+  function jerarquiaCategoria(ruta) {
+    var partes = partesRuta(ruta);
+    return String(ruta || '').charAt(0) === '/' && partes.length ? partes.join(' › ') : String(ruta || '');
+  }
+  function rotuloCategoria(ruta, todas) {
+    var partes = partesRuta(ruta), completa = jerarquiaCategoria(ruta);
+    if (completa === String(ruta || '')) return completa;
+    var hoja = partes[partes.length - 1];
+    if (completa.length <= MAX_ROTULO_CATEGORIA || partes.length === 1) return completa;
+    var repetida = (todas || []).some(function (otra) {
+      var p = partesRuta(otra);
+      return otra !== ruta && p.length && p[p.length - 1].toLowerCase() === hoja.toLowerCase();
+    });
+    return repetida ? completa : hoja;
   }
 
   // "Ahora" en hora de Mexico como valor de <input type="datetime-local">:
@@ -383,6 +412,7 @@
     fechaHora: fechaHora, estadoTexto: estadoTexto, tipoAfectado: tipoAfectado,
     claseSeveridad: claseSeveridad, activo: activo, consulta: consulta, entero: entero,
     textoCriticos: textoCriticos, ROLES: ROLES, TIPOS_AFECTADO: TIPOS_AFECTADO,
+    TIPOS_AFECTADO_ALTA: TIPOS_AFECTADO_ALTA, rotuloCategoria: rotuloCategoria, jerarquiaCategoria: jerarquiaCategoria,
     uuidDesdeBytes: uuidDesdeBytes, afectadosJson: afectadosJson, ahoraMexicoLocal: ahoraMexicoLocal,
     fechaSinZona: fechaSinZona, horaSinZona: horaSinZona, errorPeriodo: errorPeriodo,
     periodoPorOmision: periodoPorOmision, consultaHistorico: consultaHistorico,
@@ -525,7 +555,7 @@
     var sel = $('al-ruta'), fin = sel.querySelector('option[value="' + OTRO + '"]');
     rutas.forEach(function (v) {
       var o = document.createElement('option');
-      o.value = v; o.textContent = v;
+      o.value = v; o.textContent = rotuloCategoria(v, rutas);
       sel.insertBefore(o, fin);
     });
     if (raiz.Desplegable) Desplegable.repintar();
@@ -669,7 +699,7 @@
       ['Visibilidad', i.Restringido ? '<span class="inc-restr">Restringido</span>' : 'General'],
       ['Tipo', esc(i.Tipo ? i.Tipo.charAt(0) + i.Tipo.slice(1).toLowerCase() : NULO)],
       ['Aplicación', esc(i.Aplicacion || NULO)],
-      ['Categoría (Excel)', esc(i.CategoriaRuta || NULO)],
+      ['Categoría (Excel)', esc(jerarquiaCategoria(i.CategoriaRuta) || NULO)],
       ['Quién notificó', esc(i.QuienNotifico || NULO)],
       ['Resolutor', esc(i.Resolutor || NULO)],
       ['Tienda / ubicación', esc(i.Ubicacion || NULO)],
@@ -918,7 +948,8 @@
     };
     CAMPOS_FORM.forEach(function (c) {
       if (c[2] === 'check') { $(c[1]).checked = !!valores[c[0]]; return; }
-      ponerValor(c[1], valores[c[0]], c[0] === 'ESTADO' ? estadoTexto(i.Estado) : null);
+      ponerValor(c[1], valores[c[0]], c[0] === 'ESTADO' ? estadoTexto(i.Estado)
+        : c[0] === 'CATEGORIA_RUTA' ? jerarquiaCategoria(i.CategoriaRuta) : null);
       if (c[2] === 'sugerido') sincronizarOtro(c[1], false);
     });
   }
@@ -1346,7 +1377,7 @@
         '<td>' + esc(r.Estado || NULO) + '</td>' +
         '<td>' + esc(tiendaTexto(r)) + '</td>' +
         '<td>' + esc(r.Aplicacion || NULO) + '</td>' +
-        '<td>' + esc(r.Categoria || NULO) + '</td>' +
+        '<td title="' + esc(jerarquiaCategoria(r.Categoria)) + '">' + esc(rotuloCategoria(r.Categoria) || NULO) + '</td>' +
         '<td>' + esc(r.TicketPadreCodigo || NULO) + '</td>' +
         '<td class="num">' + esc(entero(r.TicketsMA)) + '</td></tr>';
     }).join('');
@@ -1628,7 +1659,7 @@
     });
     $('al-restr').addEventListener('change', function () { restrAutomatico = false; });
     var tipos = $('al-afectados');
-    Object.keys(TIPOS_AFECTADO).forEach(function (k) { opcion(tipos, k, TIPOS_AFECTADO[k]); });
+    TIPOS_AFECTADO_ALTA.forEach(function (k) { opcion(tipos, k, TIPOS_AFECTADO[k]); });
     prepararDesplegablesAlta();
     if (raiz.Desplegable) raiz.Desplegable.montar($('alta-form'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('rol-alta'));

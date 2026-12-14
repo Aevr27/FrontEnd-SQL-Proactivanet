@@ -191,7 +191,9 @@ public static class IncidentesContrato
     public const int MaxJsonAfectados = 100000;
 
     public static readonly string[] Estados = { "ABIERTO", "EN_ATENCION", "MITIGADO", "RESUELTO", "CERRADO", "CANCELADO" };
-    public static readonly string[] TiposAfectado = { "TIENDA", "CITY_CLUB", "CEDIS", "CAD", "CORPORATIVO", "SISTEMA", "SERVICIO", "OTRO" };
+    // Los que se aceptan al registrar. SISTEMA y SERVICIO ya no se ofrecen (la base
+    // los sigue admitiendo por lo ya guardado); SUCURSAL requiere sql/72.
+    public static readonly string[] TiposAfectado = { "TIENDA", "CITY_CLUB", "CEDIS", "CAD", "CORPORATIVO", "SUCURSAL", "OTRO" };
     public static readonly string[] RolesParticipante = { "RESPONSABLE", "APOYO" };
 
     private static readonly Regex Severidad = new Regex(@"^SEV[1-9]$", RegexOptions.CultureInvariant);
@@ -603,6 +605,7 @@ public static class IncidentesContrato
         switch (numero)
         {
             case 51601: case 51610: case 51612: case 51655: case 51656: case 51660: estado = 403; tipo = "SinPermiso"; break;
+            // Solo con una base sin sql/71 (o tras 71R).
             case 51663: estado = 409; tipo = "CargaExcelAbierta"; break;
             case 51606: case 51620: estado = 404; tipo = "NoEncontrado"; break;
             case 51607: estado = 409; tipo = "Desactualizado"; break;

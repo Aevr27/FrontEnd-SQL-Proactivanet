@@ -28,6 +28,10 @@
      Desplegable.cerrarTodos()
 
    Excluir un <select> concreto: ponerle data-nativo.
+   data-dd-completo en el <select>: menu mas ancho (hasta 560px) y opciones
+   largas en varias lineas en vez de cortadas con "...". Solo donde el texto
+   entero importa (p. ej. la categoria de Incidentes); sin el atributo, nada
+   cambia.
    data-vacio="..." cambia el texto del multiple sin nada elegido (por
    omision "Todos (...)"). Un <option disabled> no se puede marcar (si
    desmarcar), como en el nativo: asi un tablero pone un tope de elegidos.
@@ -55,7 +59,7 @@ window.Desplegable = (function () {
     var multiple = select.multiple;
 
     var envoltura = doc.createElement('div');
-    envoltura.className = 'dd';
+    envoltura.className = select.hasAttribute('data-dd-completo') ? 'dd dd-completo' : 'dd';
     select.parentNode.insertBefore(envoltura, select);
     envoltura.appendChild(select);
     // El original sale del recorrido del tabulador: quien navega con teclado
@@ -300,7 +304,7 @@ window.Desplegable = (function () {
       // El menu mide al menos lo que el control, y como mucho lo que quede de
       // pantalla: asi nunca provoca desplazamiento horizontal.
       panel.style.minWidth = Math.min(caja.width, anchoVista - MARGEN * 2) + 'px';
-      panel.style.maxWidth = Math.min(340, anchoVista - MARGEN * 2) + 'px';
+      panel.style.maxWidth = Math.min(envoltura.classList.contains('dd-completo') ? 560 : 340, anchoVista - MARGEN * 2) + 'px';
 
       // La lista se recorta para caber en el hueco mayor (arriba o abajo).
       var hueco = Math.max(altoVista - caja.bottom, caja.top) - MARGEN * 2;

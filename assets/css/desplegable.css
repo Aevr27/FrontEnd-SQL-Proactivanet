@@ -176,6 +176,8 @@
 /* <option disabled> sin marcar (tope de elegidos alcanzado). */
 .dd .dd-opcion.deshabilitada,
 .dd .dd-opcion.deshabilitada:hover { opacity: .45; cursor: not-allowed; background: none; color: var(--dd-tinta-2); }
+/* data-dd-completo: el texto entero de cada opcion, en varias lineas. */
+.dd.dd-completo .dd-opcion span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
 .dd .dd-vacio { padding: 10px; font-size: 12px; color: var(--dd-tinta-3); text-align: center; }
 
 /* ---- Medidas por contexto ------------------------------------------------
