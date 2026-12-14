@@ -47,6 +47,19 @@
     CORPORATIVO: 'Corporativo', SISTEMA: 'Sistema', SERVICIO: 'Servicio', SUCURSAL: 'Sucursales', OTRO: 'Otro',
   };
   var TIPOS_AFECTADO_ALTA = ['TIENDA', 'CITY_CLUB', 'CEDIS', 'CAD', 'CORPORATIVO', 'SUCURSAL', 'OTRO'];
+  // De donde salen las opciones de cada lista del Excel: fijas, el catalogo de
+  // categorias (rutas), lo ya usado en el Excel (sugerencias, sql/59) y lo del
+  // periodo de la lista (filtros, sql/60). Siempre con "Otro (escribir)": el
+  // Excel tiene texto libre y no se le impone un catalogo. max = largo que
+  // acepta usp_Historico_Editar (51609).
+  var LISTAS_HISTORICO = {
+    TIPO: { fijas: ['Masivo', 'Puntual', 'Informativo'], periodo: 'tipo', max: 50 },
+    SEVERIDAD: { periodo: 'severidad', max: 50 },
+    APLICACION: { sugerencias: 'APLICACION', periodo: 'aplicacion', max: 200 },
+    CATEGORIA: { rutas: true, sugerencias: 'CATEGORIA', max: 400 },
+    RESOLUTOR: { sugerencias: 'RESOLUTOR', max: 200 },
+    NOTIFICO: { sugerencias: 'NOTIFICO', max: 200 },
+  };
   // Solo el rotulo: los codigos (COORDINADOR...) son los de la base y los procedimientos.
   var ROLES = { LECTOR: 'Solo consulta', RESPONDEDOR: 'Resolutor', SUPERVISOR: 'Supervisor', COORDINADOR: 'Incident manager', ADMIN: 'Administrador del módulo' };
   // Tipo de registro (sql/63): lo fija la base al registrar, por el rol.
@@ -412,7 +425,7 @@
     fechaHora: fechaHora, estadoTexto: estadoTexto, tipoAfectado: tipoAfectado,
     claseSeveridad: claseSeveridad, activo: activo, consulta: consulta, entero: entero,
     textoCriticos: textoCriticos, ROLES: ROLES, TIPOS_AFECTADO: TIPOS_AFECTADO,
-    TIPOS_AFECTADO_ALTA: TIPOS_AFECTADO_ALTA, rotuloCategoria: rotuloCategoria, jerarquiaCategoria: jerarquiaCategoria,
+    TIPOS_AFECTADO_ALTA: TIPOS_AFECTADO_ALTA, opcionesListaHistorico: opcionesListaHistorico, rotuloCategoria: rotuloCategoria, jerarquiaCategoria: jerarquiaCategoria,
     uuidDesdeBytes: uuidDesdeBytes, afectadosJson: afectadosJson, ahoraMexicoLocal: ahoraMexicoLocal,
     fechaSinZona: fechaSinZona, horaSinZona: horaSinZona, errorPeriodo: errorPeriodo,
     periodoPorOmision: periodoPorOmision, consultaHistorico: consultaHistorico,
@@ -548,10 +561,13 @@
     return $(id).value === OTRO ? $(id + '-otro').value : $(id).value;
   }
 
+  // Tambien las usa la edicion del Excel (opcionesListaHistorico).
+  var fuentesListas = { rutas: [], sugerencias: {}, periodo: {} };
   var rutasPedidas = false, rutasPuestas = false;
   function ponerCategoriasRuta(rutas) {
     if (rutasPuestas || !rutas || !rutas.length) return;
     rutasPuestas = true;
+    fuentesListas.rutas = rutas;
     var sel = $('al-ruta'), fin = sel.querySelector('option[value="' + OTRO + '"]');
     rutas.forEach(function (v) {
       var o = document.createElement('option');
@@ -565,6 +581,7 @@
   function ponerSugerencias(s) {
     if (sugerenciasPuestas || !s) return;
     sugerenciasPuestas = true;
+    fuentesListas.sugerencias = s;
     CAMPOS_SUGERIDOS.forEach(function (c) {
       if (c[0] === 'al-ruta' && rutasPuestas) return;
       var sel = $(c[0]), fin = sel.querySelector('option[value="' + OTRO + '"]');
@@ -1125,6 +1142,7 @@
   function ponerOpcionesHistorico(op) {
     Array.prototype.forEach.call(document.querySelectorAll('.inc-h-filtro'), function (c) { c.hidden = !op; });
     if (!op) return;
+    fuentesListas.periodo = op;
     FILTROS_HISTORICO.forEach(function (k) {
       var sel = $('h-' + k), marcados = elegidos('h-' + k), vistos = {};
       var nuevas = (op[k] || []).map(function (o) { vistos[String(o.Valor).toUpperCase()] = true; return [o.Valor, o.Valor + ' (' + entero(o.N) + ')']; });
@@ -1409,9 +1427,9 @@
   // Lo que se edita de un registro del Excel (usp_Historico_Editar, sql/69):
   // [campo, columna, rotulo, tipo]. Fechas y horas sin zona, como en crit.
   var EDITABLES_HISTORICO = [
-    ['TIPO', 'Tipo', 'Tipo'], ['ESTADO', 'Estado', 'Estado', 'estado'], ['SEVERIDAD', 'Severidad', 'Severidad'],
-    ['APLICACION', 'Aplicacion', 'Aplicación'], ['CATEGORIA', 'Categoria', 'Categoría'], ['RESOLUTOR', 'Resolutor', 'Resolutor'],
-    ['NOTIFICO', 'QuienNotifico', 'Quién notificó'], ['TIENDA', 'Tienda', 'Tienda'], ['SUCURSALES', 'CantidadSucursales', 'Sucursales', 'numero'],
+    ['TIPO', 'Tipo', 'Tipo', 'lista'], ['ESTADO', 'Estado', 'Estado', 'estado'], ['SEVERIDAD', 'Severidad', 'Severidad', 'lista'],
+    ['APLICACION', 'Aplicacion', 'Aplicación', 'lista'], ['CATEGORIA', 'Categoria', 'Categoría', 'lista'], ['RESOLUTOR', 'Resolutor', 'Resolutor', 'lista'],
+    ['NOTIFICO', 'QuienNotifico', 'Quién notificó', 'lista'], ['TIENDA', 'Tienda', 'Tienda'], ['SUCURSALES', 'CantidadSucursales', 'Sucursales', 'numero'],
     ['INICIO', 'FechaInicio', 'Inicio', 'fecha'], ['FIN', 'FechaFin', 'Fin', 'fecha'],
     ['HORA_INCIDENTE', 'HoraIncidente', 'Hora del incidente', 'hora'], ['HORA_AVISO', 'HoraAvisoIM', 'Hora de aviso al IM', 'hora'],
     ['HORA_WR', 'HoraWR', 'Hora de war room', 'hora'], ['TICKET_PADRE', 'TicketPadre', 'Ticket padre'],
@@ -1420,6 +1438,30 @@
     ['SOLUCION', 'Solucion', 'Solución', 'texto'], ['OBSERVACIONES', 'Observaciones', 'Observaciones de la bitácora', 'texto'],
   ];
   var ESTADOS_EXCEL = ['En curso', 'En monitoreo', 'Resuelto', 'Cancelado', 'Pendiente'];
+
+  // [valor, rotulo] de la lista de un campo del Excel, sin repetidos (sin
+  // distinguir mayusculas); el valor actual siempre esta, primero si no venia.
+  function opcionesListaHistorico(campo, actual, fuentes) {
+    var def = LISTAS_HISTORICO[campo] || {}, f = fuentes || {}, salida = [], vistos = {};
+    var rutas = def.rutas ? (f.rutas || []) : [];
+    function agregar(v) {
+      v = v == null ? '' : String(v).trim();
+      if (!v || vistos[v.toUpperCase()]) return;
+      vistos[v.toUpperCase()] = true;
+      salida.push([v, campo === 'CATEGORIA' ? rotuloCategoria(v, rutas) : v]);
+    }
+    (def.fijas || []).forEach(agregar);
+    rutas.forEach(agregar);
+    if (def.sugerencias) ((f.sugerencias || {})[def.sugerencias] || []).forEach(agregar);
+    if (def.periodo) ((f.periodo || {})[def.periodo] || []).forEach(function (o) { agregar(o && o.Valor); });
+    var a = actual == null ? '' : String(actual);
+    if (a.trim() && !salida.some(function (o) { return o[0] === a; })) {
+      salida.unshift([a, campo === 'CATEGORIA' ? jerarquiaCategoria(a) : a]);
+      // Mismo texto con otras mayusculas: se queda el guardado, tal cual.
+      salida = salida.filter(function (o, i) { return i === 0 || o[0].toUpperCase() !== a.trim().toUpperCase(); });
+    }
+    return salida;
+  }
   var histEdicion = null;   // { id, version, original, d }
 
   function valorEntrada(tipo, v) {
@@ -1440,6 +1482,13 @@
       var attrs = ' id="' + id + '" data-campo="' + c[0] + '"' + (bloqueado ? ' disabled' : '');
       var control;
       if (c[3] === 'texto') control = '<textarea rows="3"' + attrs + '>' + esc(v) + '</textarea>';
+      else if (c[3] === 'lista') {
+        control = '<select' + attrs + ' data-lista' + (c[0] === 'CATEGORIA' ? ' data-dd-completo' : '') + '><option value=""' + (v === '' ? ' selected' : '') + '>' + NULO + '</option>' +
+          opcionesListaHistorico(c[0], v, fuentesListas).map(function (o) {
+            return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+          }).join('') + '<option value="' + OTRO + '">' + (c[0] === 'CATEGORIA' ? 'Otra' : 'Otro') + ' (escribir)…</option></select>' +
+          '<input class="inc-otro" data-otro-de="' + c[0] + '" maxlength="' + LISTAS_HISTORICO[c[0]].max + '" aria-label="' + esc(c[2]) + ' (escribir)" hidden>';
+      }
       else if (c[3] === 'estado') {
         var opciones = ESTADOS_EXCEL.slice();
         if (opciones.indexOf(v) < 0) opciones.unshift(v);
@@ -1460,7 +1509,9 @@
   function leerEdicionHistorico(form) {
     var v = {};
     Array.prototype.forEach.call(form.querySelectorAll('[data-campo]'), function (el) {
-      if (!el.disabled) v[el.getAttribute('data-campo')] = el.value;
+      if (el.disabled) return;
+      var campo = el.getAttribute('data-campo');
+      v[campo] = el.value === OTRO ? form.querySelector('[data-otro-de="' + campo + '"]').value : el.value;
     });
     return v;
   }
@@ -1472,6 +1523,14 @@
     var form = caja.querySelector('[data-hist-form]');
     e.original = leerEdicionHistorico(form);
     form.addEventListener('submit', function (ev) { ev.preventDefault(); guardarEdicionHistorico(form); });
+    form.addEventListener('change', function (ev) {
+      var sel = ev.target;
+      if (!sel.hasAttribute || !sel.hasAttribute('data-lista')) return;
+      var otro = form.querySelector('[data-otro-de="' + sel.getAttribute('data-campo') + '"]');
+      otro.hidden = sel.value !== OTRO;
+      if (otro.hidden) otro.value = ''; else otro.focus();
+    });
+    if (raiz.Desplegable) Desplegable.montar(form);
     var primero = form.querySelector('[data-campo]:not([disabled])');
     if (primero) primero.focus();
   }
