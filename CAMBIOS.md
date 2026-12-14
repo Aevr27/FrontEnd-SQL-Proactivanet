@@ -4,6 +4,7 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-14 · PR #67 · Incidentes: al editar un registro del histórico del Excel, Tipo, Severidad, Aplicación, Categoría, Resolutor y Quién notificó se eligen de una lista, con «Otro» para escribir
 - 2026-12-14 · PR #65 · Incidentes: los Incident managers ya pueden editar y marcar «Notificado» en los incidentes del histórico del Excel sin esperar a que se cierre la carga del Excel
 - 2026-12-14 · PR #65 · Incidentes: en Afectados ya no aparecen Servicio ni Sistema y se agrega Sucursales; lo ya registrado se sigue viendo
 - 2026-12-14 · PR #65 · Incidentes: la categoría se ve como ruta (o solo su último nivel si es muy larga) y la lista muestra los nombres completos, en dos líneas si no caben

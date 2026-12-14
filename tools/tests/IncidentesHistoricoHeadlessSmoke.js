@@ -161,7 +161,21 @@ function sonda() {
         clic(botonExcel);
         await espera(100);
         var est = document.getElementById('inc-he-estado');
+        var listas = {};
+        ['tipo', 'severidad', 'aplicacion', 'categoria', 'resolutor', 'notifico'].forEach(function (k) {
+          var sel = document.getElementById('inc-he-' + k);
+          listas[k] = { select: sel.tagName === 'SELECT', montado: sel.hasAttribute('data-dd-montado'),
+                        opciones: Array.prototype.map.call(sel.options, function (o) { return o.text; }) };
+        });
+        datosExcel.listas = listas;
+        datosExcel.tiendaTexto = document.getElementById('inc-he-tienda').tagName;
         est.value = 'Resuelto';
+        var ap = document.getElementById('inc-he-aplicacion'), apOtro = exp()[0].querySelector('[data-otro-de="APLICACION"]');
+        ap.value = '__otro__'; ap.dispatchEvent(new Event('change', { bubbles: true }));
+        datosExcel.otroVisible = !apOtro.hidden;
+        apOtro.value = 'App nueva';
+        var cat = document.getElementById('inc-he-categoria');
+        cat.value = '/POS/Cobro/Falla'; cat.dispatchEvent(new Event('change', { bubbles: true }));
         window.__alta = undefined;
         exp()[0].querySelector('[data-hist-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await espera(300);
@@ -548,7 +562,18 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   var he = E.editarExcel || {};
   Check('M4 Excel: Editar, notificado marcado (fijo para un coordinador), cambios con quien y cuando; sin Bitacora IM', [true, true, true, true, false],
     [he.boton, he.marcado, he.fijo, he.cambios, he.bitacoraIM]);
-  Check('M5 Excel: editar manda solo lo cambiado, con la huella', [true, '234', 64, '{"ESTADO":"Resuelto"}'], he.envio);
+  Check('M5 Excel: editar manda solo lo cambiado, con la huella; Otro escrito y categoria del catalogo',
+    [true, '234', 64, '{"ESTADO":"Resuelto","APLICACION":"App nueva","CATEGORIA":"/POS/Cobro/Falla"}'], he.envio);
+  var li = he.listas || {};
+  Check('M9 Excel: Tipo, Severidad, Aplicacion, Categoria, Resolutor y Notifico son listas del tablero con "Otro"; Tienda sigue en texto',
+    [true, true, true, true, true, true, true, 'INPUT', true],
+    ['tipo', 'severidad', 'aplicacion', 'categoria', 'resolutor', 'notifico'].map(function (k) { return !!li[k] && li[k].select && li[k].montado && /\(escribir\)…$/.test(li[k].opciones[li[k].opciones.length - 1]); })
+      .concat([!!li.tipo && li.tipo.opciones.indexOf('Masivo') > 0, he.tiendaTexto, he.otroVisible]));
+  Check('M10 Excel: opciones de cada lista (valor actual, catalogo, lo usado en el Excel y el periodo)',
+    { tipo: ['—', 'Masivo', 'Puntual', 'Informativo', 'Otro (escribir)…'], severidad: ['—', 'S1', 'Otro (escribir)…'],
+      aplicacion: ['—', 'POS', 'Intelexion', 'Otro (escribir)…'],
+      categoria: ['—', 'POS › Cobro › Falla', 'Red › Enlace › Caido', 'Cobro con tarjeta', 'Sistemas Comerciales y Operacion de Tiendas › Punto de Venta Corporativo › Falla', 'Otra (escribir)…'] },
+    { tipo: (li.tipo || {}).opciones, severidad: (li.severidad || {}).opciones, aplicacion: (li.aplicacion || {}).opciones, categoria: (li.categoria || {}).opciones });
   Check('M6 LECTOR: sin Editar ni casilla en el Excel', [false, false], L.editarExcel);
   var fs = U.filtroSup || {};
   Check('U3 Registrado por = Supervisores: va en la lista, los KPIs se piden de supervisores, insignia; desplegable del tablero',

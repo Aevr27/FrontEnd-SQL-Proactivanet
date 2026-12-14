@@ -72,6 +72,14 @@ check('categoria larga con la hoja repetida en otra rama: jerarquia', 'Sistemas 
     ['/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Falla', '/Red/Falla']));
 check('categoria: texto que no es ruta (Excel) y vacio quedan igual', ['Caida de POS', ''], [V.rotuloCategoria('Caida de POS'), V.rotuloCategoria(null)]);
 check('categoria: jerarquia completa para el detalle', 'A › B', V.jerarquiaCategoria('/A//B/'));
+// Edicion del Excel: listas con lo que ya conoce la pagina.
+const F = { rutas: ['/POS/Cobro/Falla'], sugerencias: { APLICACION: ['POS', 'pos', 'SAP'], CATEGORIA: ['Red'] }, periodo: { tipo: [{ Valor: 'masivo', N: 2 }, { Valor: 'Especial', N: 1 }], severidad: [{ Valor: 'S1', N: 4 }] } };
+check('lista Excel: tipo fijo + periodo, sin repetidos', ['Masivo', 'Puntual', 'Informativo', 'Especial'], V.opcionesListaHistorico('TIPO', 'Puntual', F).map(o => o[0]));
+check('lista Excel: valor actual que no venia va primero', ['S9', 'S1'], V.opcionesListaHistorico('SEVERIDAD', 'S9', F).map(o => o[0]));
+check('lista Excel: aplicacion sin repetir por mayusculas', ['POS', 'SAP'], V.opcionesListaHistorico('APLICACION', '', F).map(o => o[0]));
+check('lista Excel: categoria = catalogo (rotulo) + lo usado en el Excel', [['/POS/Cobro/Falla', 'POS › Cobro › Falla'], ['Red', 'Red']], V.opcionesListaHistorico('CATEGORIA', null, F));
+check('lista Excel: actual con otras mayusculas se queda tal cual, sin duplicar', ['pos ', 'SAP'], V.opcionesListaHistorico('APLICACION', 'pos ', F).map(o => o[0]));
+check('lista Excel: sin fuentes no falla', [], V.opcionesListaHistorico('RESOLUTOR', '', null));
 
 check('ahora Mexico (cruza dia hacia atras)', '2025-12-31T20:30', V.ahoraMexicoLocal(Date.parse('2026-01-01T02:30:45Z')));
 
