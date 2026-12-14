@@ -58,8 +58,20 @@ check('uuid no altera los bytes de entrada', 0, entrada[6]);
 check('afectados sin filas', '', V.afectadosJson([]));
 check('afectados: un tipo, sin clave, con su nombre como descripcion (la base la exige)', '[{"tipo":"CEDIS","clave":null,"descripcion":"CEDIS"}]',
   V.afectadosJson(['CEDIS']));
-check('afectados: varios tipos en orden; repetidos y desconocidos fuera', '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SISTEMA","clave":null,"descripcion":"Sistema"}]',
-  V.afectadosJson(['TIENDA', 'NADA', 'SISTEMA', 'TIENDA']));
+check('afectados: varios tipos en orden; repetidos y desconocidos fuera', '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SUCURSAL","clave":null,"descripcion":"Sucursales"}]',
+  V.afectadosJson(['TIENDA', 'NADA', 'SUCURSAL', 'TIENDA']));
+// Ya no se ofrecen, pero lo guardado con ellos se sigue rotulando.
+check('afectados: Servicio y Sistema no se envian', '', V.afectadosJson(['SISTEMA', 'SERVICIO']));
+check('afectados: se ofrecen 7 tipos, sin Servicio ni Sistema', ['TIENDA', 'CITY_CLUB', 'CEDIS', 'CAD', 'CORPORATIVO', 'SUCURSAL', 'OTRO'], V.TIPOS_AFECTADO_ALTA);
+check('afectados: rotulos de lo guardado', ['Sucursales', 'Sistema', 'Servicio'], ['SUCURSAL', 'SISTEMA', 'SERVICIO'].map(V.tipoAfectado));
+check('categoria corta: jerarquia', 'POS › Cobro › Falla', V.rotuloCategoria('/POS/Cobro/Falla', ['/POS/Cobro/Falla']));
+check('categoria larga: solo la hoja', 'Cobro con tarjeta',
+  V.rotuloCategoria('/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta', []));
+check('categoria larga con la hoja repetida en otra rama: jerarquia', 'Sistemas Comerciales y Operacion de Tiendas › Punto de Venta Corporativo › Falla',
+  V.rotuloCategoria('/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Falla',
+    ['/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Falla', '/Red/Falla']));
+check('categoria: texto que no es ruta (Excel) y vacio quedan igual', ['Caida de POS', ''], [V.rotuloCategoria('Caida de POS'), V.rotuloCategoria(null)]);
+check('categoria: jerarquia completa para el detalle', 'A › B', V.jerarquiaCategoria('/A//B/'));
 
 check('ahora Mexico (cruza dia hacia atras)', '2025-12-31T20:30', V.ahoraMexicoLocal(Date.parse('2026-01-01T02:30:45Z')));
 

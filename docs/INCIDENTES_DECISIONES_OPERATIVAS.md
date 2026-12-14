@@ -247,7 +247,7 @@ del impacto y afectados opcionales.
 **E3. ¿Los tipos de afectado son los correctos?** (Tienda, City Club, CEDIS, CAD, Corporativo, Sistema, Servicio, Otro).
 - Afecta: `CK_IncidenteAfectado_Tipo` (cambio de esquema), `IncidentesContrato.TiposAfectado`.
 - Bloquea: Puede esperar.
-- Respuesta: PENDIENTE DE DEFINIR
+- Respuesta (usuario, 2026-12-14): el formulario deja de ofrecer Sistema y Servicio y ofrece Sucursales (`SUCURSAL`, sql/72). Lo ya guardado como Sistema o Servicio se conserva y se sigue mostrando.
 
 ## F. Bitácora y auditoría
 
@@ -280,7 +280,8 @@ del impacto y afectados opcionales.
 - Respuesta: PENDIENTE DE DEFINIR
 
 **G3. ¿El Excel deja de recibir incidentes nuevos de inmediato o tras un periodo de transición?**
-- Por qué importa: un periodo en paralelo crea dos fuentes de verdad; hay que decidir cuál cuenta y cómo se concilian. El histórico (`crit.Incidente`) se mantiene de solo lectura.
+- Por qué importa: un periodo en paralelo crea dos fuentes de verdad; hay que decidir cuál cuenta y cómo se concilian.
+- Estado (usuario, 2026-12-14): el cargador del Excel está apagado; `crit.Incidente` es el registro permanente del histórico y los Incident managers lo editan (sql/69; sql/71 quita el requisito `CargaExcelCerrada`). Cada cambio queda en `inc.HistoricoCambio`.
 - Afecta: proceso del Excel y su cargador (no se tocan), KPIs, capacitación.
 - Bloquea: el arranque en producción.
 - Respuesta: PENDIENTE DE DEFINIR

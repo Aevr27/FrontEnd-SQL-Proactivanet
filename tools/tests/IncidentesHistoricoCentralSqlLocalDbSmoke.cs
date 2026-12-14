@@ -780,7 +780,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
             { "ticket_problema", "PRB-9" }, { "otro_ticket", "ya no se captura" }, { "resolutor", "Mesa POS" }, { "solucion", "Se reinicio" },
             { "locucion_ivr", "1" }, { "ocurrio", local(-3.2) }, { "aviso_im", local(-3.1) }, { "inicio_impacto", local(-3) },
             { "fin_impacto", local(-1) }, { "bitacora", "REVISAR" }, { "bitacora_obs", "NotaEquipoXYZ" },
-            { "afectados", "[{\"tipo\":\"TIENDA\",\"clave\":null,\"descripcion\":\"Tienda\"},{\"tipo\":\"SISTEMA\",\"clave\":null,\"descripcion\":\"Sistema\"}]" },
+            { "afectados", "[{\"tipo\":\"TIENDA\",\"clave\":null,\"descripcion\":\"Tienda\"},{\"tipo\":\"CEDIS\",\"clave\":null,\"descripcion\":\"CEDIS\"}]" },
         };
         ResultadoCrearIncidente alta = null;
         Check("E alta completa por el sitio (COORDINADOR)", "200", Http(() => alta = IncidentesAlmacen.Crear(Coord, IncidentesContrato.Crear(Campos(campos))), out json));

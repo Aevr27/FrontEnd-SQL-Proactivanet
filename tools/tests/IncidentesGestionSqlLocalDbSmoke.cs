@@ -33,6 +33,14 @@
 //       (vacio en el Excel); con marcas 70R se niega.
 //   C   el sitio (App_Code) contra la base: editar, editar el Excel y
 //       notificar con los tipos de verdad; el detalle trae huella y cambios.
+//   R   sql/71: sin 69 se niega; quita CargaExcelCerrada de editar y marcar
+//       el Excel (sin la clave en crit.Parametro se edita y se marca); siguen
+//       roles, 51660, huella 51607, rastro y que un error no cambie nada;
+//       71R vuelve a exigirla.
+//   A   sql/72: afectado SUCURSAL; sin 70 se niega; ida y vuelta 72/72R;
+//       el sitio ya no acepta SISTEMA ni SERVICIO, guarda Sucursales y el
+//       detalle lo devuelve; lo ya guardado como SISTEMA sigue valido; 72R
+//       con Sucursales guardadas se niega.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo:
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -372,6 +380,8 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
                                   "63_incidentes_supervisor.sql", "64_incidentes_historico_identidad.sql" })
             Check("M " + m, "sin error", Script(m));
         Exec(Base, "DENY SELECT ON SCHEMA::crit TO [PROACTIVANETAD];");
+        Check("A 72 sin 70 se niega", true, Script("72_incidentes_afectado_sucursal.sql").StartsWith("50000:Migracion 72: inc.usp_Incidente_Crear no esta como la deja sql/70"));
+        Check("R 71 sin 69 se niega", true, Script("71_historico_sin_carga_excel.sql").StartsWith("50000:Migracion 71: sql/69 no esta aplicada"));
         Check("M 69", "sin error", Script("69_incidentes_gestion.sql"));
         Check("M 69 otra vez se niega", true, Script("69_incidentes_gestion.sql").StartsWith("50000:Migracion 69: 7 de los 7"));
         Check("M 69R recien aplicada", "sin error", Script("69_incidentes_gestion_rollback.sql"));
@@ -604,5 +614,86 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("D desde el sitio: la casilla llega a la base", "1", Uno("SELECT CONVERT(int, ReporteDireccion) FROM inc.IncidenteBitacora WHERE IdIncidente = " + creado.IdIncidente));
         Check("D 70R con marcas se niega y no toca nada", "True/3", Script("70_incidentes_reporte_direccion_rollback.sql").StartsWith("50000:Rollback 70: 2 incidentes") + "/" +
               Uno("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.IncidenteBitacora') AND name LIKE N'ReporteDireccion%'"));
+
+        // ---- R sql/71: el historico se edita sin CargaExcelCerrada
+        Exec(Base, "DELETE crit.Parametro WHERE Clave = 'CargaExcelCerrada';");
+        Check("R antes de 71, sin la clave: editar y marcar = 51663", "51663/51663",
+              EditarExcel(Coord, 2, "TIPO", "Masivo") + "/" + Notificar(Admin, "EXCEL", 1, true));
+        Check("R 71", "sin error", Script("71_historico_sin_carga_excel.sql"));
+        Check("R 71 otra vez se niega", true, Script("71_historico_sin_carga_excel.sql").StartsWith("50000:Migracion 71: 2 de los 2"));
+        Check("R ... ya no leen la clave", "0", Uno("SELECT COUNT(*) FROM sys.sql_modules WHERE definition LIKE N'%CargaExcelCerrada%'"));
+        var cambiosAntes = int.Parse(Uno("SELECT COUNT(*) FROM inc.HistoricoCambio"));
+        var huella2 = HuellaExcel(2);
+        Check("R coordinador edita sin la clave; queda en crit", "ok/Masivo",
+              EditarExcel(Coord, 2, huella2, "TIPO", "Masivo") + "/" + Uno("SELECT Tipo FROM crit.Incidente WHERE IncidenteId = 2"));
+        Check("R ... una fila de rastro con antes, despues, quien y fecha", "1/TIPO:Puntual>Masivo/" + Coord.ToUpperInvariant() + "/1",
+              (int.Parse(Uno("SELECT COUNT(*) FROM inc.HistoricoCambio")) - cambiosAntes) + "/" +
+              Uno("SELECT TOP (1) CONCAT(Campo, ':', Antes, '>', Despues) FROM inc.HistoricoCambio ORDER BY IdCambio DESC") + "/" +
+              Uno("SELECT TOP (1) Actor FROM inc.HistoricoCambio ORDER BY IdCambio DESC") + "/" +
+              Uno("SELECT TOP (1) IIF(FechaUtc IS NULL, 0, 1) FROM inc.HistoricoCambio ORDER BY IdCambio DESC"));
+        Func<string> foto = () => Uno("SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM crit.Incidente WHERE IncidenteId = 2 FOR XML RAW, BINARY BASE64)), 2)") +
+                                  "/" + Uno("SELECT COUNT(*) FROM inc.HistoricoCambio");
+        var antes = foto();
+        Check("R huella vieja = 51607 y no cambia nada", "51607/" + antes, EditarExcel(Coord2, 2, huella2, "TIPO", "Puntual") + "/" + foto());
+        Check("R fin antes del inicio = 51650 y no cambia nada", "51650/" + antes, EditarExcel(Coord, 2, "FIN", "2020-01-01T00:00:00") + "/" + foto());
+        Check("R campo no editable = 51661 y no cambia nada", "51661/" + antes, EditarExcel(Coord, 2, "ORIGINAL", "x") + "/" + foto());
+        Check("R lector, supervisor y respondedor no editan ni marcan", "51601/51601/51601/51601/51601/" + antes,
+              EditarExcel(Lector, 2, "TIPO", "x") + "/" + EditarExcel(Sup, 2, "TIPO", "x") + "/" + EditarExcel(Resp, 2, "TIPO", "x") + "/" +
+              Notificar(Lector, "EXCEL", 2, false) + "/" + Notificar(Sup, "EXCEL", 2, false) + "/" + foto());
+        Check("R anulado sigue = 51620", "51620", EditarExcel(Coord, 3, new byte[32], "TIPO", "x"));
+        Check("R marcar Notificado sin la clave; rastro; solo ADMIN quita", "ok/Notificado/NOTIFICADO:Revisar>Notificado/51660/ok/Revisar",
+              Notificar(Coord, "EXCEL", 1, true) + "/" + Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 1") + "/" +
+              Uno("SELECT TOP (1) CONCAT(Campo, ':', Antes, '>', Despues) FROM inc.HistoricoCambio WHERE IncidenteId = 1 ORDER BY IdCambio DESC") + "/" +
+              Notificar(Coord, "EXCEL", 1, false) + "/" + Notificar(Admin, "EXCEL", 1, false) + "/" +
+              Uno("SELECT BitacoraIM FROM crit.Incidente WHERE IncidenteId = 1"));
+        var detR = IncidentesHistorico.Detalle(Coord, 2, true);
+        var regR = (Dictionary<string, object>)detR["registro"];
+        IncidentesAlmacen.EditarHistorico(Coord, 2, IncidentesContrato.VersionHistoricoDe((string)regR["VersionEdicion"]),
+            IncidentesContrato.CambiosHistorico("{\"SUCURSALES\":7}"));
+        Check("R desde el sitio sin la clave", "7", Uno("SELECT CantidadSucursales FROM crit.Incidente WHERE IncidenteId = 2"));
+        Check("R 71R", "sin error", Script("71_historico_sin_carga_excel_rollback.sql"));
+        Check("R ... vuelve a exigir la clave; lo editado y el rastro se quedan", "51663/Masivo/True",
+              EditarExcel(Coord, 2, "TIPO", "Puntual") + "/" + Uno("SELECT Tipo FROM crit.Incidente WHERE IncidenteId = 2") + "/" +
+              (int.Parse(Uno("SELECT COUNT(*) FROM inc.HistoricoCambio")) > cambiosAntes));
+        Check("R 71R otra vez se niega", true, Script("71_historico_sin_carga_excel_rollback.sql").StartsWith("50000:Rollback 71: 2 de los 2"));
+        Check("R 71 de nuevo", "sin error", Script("71_historico_sin_carga_excel.sql"));
+
+        // ---- A sql/72: afectado Sucursales
+        Func<string, ResultadoCrearIncidente> altaSitio = afectados => IncidentesAlmacen.Crear(Coord, IncidentesContrato.Crear(delegate (string campo)
+        {
+            switch (campo)
+            {
+                case "token": return Guid.NewGuid().ToString(); case "afectados": return afectados;
+                case "titulo": return "afectados"; case "severidad": return "SEV3"; case "categoria": return "RED";
+                case "estado": return "ABIERTO"; case "aplicacion": return "POS"; case "inicio_impacto": return "2026-11-10T09:00";
+                default: return null;
+            }
+        }));
+        const string conSucursal = "[{\"tipo\":\"TIENDA\",\"clave\":null,\"descripcion\":\"Tienda\"},{\"tipo\":\"SUCURSAL\",\"clave\":null,\"descripcion\":\"Sucursales\"}]";
+        foreach (var viejo in new[] { "SISTEMA", "SERVICIO" })
+        {
+            try { altaSitio("[{\"tipo\":\"" + viejo + "\",\"clave\":null,\"descripcion\":\"x\"}]"); Check("A el sitio rechaza " + viejo, "400", "sin error"); }
+            catch (IncidentesError ex) { Check("A el sitio rechaza " + viejo, "400", ex.Estado); }
+        }
+        var afectadosAntes = Uno("SELECT COUNT(*) FROM inc.IncidenteAfectado");
+        try { altaSitio(conSucursal); Check("A sin 72 la base rechaza Sucursales (51624) y no guarda nada", "51624/" + afectadosAntes, "sin error"); }
+        catch (SqlException ex) { Check("A sin 72 la base rechaza Sucursales (51624) y no guarda nada", "51624/" + afectadosAntes, ex.Number + "/" + Uno("SELECT COUNT(*) FROM inc.IncidenteAfectado")); }
+        Check("A 72", "sin error", Script("72_incidentes_afectado_sucursal.sql"));
+        Check("A 72 otra vez se niega", true, Script("72_incidentes_afectado_sucursal.sql").StartsWith("50000:Migracion 72:"));
+        Check("A 72R recien aplicada", "sin error", Script("72_incidentes_afectado_sucursal_rollback.sql"));
+        Check("A ... el CHECK vuelve sin SUCURSAL", "0", Uno("SELECT COUNT(*) FROM sys.check_constraints WHERE name = N'CK_IncidenteAfectado_Tipo' AND definition LIKE N'%SUCURSAL%'"));
+        Check("A 72R otra vez se niega", true, Script("72_incidentes_afectado_sucursal_rollback.sql").StartsWith("50000:Rollback 72:"));
+        Check("A 72 de nuevo", "sin error", Script("72_incidentes_afectado_sucursal.sql"));
+        var conSuc = altaSitio(conSucursal);
+        var detSuc = IncidentesQueries.Detalle(Coord, conSuc.IdIncidente);
+        Check("A Sucursales se guarda y el detalle la devuelve", "SUCURSAL:Sucursales,TIENDA:Tienda",
+              string.Join(",", ((List<Dictionary<string, object>>)detSuc["afectados"]).Select(a => a["Tipo"] + ":" + a["Descripcion"]).OrderBy(x => x)));
+        Exec(Base, "INSERT inc.IncidenteAfectado (IdIncidente, Tipo, Descripcion, AgregadoPor) VALUES (" + conSuc.IdIncidente + ", 'SISTEMA', N'Sistema', N'prueba');");
+        Check("A lo guardado como SISTEMA sigue valido y se lee", "3/1",
+              ((List<Dictionary<string, object>>)IncidentesQueries.Detalle(Coord, conSuc.IdIncidente)["afectados"]).Count + "/" +
+              ((List<Dictionary<string, object>>)IncidentesQueries.Detalle(Coord, conSuc.IdIncidente)["afectados"]).Count(a => (string)a["Tipo"] == "SISTEMA"));
+        Check("A 72R con Sucursales guardadas se niega y no toca nada", "True/1",
+              Script("72_incidentes_afectado_sucursal_rollback.sql").StartsWith("50000:Rollback 72: 1 afectados ya son SUCURSAL") + "/" +
+              Uno("SELECT COUNT(*) FROM sys.check_constraints WHERE name = N'CK_IncidenteAfectado_Tipo' AND definition LIKE N'%SUCURSAL%'"));
     }
 }
