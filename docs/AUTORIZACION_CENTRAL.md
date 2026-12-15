@@ -62,7 +62,7 @@ EXEC adm.usp_Autorizacion_Inicializar @Usuario = N'SORIANA\CUENTA', @Motivo = N'
 crea ningún ADM global**. En 53 el gestor se llamaba `INITIATIVE_HANDLER`;
 `sql/55` lo renombra a `GESTOR` (los eventos anteriores de la bitácora
 conservan el código viejo). Las cuentas con `ADM` son candidatas a ADM global,
-pero cada promoción se aprueba aparte. `sql/diag_autorizacion_central.sql`
+pero cada promoción se aprueba aparte. `sql/diag/diag_autorizacion_central.sql`
 sección 5 lista cada cuenta con lo que tiene hoy, lo que recibiría y lo que
 ganaría si se promueve.
 
@@ -184,7 +184,7 @@ tienen puerta y no se registran como módulos sin una decisión aparte.
 
 **Despliegue:** primero 53 y 54 en la base, después el sitio. Sin ellas,
 Incidentes y GLPI no dejan entrar a nadie (falla cerrado). Antes de aprobar,
-correr `sql/diag_autorizacion_central.sql` (solo lectura) y revisar la
+correr `sql/diag/diag_autorizacion_central.sql` (solo lectura) y revisar la
 conciliación.
 
 ## Agregar un módulo

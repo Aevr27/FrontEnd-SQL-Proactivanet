@@ -1,6 +1,6 @@
 /* =====================================================================================
    qa_sello_sha2.sql  -  SOLO LECTURA.  Base: Tickets_Proactivanet
-   GENERADO por Claude outputs/prototipo_resumen/ResumenLocalDbHarness.cs (--generar) con
+   GENERADO (historial git 8eb0059) por Claude outputs/prototipo_resumen/ResumenLocalDbHarness.cs (--generar) con
    los textos EXACTOS de ResumenSql.cs; no editar a mano los literales.
 
    Mide en QA lo que costaria la frescura del resumen precalculado (diseño B'), sin

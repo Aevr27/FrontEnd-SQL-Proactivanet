@@ -1,6 +1,6 @@
 /* =====================================================================================
    qa_equivalencia_ti_a_ti.sql  -  SOLO LECTURA.  Base: Tickets_Proactivanet
-   GENERADO por Claude outputs/prototipo_ti/TiBenchLocalDb.cs (--qa) a partir de los
+   GENERADO (historial git 8eb0059) por Claude outputs/prototipo_ti/TiBenchLocalDb.cs (--qa) a partir de los
    textos EXACTOS que manda C#; no editar a mano los literales.
 
    P0  hash, largo y fecha de las vistas y funciones de las que dependen las lecturas.

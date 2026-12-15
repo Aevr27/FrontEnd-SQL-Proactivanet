@@ -16,7 +16,8 @@
 // Las lecturas devuelven las mismas columnas que LECTURA_SLOT_CAT, la vista de
 // mes y ConsultaTIaTI: lo demas de la pestana no se entera de donde vienen.
 // Su equivalencia con las de en vivo la prueba
-// Claude outputs/prototipo_resumen (LocalDB) y sql/diag/qa_resumen_volumen.sql (QA).
+// el prototipo en LocalDB (fuera del repo; historial de git 8eb0059, Claude outputs/prototipo_resumen)
+// y sql/diag/qa_resumen_volumen.sql (QA).
 
 using System;
 using System.Configuration;

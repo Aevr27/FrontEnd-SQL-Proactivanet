@@ -191,9 +191,11 @@ public static class IncidentesContrato
     public const int MaxJsonAfectados = 100000;
 
     public static readonly string[] Estados = { "ABIERTO", "EN_ATENCION", "MITIGADO", "RESUELTO", "CERRADO", "CANCELADO" };
-    // Los que se aceptan al registrar. SISTEMA y SERVICIO ya no se ofrecen (la base
-    // los sigue admitiendo por lo ya guardado); SUCURSAL requiere sql/72.
-    public static readonly string[] TiposAfectado = { "TIENDA", "CITY_CLUB", "CEDIS", "CAD", "CORPORATIVO", "SUCURSAL", "OTRO" };
+    // Los que se aceptan al registrar. SISTEMA, SERVICIO y TIENDA ya no se ofrecen
+    // (la base los sigue admitiendo por lo ya guardado); SUCURSAL requiere sql/72.
+    public static readonly string[] TiposAfectado = { "SUCURSAL", "CITY_CLUB", "CEDIS", "CAD", "CORPORATIVO", "OTRO" };
+    // Al editar (sql/73) se pueden conservar o quitar; agregarlos lo niega la base (51624).
+    public static readonly string[] TiposAfectadoViejos = { "TIENDA", "SISTEMA", "SERVICIO" };
     public static readonly string[] RolesParticipante = { "RESPONSABLE", "APOYO" };
 
     private static readonly Regex Severidad = new Regex(@"^SEV[1-9]$", RegexOptions.CultureInvariant);
@@ -491,7 +493,7 @@ public static class IncidentesContrato
         "ESTADO", "TIPO", "SEVERIDAD", "CATEGORIA", "RESTRINGIDO", "TITULO", "DESCRIPCION", "IMPACTO", "APLICACION",
         "NOTIFICO", "CATEGORIA_RUTA", "UBICACION", "SUCURSALES", "TICKET_PADRE", "TICKETS_RELACIONADOS",
         "TICKET_PROBLEMA", "RESOLUTOR", "SOLUCION", "LOCUCION_IVR", "OCURRIO", "AVISO_IM", "WAR_ROOM", "INICIO",
-        "FIN", "BITACORA_OBS", "REPORTE_DIRECCION" };
+        "FIN", "BITACORA_OBS", "REPORTE_DIRECCION", "AFECTADOS" };
     // Hora de Mexico en el formulario; a la base van en UTC.
     public static readonly string[] FechasEdicion = { "OCURRIO", "AVISO_IM", "WAR_ROOM", "INICIO", "FIN" };
     public static readonly string[] CamposEdicionHistorico = {
@@ -512,7 +514,25 @@ public static class IncidentesContrato
             c[f] = InstanteMexico(v, "la fecha (" + f.ToLowerInvariant().Replace('_', ' ') + ")").Value
                 .ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
         }
+        string af;
+        if (c.TryGetValue("AFECTADOS", out af) && af != null) c["AFECTADOS"] = TiposEdicion(af);
         return c;
+    }
+
+    // "SUCURSAL,CEDIS" -> tipos conocidos, sin repetir, en orden fijo; vacio = ninguno.
+    private static string TiposEdicion(string crudo)
+    {
+        var tipos = new List<string>();
+        foreach (var parte in crudo.Split(','))
+        {
+            var t = parte.Trim().ToUpperInvariant();
+            if (t.Length == 0 || tipos.Contains(t)) continue;
+            if (Array.IndexOf(TiposAfectado, t) < 0 && Array.IndexOf(TiposAfectadoViejos, t) < 0)
+                throw IncidentesError.Invalida("Tipo de afectado no valido: " + Recorte(t));
+            tipos.Add(t);
+        }
+        tipos.Sort(StringComparer.Ordinal);
+        return tipos.Count == 0 ? null : string.Join(",", tipos);
     }
 
     // Fechas y horas del Excel van SIN zona, tal como estan en crit.

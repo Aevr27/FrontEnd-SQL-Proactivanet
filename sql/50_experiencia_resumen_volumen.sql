@@ -1,5 +1,5 @@
 /* =====================================================================================
-   50_experiencia_resumen_volumen.sql - GENERADO por Claude outputs/prototipo_resumen
+   50_experiencia_resumen_volumen.sql - GENERADO por prototipo_resumen (historial git 8eb0059)
    (ResumenSql.Objetos; no editar a mano). NO APLICADO. NO aplicar en QA ni produccion
    sin aprobacion: crea tablas, funciones y procedimientos (no toca dbo.Tickets, ni
    el ETL, ni permisos). Rollback: 50_experiencia_resumen_volumen_rollback.sql.

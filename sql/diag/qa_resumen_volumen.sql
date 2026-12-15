@@ -1,6 +1,6 @@
 /* =====================================================================================
    qa_resumen_volumen.sql  -  SOLO LECTURA.  Base: Tickets_Proactivanet
-   GENERADO por Claude outputs/prototipo_resumen/ResumenLocalDbHarness.cs (--generar) con
+   GENERADO (historial git 8eb0059) por Claude outputs/prototipo_resumen/ResumenLocalDbHarness.cs (--generar) con
    los textos EXACTOS de C# (lecturas en vivo del sitio y SQL del resumen propuesto);
    no editar a mano los literales.
 

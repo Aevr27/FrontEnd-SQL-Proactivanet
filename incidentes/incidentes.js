@@ -39,14 +39,14 @@
     ABIERTO: 'En curso', EN_ATENCION: 'En curso', MITIGADO: 'En monitoreo',
     RESUELTO: 'Resuelto', CERRADO: 'Resuelto', CANCELADO: 'Cancelado',
   };
-  // Rotulos de todo lo que puede estar guardado. SISTEMA y SERVICIO ya no se
-  // ofrecen (usuario, 2026-12-14) pero hay registros que los tienen;
-  // SUCURSAL necesita sql/72 (sin ella la base la rechaza, 51624).
+  // Rotulos de todo lo que puede estar guardado. SISTEMA y SERVICIO (usuario,
+  // 2026-12-14) y TIENDA (2026-12-15) ya no se ofrecen pero hay registros que
+  // los tienen; SUCURSAL necesita sql/72 (sin ella la base la rechaza, 51624).
   var TIPOS_AFECTADO = {
     TIENDA: 'Tienda', CITY_CLUB: 'City Club', CEDIS: 'CEDIS', CAD: 'CAD',
     CORPORATIVO: 'Corporativo', SISTEMA: 'Sistema', SERVICIO: 'Servicio', SUCURSAL: 'Sucursales', OTRO: 'Otro',
   };
-  var TIPOS_AFECTADO_ALTA = ['TIENDA', 'CITY_CLUB', 'CEDIS', 'CAD', 'CORPORATIVO', 'SUCURSAL', 'OTRO'];
+  var TIPOS_AFECTADO_ALTA = ['SUCURSAL', 'CITY_CLUB', 'CEDIS', 'CAD', 'CORPORATIVO', 'OTRO'];
   // De donde salen las opciones de cada lista del Excel: fijas, el catalogo de
   // categorias (rutas), lo ya usado en el Excel (sugerencias, sql/59) y lo del
   // periodo de la lista (filtros, sql/60). Siempre con "Otro (escribir)": el
@@ -917,8 +917,9 @@
   // ------------------------------------------------------------ edicion
   // El formulario del alta sirve tambien para editar un capturado (sql/69):
   // se llena con el detalle, se lee una vez (original) y al guardar viaja
-  // solo lo que cambio. Afectados y la marca de notificado no se editan
-  // aqui. [campo de usp_Incidente_Editar, control, como se lee, solo equipo]
+  // solo lo que cambio. Afectados se editan desde sql/73; la marca de
+  // notificado no se edita aqui. [campo de usp_Incidente_Editar, control,
+  // como se lee, solo equipo]
   var CAMPOS_FORM = [
     ['ESTADO', 'al-estado', 'valor'], ['TIPO', 'al-tipo', 'valor'], ['SEVERIDAD', 'al-severidad', 'valor'],
     ['CATEGORIA', 'al-categoria', 'valor'], ['RESTRINGIDO', 'al-restr', 'check', true], ['TITULO', 'al-titulo', 'valor'],
@@ -929,12 +930,13 @@
     ['OCURRIO', 'al-ocurrio', 'valor'], ['AVISO_IM', 'al-aviso', 'valor'],
     ['WAR_ROOM', 'al-wr', 'valor'], ['INICIO', 'al-inicio', 'valor'], ['FIN', 'al-fin', 'valor'],
     ['BITACORA_OBS', 'al-bitacora-obs', 'valor', true], ['REPORTE_DIRECCION', 'al-reporte-dir', 'check', true],
+    ['AFECTADOS', 'al-afectados', 'tipos'],
   ];
   var edicion = null;   // { id, version, folio, original }
 
   function campoVisible(id) { return !$(id).closest('.campo').hidden; }
 
-  // Al editar no se ven los afectados (no se editan): quedan los dos campos.
+  // Al editar quedan los dos campos: ocultar uno escondería lo ya guardado.
   function sincronizarAfectacion() {
     var c = edicion ? { ubicacion: true, cantidad: true } : camposAfectacion(elegidos('al-afectados'));
     $('al-ubicacion').closest('.campo').hidden = !c.ubicacion;
@@ -949,6 +951,7 @@
       el.hidden = editar || (el.classList.contains('inc-solo-equipo') && !veBitacora());
     });
     $('alta-como').hidden = editar || !(sesion && sesion.rol === 'SUPERVISOR');
+    if (!editar) quitarTiposViejos();
     sincronizarAfectacion();
   }
 
@@ -956,7 +959,9 @@
     var v = {};
     CAMPOS_FORM.forEach(function (c) {
       if (c[3] && !veBitacora()) return;
-      v[c[0]] = c[2] === 'check' ? ($(c[1]).checked ? '1' : '0') : c[2] === 'sugerido' ? valorSugerido(c[1]) : $(c[1]).value;
+      // Tipos en orden fijo: elegir los mismos en otro orden no es un cambio.
+      v[c[0]] = c[2] === 'check' ? ($(c[1]).checked ? '1' : '0') : c[2] === 'sugerido' ? valorSugerido(c[1])
+        : c[2] === 'tipos' ? elegidos(c[1]).sort().join(',') : $(c[1]).value;
     });
     return v;
   }
@@ -974,7 +979,23 @@
     el.value = valor;
   }
 
-  function llenarFormulario(i, bitacora) {
+  // Un tipo que ya no se ofrece (Tienda, Sistema, Servicio) pero que el
+  // incidente tiene se muestra para poder conservarlo o quitarlo; la base no
+  // deja agregarlo (sql/73). Se quita al volver al alta.
+  function ponerTipos(afectados) {
+    var sel = $('al-afectados'), tipos = (afectados || []).map(function (a) { return a.Tipo; });
+    tipos.forEach(function (t) {
+      if (!t || Array.prototype.some.call(sel.options, function (o) { return o.value === t; })) return;
+      opcion(sel, t, tipoAfectado(t));
+      sel.options[sel.options.length - 1].setAttribute('data-viejo', '1');
+    });
+    Array.prototype.forEach.call(sel.options, function (o) { o.selected = tipos.indexOf(o.value) >= 0; });
+  }
+  function quitarTiposViejos() {
+    Array.prototype.forEach.call($('al-afectados').querySelectorAll('option[data-viejo]'), function (o) { o.remove(); });
+  }
+
+  function llenarFormulario(i, bitacora, afectados) {
     var valores = {
       ESTADO: i.Estado, TIPO: i.Tipo, SEVERIDAD: i.Severidad, CATEGORIA: i.Categoria, TITULO: i.Titulo,
       DESCRIPCION: i.Descripcion, IMPACTO: i.ImpactoNegocio, APLICACION: i.Aplicacion, NOTIFICO: i.QuienNotifico,
@@ -988,6 +1009,7 @@
     };
     CAMPOS_FORM.forEach(function (c) {
       if (c[2] === 'check') { $(c[1]).checked = !!valores[c[0]]; return; }
+      if (c[2] === 'tipos') { ponerTipos(afectados); return; }
       ponerValor(c[1], valores[c[0]], c[0] === 'ESTADO' ? estadoTexto(i.Estado)
         : c[0] === 'CATEGORIA_RUTA' ? jerarquiaCategoria(i.CategoriaRuta) : null);
       if (c[2] === 'sugerido') sincronizarOtro(c[1], false);
@@ -1002,7 +1024,7 @@
     abrirAlta();
     setTimeout(function () {
       if (!edicion || edicion.id !== i.IdIncidente) return;
-      llenarFormulario(i, d.bitacora);
+      llenarFormulario(i, d.bitacora, d.afectados);
       sincronizarRestringido();
       sincronizarFin();
       if (raiz.Desplegable) Desplegable.repintar();

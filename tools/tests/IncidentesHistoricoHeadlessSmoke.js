@@ -319,8 +319,8 @@ function sonda() {
         };
         var arriba = function (id) { return Math.round($(id).closest('.campo').getBoundingClientRect().top); };
         var filaAfect = { ninguno: visibles(), misma: arriba('al-afectados') === arriba('al-ubicacion') && arriba('al-ubicacion') === arriba('al-sucursales'),
-                          uno: marcar(['CEDIS']), varios: marcar(['TIENDA', 'CEDIS']), sucursales: marcar(['SUCURSAL']) };
-        marcar(['TIENDA', 'SUCURSAL']);
+                          uno: marcar(['CEDIS']), varios: marcar(['CAD', 'CEDIS']), sucursales: marcar(['SUCURSAL']) };
+        marcar(['CAD', 'SUCURSAL']);
         apunta('filaAfectacion', filaAfect);
         $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await espera(400);
@@ -354,14 +354,20 @@ function sonda() {
                        reporteVisible: !$('al-reporte-dir').closest('.campo').hidden, ruta: $('al-ruta').value,
                        rutaTexto: $('al-ruta').options[$('al-ruta').selectedIndex].text, inicio: $('al-inicio').value,
                        afectadosOculto: document.querySelector('#inc-alta-form .inc-afectados').hidden,
-                       lugarYCantidad: [!$('al-ubicacion').closest('.campo').hidden, !$('al-sucursales').closest('.campo').hidden], boton: $('al-enviar').textContent };
+                       lugarYCantidad: [!$('al-ubicacion').closest('.campo').hidden, !$('al-sucursales').closest('.campo').hidden], boton: $('al-enviar').textContent,
+                       afectados: Array.prototype.map.call($('al-afectados').selectedOptions, function (o) { return o.value + ':' + o.textContent; }) };
         pon('al-estado', 'CANCELADO');
+        // sql/73: se quita Sistema (ya no se ofrece) y se agrega CEDIS.
+        Array.prototype.forEach.call($('al-afectados').options, function (o) { o.selected = o.value === 'SUCURSAL' || o.value === 'CEDIS'; });
+        $('al-afectados').dispatchEvent(new Event('change', { bubbles: true }));
         window.__alta = undefined;
         $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await espera(400);
         var qe = new URLSearchParams(window.__alta || '');
         editar.url = /accion=editar$/.test(window.__altaUrl || '');
         editar.envio = [qe.get('id'), qe.get('version'), qe.get('cambios')];
+        await espera(100);
+        editar.sinViejosAlVolver = Array.prototype.map.call($('al-afectados').options, function (o) { return o.value; }).indexOf('SISTEMA') < 0;
         apunta('editar', editar);
 
         // ---- notificado / enterado del capturado: se guarda al marcar
@@ -511,8 +517,8 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('V2 capturado: detalle del modulo (incidentes_detalle), no el del Excel', { texto: 'Registrado aquí INC-000007 · POS · Varia', excelPedidos: 0, abierta: true }, cp.cap);
   Check('V3 la fila del Excel con el mismo id reemplaza el panel y pide su propio detalle',
     { ubic: { n: 1, fila: 7, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 2 }, pedidos: [7], rotulo: true }, cp.excel);
-  Check('A1 alta: afectados es un selector multiple de 7 tipos (Sucursales; sin Servicio ni Sistema), con el desplegable del tablero',
-    { multiple: true, opciones: 7, montado: true, valores: ['TIENDA:Tienda', 'CITY_CLUB:City Club', 'CEDIS:CEDIS', 'CAD:CAD', 'CORPORATIVO:Corporativo', 'SUCURSAL:Sucursales', 'OTRO:Otro'] }, L.afectados);
+  Check('A1 alta: afectados es un selector multiple de 6 tipos (Sucursales primero; sin Tienda, Servicio ni Sistema), con el desplegable del tablero',
+    { multiple: true, opciones: 6, montado: true, valores: ['SUCURSAL:Sucursales', 'CITY_CLUB:City Club', 'CEDIS:CEDIS', 'CAD:CAD', 'CORPORATIVO:Corporativo', 'OTRO:Otro'] }, L.afectados);
   Check('M8 categoria: menu ancho (data-dd-completo) y ninguna opcion cortada; los demas desplegables igual',
     { clase: true, maxAncho: '560px', cortadas: 0, otroSinCambio: true }, E.rutaCompleta);
   Check('A8 alta: Que se afecto, Tienda/ubicacion y Cantidad en la misma fila; un tipo pide el lugar, varios o Sucursales la cantidad; sin tipo, los dos (lo oculto no se manda: A4)',
@@ -547,7 +553,7 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('A4 equipo: el alta manda los campos del Excel; Pendiente no exige fin; duracion a la vista; afectados por tipo',
     { finPendiente: false, dur: 'Duración: 2 h', estado: 'RESUELTO', tipo: 'MASIVO', aplicacion: 'POS', ubicacion: '', sucursales: '12',
       ivr: null, ivrCampo: false, reporte: '1', notificado: '1', inicio: '2026-12-08T08:00', fin: '2026-12-08T10:00', ocurrio: '2026-12-08T07:55', wr: '',
-      afectados: '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SUCURSAL","clave":null,"descripcion":"Sucursales"}]', titulo: '', resolutor: 'Mesa nueva', otroVisible: true }, E.alta);
+      afectados: '[{"tipo":"SUCURSAL","clave":null,"descripcion":"Sucursales"},{"tipo":"CAD","clave":null,"descripcion":"CAD"}]', titulo: '', resolutor: 'Mesa nueva', otroVisible: true }, E.alta);
   Check('A5 detalle tras el alta: titulo de aplicacion · ubicacion, bitacora del equipo, duracion',
     { titulo: 'INC-000007 · POS · Varias sucursales', bitacora: true, duracion: true }, E.altaDetalle);
   Check('S1 la tabla desplaza dentro de su caja (cabe en la ventana, encabezado fijo); el paginador va fuera, despues',
@@ -567,9 +573,9 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { notificado: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
   Check('M1 categoria = hojas del catalogo de iniciativas, pedidas solo en la primera carga; se ve la jerarquia (o solo la hoja si es larga), se guarda la ruta',
     [true, false, ['POS › Cobro › Falla', 'Red › Enlace › Caido', 'Cobro con tarjeta', 'Sistemas Comerciales y Operacion de Tiendas › Punto de Venta Corporativo › Falla'], ['/POS/Cobro/Falla', '/Red/Enlace/Caido', '/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta'], true], E.rutas);
-  Check('M2 editar: el formulario del alta con lo guardado (valor fuera del catalogo se conserva), sin afectados; viaja solo lo cambiado',
-    { titulo: 'Editar INC-000007', estado: 'RESUELTO', reporte: true, reporteVisible: true, ruta: '/Ruta/Vieja', rutaTexto: 'Ruta › Vieja', inicio: '2026-12-08T08:00', afectadosOculto: true, lugarYCantidad: [true, true], boton: 'Guardar cambios',
-      url: true, envio: ['7', '00000000000007D1', '{"ESTADO":"CANCELADO"}'] }, E.editar);
+  Check('M2 editar: el formulario del alta con lo guardado (valor fuera del catalogo se conserva), con afectados (el tipo viejo a la vista); viaja solo lo cambiado; al volver al alta el viejo se va',
+    { titulo: 'Editar INC-000007', estado: 'RESUELTO', reporte: true, reporteVisible: true, ruta: '/Ruta/Vieja', rutaTexto: 'Ruta › Vieja', inicio: '2026-12-08T08:00', afectadosOculto: false, lugarYCantidad: [true, true], boton: 'Guardar cambios',
+      afectados: ['SUCURSAL:Sucursales', 'SISTEMA:Sistema'], url: true, envio: ['7', '00000000000007D1', '{"ESTADO":"CANCELADO","AFECTADOS":"CEDIS,SUCURSAL"}'], sinViejosAlVolver: true }, E.editar);
   Check('M7 detalle del capturado: "Reporte a Dirección" Sí con quien', true, E.reporteDetalle);
   Check('M3 notificado del capturado: casilla del equipo, se guarda al marcar', [true, true, 'SITIO', '7', '1'], E.notificar);
   var he = E.editarExcel || {};

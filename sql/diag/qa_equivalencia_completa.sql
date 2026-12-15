@@ -1,7 +1,7 @@
 /* =====================================================================================
    qa_equivalencia_completa.sql  -  SOLO LECTURA.  Base: Tickets_Proactivanet
    Compara la lectura SLOT ORIGINAL de Experiencia contra COMPLETA (prototipo
-   aislado: Claude outputs/prototipo_slot/ExperienciaSlotPrototipo.cs,
+   aislado, historial git 8eb0059: Claude outputs/prototipo_slot/ExperienciaSlotPrototipo.cs,
    LecturaCompleta), con los TEXTOS EXACTOS que mandaria C# (sin parametros,
    como un lote suelto):
 
