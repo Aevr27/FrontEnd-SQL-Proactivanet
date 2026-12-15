@@ -354,14 +354,20 @@ function sonda() {
                        reporteVisible: !$('al-reporte-dir').closest('.campo').hidden, ruta: $('al-ruta').value,
                        rutaTexto: $('al-ruta').options[$('al-ruta').selectedIndex].text, inicio: $('al-inicio').value,
                        afectadosOculto: document.querySelector('#inc-alta-form .inc-afectados').hidden,
-                       lugarYCantidad: [!$('al-ubicacion').closest('.campo').hidden, !$('al-sucursales').closest('.campo').hidden], boton: $('al-enviar').textContent };
+                       lugarYCantidad: [!$('al-ubicacion').closest('.campo').hidden, !$('al-sucursales').closest('.campo').hidden], boton: $('al-enviar').textContent,
+                       afectados: Array.prototype.map.call($('al-afectados').selectedOptions, function (o) { return o.value + ':' + o.textContent; }) };
         pon('al-estado', 'CANCELADO');
+        // sql/73: se quita Sistema (ya no se ofrece) y se agrega CEDIS.
+        Array.prototype.forEach.call($('al-afectados').options, function (o) { o.selected = o.value === 'SUCURSAL' || o.value === 'CEDIS'; });
+        $('al-afectados').dispatchEvent(new Event('change', { bubbles: true }));
         window.__alta = undefined;
         $('alta-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await espera(400);
         var qe = new URLSearchParams(window.__alta || '');
         editar.url = /accion=editar$/.test(window.__altaUrl || '');
         editar.envio = [qe.get('id'), qe.get('version'), qe.get('cambios')];
+        await espera(100);
+        editar.sinViejosAlVolver = Array.prototype.map.call($('al-afectados').options, function (o) { return o.value; }).indexOf('SISTEMA') < 0;
         apunta('editar', editar);
 
         // ---- notificado / enterado del capturado: se guarda al marcar
@@ -567,9 +573,9 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('U2 supervisor: lo llenado a mano en campos ocultos no se envia', { notificado: '', obs: '', restringido: '0', aplicacion: 'POS' }, U.altaSupEnvio);
   Check('M1 categoria = hojas del catalogo de iniciativas, pedidas solo en la primera carga; se ve la jerarquia (o solo la hoja si es larga), se guarda la ruta',
     [true, false, ['POS › Cobro › Falla', 'Red › Enlace › Caido', 'Cobro con tarjeta', 'Sistemas Comerciales y Operacion de Tiendas › Punto de Venta Corporativo › Falla'], ['/POS/Cobro/Falla', '/Red/Enlace/Caido', '/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta'], true], E.rutas);
-  Check('M2 editar: el formulario del alta con lo guardado (valor fuera del catalogo se conserva), sin afectados; viaja solo lo cambiado',
-    { titulo: 'Editar INC-000007', estado: 'RESUELTO', reporte: true, reporteVisible: true, ruta: '/Ruta/Vieja', rutaTexto: 'Ruta › Vieja', inicio: '2026-12-08T08:00', afectadosOculto: true, lugarYCantidad: [true, true], boton: 'Guardar cambios',
-      url: true, envio: ['7', '00000000000007D1', '{"ESTADO":"CANCELADO"}'] }, E.editar);
+  Check('M2 editar: el formulario del alta con lo guardado (valor fuera del catalogo se conserva), con afectados (el tipo viejo a la vista); viaja solo lo cambiado; al volver al alta el viejo se va',
+    { titulo: 'Editar INC-000007', estado: 'RESUELTO', reporte: true, reporteVisible: true, ruta: '/Ruta/Vieja', rutaTexto: 'Ruta › Vieja', inicio: '2026-12-08T08:00', afectadosOculto: false, lugarYCantidad: [true, true], boton: 'Guardar cambios',
+      afectados: ['SUCURSAL:Sucursales', 'SISTEMA:Sistema'], url: true, envio: ['7', '00000000000007D1', '{"ESTADO":"CANCELADO","AFECTADOS":"CEDIS,SUCURSAL"}'], sinViejosAlVolver: true }, E.editar);
   Check('M7 detalle del capturado: "Reporte a Dirección" Sí con quien', true, E.reporteDetalle);
   Check('M3 notificado del capturado: casilla del equipo, se guarda al marcar', [true, true, 'SITIO', '7', '1'], E.notificar);
   var he = E.editarExcel || {};

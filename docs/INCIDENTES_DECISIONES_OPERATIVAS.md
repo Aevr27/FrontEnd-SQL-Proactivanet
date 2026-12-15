@@ -240,9 +240,9 @@ del impacto y afectados opcionales.
 ## E. Afectados
 
 **E1. ¿Se pueden agregar y retirar afectados después del registro? ¿Quién?**
-- Afecta: procedimiento nuevo; `inc.IncidenteAfectado` ya tiene `RetiradoPor`/`RetiradoUtc`.
+- Afecta: `inc.usp_Incidente_Editar`; `inc.IncidenteAfectado` ya tiene `RetiradoPor`/`RetiradoUtc`.
 - Bloquea: Puede esperar.
-- Respuesta: PENDIENTE DE DEFINIR
+- Respuesta (usuario, 2026-12-15): sí, al editar el incidente y los mismos que lo editan (campo `AFECTADOS`, sql/73). Quitar un tipo lo retira, no lo borra. Tienda, Sistema y Servicio se conservan o se quitan, no se agregan. sql/73 está escrita y probada solo en LocalDB.
 
 **E2. ¿Basta la captura libre (tipo + clave + texto), o hay que validar contra un catálogo de tiendas, CEDIS, sistemas y servicios?**
 - Por qué importa: en este repositorio no hay un catálogo autoritativo de tiendas ni de CEDIS. Validar exige decidir cuál es la fuente.
@@ -253,7 +253,7 @@ del impacto y afectados opcionales.
 **E3. ¿Los tipos de afectado son los correctos?** (Tienda, City Club, CEDIS, CAD, Corporativo, Sistema, Servicio, Otro).
 - Afecta: `CK_IncidenteAfectado_Tipo` (cambio de esquema), `IncidentesContrato.TiposAfectado`.
 - Bloquea: Puede esperar.
-- Respuesta (usuario, 2026-12-14): el formulario deja de ofrecer Sistema y Servicio y ofrece Sucursales (`SUCURSAL`, sql/72). Lo ya guardado como Sistema o Servicio se conserva y se sigue mostrando.
+- Respuesta (usuario, 2026-12-14): el formulario deja de ofrecer Sistema y Servicio y ofrece Sucursales (`SUCURSAL`, sql/72). Lo ya guardado como Sistema o Servicio se conserva y se sigue mostrando. 2026-12-15: tampoco se ofrece Tienda y Sucursales va primero; lo ya guardado con Tienda se conserva.
 
 ## F. Bitácora y auditoría
 

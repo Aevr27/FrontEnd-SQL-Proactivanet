@@ -41,6 +41,12 @@
 //       el sitio ya no acepta SISTEMA ni SERVICIO, guarda Sucursales y el
 //       detalle lo devuelve; lo ya guardado como SISTEMA sigue valido; 72R
 //       con Sucursales guardadas se niega.
+//   F   sql/73: afectados al editar; sin 72 o sin 73 se niega; ida y vuelta
+//       73/73R; quitar retira (no borra), agregar inserta, los viejos se
+//       conservan o se quitan pero no se agregan (51624), el mismo conjunto
+//       en otro orden no es cambio (51608), mismos permisos que editar,
+//       version vieja 51607; queda en la linea de tiempo; el sitio normaliza
+//       y rechaza un tipo desconocido; 73R deja los afectados como estan.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo:
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -678,6 +684,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         var afectadosAntes = Uno("SELECT COUNT(*) FROM inc.IncidenteAfectado");
         try { altaSitio(conSucursal); Check("A sin 72 la base rechaza Sucursales (51624) y no guarda nada", "51624/" + afectadosAntes, "sin error"); }
         catch (SqlException ex) { Check("A sin 72 la base rechaza Sucursales (51624) y no guarda nada", "51624/" + afectadosAntes, ex.Number + "/" + Uno("SELECT COUNT(*) FROM inc.IncidenteAfectado")); }
+        Check("F 73 sin 72 se niega", true, Script("73_incidentes_editar_afectados.sql").StartsWith("50000:Migracion 73: falta sql/72"));
         Check("A 72", "sin error", Script("72_incidentes_afectado_sucursal.sql"));
         Check("A 72 otra vez se niega", true, Script("72_incidentes_afectado_sucursal.sql").StartsWith("50000:Migracion 72:"));
         Check("A 72R recien aplicada", "sin error", Script("72_incidentes_afectado_sucursal_rollback.sql"));
@@ -686,7 +693,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("A 72 de nuevo", "sin error", Script("72_incidentes_afectado_sucursal.sql"));
         var conSuc = altaSitio(conSucursal);
         var detSuc = IncidentesQueries.Detalle(Coord, conSuc.IdIncidente);
-        Check("A Sucursales se guarda y el detalle la devuelve", "SUCURSAL:Sucursales,TIENDA:Tienda",
+        Check("A Sucursales se guarda y el detalle la devuelve", "CEDIS:CEDIS,SUCURSAL:Sucursales",
               string.Join(",", ((List<Dictionary<string, object>>)detSuc["afectados"]).Select(a => a["Tipo"] + ":" + a["Descripcion"]).OrderBy(x => x)));
         Exec(Base, "INSERT inc.IncidenteAfectado (IdIncidente, Tipo, Descripcion, AgregadoPor) VALUES (" + conSuc.IdIncidente + ", 'SISTEMA', N'Sistema', N'prueba');");
         Check("A lo guardado como SISTEMA sigue valido y se lee", "3/1",
@@ -695,5 +702,51 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("A 72R con Sucursales guardadas se niega y no toca nada", "True/1",
               Script("72_incidentes_afectado_sucursal_rollback.sql").StartsWith("50000:Rollback 72: 1 afectados ya son SUCURSAL") + "/" +
               Uno("SELECT COUNT(*) FROM sys.check_constraints WHERE name = N'CK_IncidenteAfectado_Tipo' AND definition LIKE N'%SUCURSAL%'"));
+
+        // ---- F sql/73: afectados al editar
+        const string M73 = "73_incidentes_editar_afectados.sql", R73 = "73_incidentes_editar_afectados_rollback.sql";
+        var idF = conSuc.IdIncidente;
+        Func<string> vig = () => Uno("SELECT ISNULL(STRING_AGG(Tipo, ',') WITHIN GROUP (ORDER BY Tipo), '-') FROM inc.IncidenteAfectado WHERE IdIncidente = " + idF + " AND RetiradoUtc IS NULL");
+        Check("F 73R sin 73 se niega", true, Script(R73).StartsWith("50000:Rollback 73: inc.usp_Incidente_Editar no esta como la deja sql/73"));
+        Check("F sin 73 la base no acepta AFECTADOS (51661)", "51661/CEDIS,SISTEMA,SUCURSAL", Editar(Coord, idF, "AFECTADOS", "CEDIS") + "/" + vig());
+        Check("F 73", "sin error", Script(M73));
+        Check("F 73 otra vez se niega", true, Script(M73).StartsWith("50000:Migracion 73: inc.usp_Incidente_Editar no esta como la deja sql/70"));
+        Check("F 73R recien aplicada", "sin error", Script(R73));
+        Check("F 73 de nuevo", "sin error", Script(M73));
+        var filasAntes = int.Parse(Uno("SELECT COUNT(*) FROM inc.IncidenteAfectado WHERE IdIncidente = " + idF));
+        string errSitio = "sin error";
+        try { IncidentesAlmacen.Editar(Coord, idF, VersionDe(idF), IncidentesContrato.CambiosIncidente("{\"afectados\":\" cad, sucursal ,SISTEMA,cad\"}")); }
+        catch (Exception ex) { errSitio = ex.Message; }
+        Check("F el sitio: quitar retira, agregar inserta, el viejo se conserva", "sin error/CAD,SISTEMA,SUCURSAL/1/" + (filasAntes + 1),
+              errSitio + "/" + vig() + "/" + Uno("SELECT COUNT(*) FROM inc.IncidenteAfectado WHERE IdIncidente = " + idF + " AND Tipo = 'CEDIS' AND RetiradoPor = N'" + Coord + "' AND RetiradoUtc IS NOT NULL") + "/" +
+              Uno("SELECT COUNT(*) FROM inc.IncidenteAfectado WHERE IdIncidente = " + idF));
+        Check("F ... queda en la linea de tiempo y el detalle trae solo los vigentes", "Editado: afectados/3",
+              Uno("SELECT TOP (1) Detalle FROM inc.IncidenteEvento WHERE IdIncidente = " + idF + " AND Evento = 'ACTUALIZADO' ORDER BY IdEvento DESC") + "/" +
+              ((List<Dictionary<string, object>>)IncidentesQueries.Detalle(Coord, idF)["afectados"]).Count);
+        Check("F el sitio rechaza un tipo desconocido", "400", Estado400(() => IncidentesContrato.CambiosIncidente("{\"AFECTADOS\":\"CEDIS,PLANETA\"}")));
+        Check("F agregar Tienda (ya no se ofrece) = 51624 y nada cambia", "51624/CAD,SISTEMA,SUCURSAL", Editar(Coord, idF, "AFECTADOS", "CAD,SISTEMA,SUCURSAL,TIENDA") + "/" + vig());
+        Check("F agregar Servicio tampoco", "51624", Editar(Coord, idF, "AFECTADOS", "SERVICIO"));
+        Check("F el mismo conjunto en otro orden no es cambio (51608)", "51608", Editar(Coord, idF, "AFECTADOS", "SUCURSAL,SISTEMA,CAD"));
+        Check("F LECTOR no edita afectados", "51601/CAD,SISTEMA,SUCURSAL", Editar(Lector, idF, "AFECTADOS", "CAD") + "/" + vig());
+        Check("F supervisor no edita un registro del equipo", "51601", Editar(Sup, idF, "AFECTADOS", "CAD"));
+        Check("F RESPONDEDOR sin participar no edita", "51601", Editar(Resp, idF, "AFECTADOS", "CAD"));
+        var versionVieja = VersionDe(idF);
+        Check("F quitar el viejo lo retira y no se puede volver a poner", "ok/CAD,SUCURSAL/51624",
+              Editar(Coord, idF, "AFECTADOS", "CAD,SUCURSAL") + "/" + vig() + "/" + Editar(Coord, idF, "AFECTADOS", "CAD,SISTEMA,SUCURSAL"));
+        Check("F version vieja = 51607", "51607", Editar(Coord, idF, versionVieja, "AFECTADOS", "CAD"));
+        Check("F volver a poner un tipo retirado agrega otra fila", "ok/CAD,CEDIS,SUCURSAL/2",
+              Editar(Admin, idF, "AFECTADOS", "CAD,CEDIS,SUCURSAL") + "/" + vig() + "/" + Uno("SELECT COUNT(*) FROM inc.IncidenteAfectado WHERE IdIncidente = " + idF + " AND Tipo = 'CEDIS'"));
+        Check("F con otros campos a la vez", "ok/OTRO/Lugar F", Editar(Coord, idF, "AFECTADOS", "otro", "UBICACION", "Lugar F") + "/" + vig() + "/" +
+              Uno("SELECT Ubicacion FROM inc.Incidente WHERE IdIncidente = " + idF));
+        Check("F vacio = ninguno", "ok/-", Editar(Coord, idF, "AFECTADOS", null) + "/" + vig());
+        Check("F 73R con afectados editados: vuelve y los deja como estan", "sin error/-/51661",
+              Script(R73) + "/" + vig() + "/" + Editar(Coord, idF, "AFECTADOS", "CAD"));
+        Check("F 73 al final", "sin error", Script(M73));
+    }
+
+    static string Estado400(Action a)
+    {
+        try { a(); return "sin error"; }
+        catch (IncidentesError ex) { return Convert.ToString(ex.Estado, CultureInfo.InvariantCulture); }
     }
 }
