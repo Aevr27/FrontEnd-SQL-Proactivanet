@@ -47,6 +47,9 @@
 //       en otro orden no es cambio (51608), mismos permisos que editar,
 //       version vieja 51607; queda en la linea de tiempo; el sitio normaliza
 //       y rechaza un tipo desconocido; 73R deja los afectados como estan.
+//   L   sql/74: la lista trae ReporteDireccion para resaltar; sin 69 como
+//       la deja (huella) se niega; ida y vuelta 74/74R; la marca llega al
+//       equipo y a LECTOR; el Excel nunca la trae.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo:
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -321,18 +324,33 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         var t = Resultado.Tables[0];
         return t.Rows.Count == 0 ? "-" : "E" + t.Rows[0]["PuedeEditar"];
     }
-    // Lista unica: "C<id>:<Estado>" / "X<id>:<Estado>:<Editado>".
-    static string Lista(string actor)
+    static string LlamarLista(string actor)
     {
-        var r = Llamar("inc.usp_Historico_Listar", delegate (SqlCommand c)
+        return Llamar("inc.usp_Historico_Listar", delegate (SqlCommand c)
         {
             Texto(c, "@Actor", actor);
             P(c, "@Desde", SqlDbType.Date, new DateTime(2025, 12, 15)); P(c, "@Hasta", SqlDbType.Date, new DateTime(2026, 12, 14));
             Texto(c, "@Texto", null); P(c, "@Pagina", SqlDbType.Int, 1); P(c, "@OffsetMin", SqlDbType.Int, -360);
         });
+    }
+    // Lista unica: "C<id>:<Estado>" / "X<id>:<Estado>:<Editado>".
+    static string Lista(string actor)
+    {
+        var r = LlamarLista(actor);
         if (r != "ok") return r;
         return string.Join(",", Resultado.Tables[0].Rows.Cast<DataRow>().OrderBy(x => (bool)x["Captura"] ? 0 : 1).ThenBy(x => (int)x["IncidenteId"])
             .Select(x => ((bool)x["Captura"] ? "C" : "X") + x["IncidenteId"] + ":" + x["Estado"] + ((bool)x["Captura"] ? "" : ":" + ((bool)x["Editado"] ? "1" : "0"))));
+    }
+    // Filas con ReporteDireccion = 1 ("C<id>" / "X<id>"), "-" ninguna.
+    static string ListaDireccion(string actor)
+    {
+        var r = LlamarLista(actor);
+        if (r != "ok") return r;
+        var t = Resultado.Tables[0];
+        if (!t.Columns.Contains("ReporteDireccion")) return "sin columna";
+        var s = string.Join(",", t.Rows.Cast<DataRow>().Where(x => (bool)x["ReporteDireccion"])
+            .Select(x => ((bool)x["Captura"] ? "C" : "X") + x["IncidenteId"]));
+        return s.Length == 0 ? "-" : s;
     }
     static string ActivosSitio(string actor)
     {
@@ -742,6 +760,22 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("F 73R con afectados editados: vuelve y los deja como estan", "sin error/-/51661",
               Script(R73) + "/" + vig() + "/" + Editar(Coord, idF, "AFECTADOS", "CAD"));
         Check("F 73 al final", "sin error", Script(M73));
+
+        // ---- L sql/74: resaltado de "Se reporta a Direccion" en la lista
+        const string M74 = "74_incidentes_lista_reporte_direccion.sql", R74 = "74_incidentes_lista_reporte_direccion_rollback.sql";
+        Check("L 74R sin 74 se niega", true, Script(R74).StartsWith("50000:Rollback 74: inc.usp_Historico_Listar no esta como la deja sql/74"));
+        Check("L sin 74 la lista no trae la marca", "sin columna", ListaDireccion(Coord));
+        Check("L marcar al editar", "ok", Editar(Coord, idF, "REPORTE_DIRECCION", "1"));
+        Check("L 74", "sin error", Script(M74));
+        Check("L 74 otra vez se niega", true, Script(M74).StartsWith("50000:Migracion 74: inc.usp_Historico_Listar no esta como la deja sql/69"));
+        Check("L 74R recien aplicada", "sin error/sin columna", Script(R74) + "/" + ListaDireccion(Coord));
+        Check("L 74 de nuevo", "sin error", Script(M74));
+        var marcados = Uno("SELECT ISNULL(STRING_AGG(CONCAT('C', IdIncidente), ','), '-') FROM inc.IncidenteBitacora WHERE ReporteDireccion = 1");
+        Check("L la lista del equipo trae solo los marcados", true, ListaDireccion(Coord).Split(',').OrderBy(x => x).SequenceEqual(marcados.Split(',').OrderBy(x => x)));
+        Check("L ... y LECTOR tambien los ve resaltados", true, ListaDireccion(Lector).Split(',').Contains("C" + idF));
+        Check("L el Excel nunca viene marcado", false, ListaDireccion(Coord).Split(',').Any(x => x.StartsWith("X")));
+        Check("L quitar la marca quita el resaltado", "ok/False", Editar(Coord, idF, "REPORTE_DIRECCION", "0") + "/" + ListaDireccion(Lector).Split(',').Contains("C" + idF));
+        Check("L las demas columnas siguen igual", true, Lista(Coord).Contains("C" + idF + ":"));
     }
 
     static string Estado400(Action a)
