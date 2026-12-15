@@ -56,7 +56,7 @@ KPIs del histórico, tiempos medios, rediseñar el módulo.
   - `6e5a1f8` fase 1 del módulo (sql/51, handlers, página) detrás de
     `IncidentesHabilitado`.
   - `58992e5` formulario de alta.
-  - `bae9c3a` `sql/diag_crit_historico.sql` (diagnóstico de crit, solo lectura).
+  - `bae9c3a` `sql/diag/diag_crit_historico.sql` (diagnóstico de crit, solo lectura).
   - `5c60fc2` `sql/52` + rollback, `App_Code/OcultarClaves.cs`, pruebas de
     paridad e integración. **Solo SQL y la clase de tapado; ningún handler ni
     interfaz.**

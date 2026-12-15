@@ -430,8 +430,8 @@ public static partial class ExperienciaQueries
     // ACOPLAMIENTO: las mismas copias que LECTURA_SLOT_CAT, mas el WHERE de
     // vw_TicketsMesBase y las condiciones de tipo de vw_TBMesCAT. Si cambian,
     // cambiar esto y volver a correr qa_equivalencia_ti_a_ti.sql (P2).
-    // Claude outputs/prototipo_resumen comprueba que el texto sigue siendo el
-    // mismo que lleva ese script.
+    // El prototipo que comprobaba que el texto sigue siendo el mismo que lleva
+    // ese script salio del repo; esta en el historial de git (8eb0059, Claude outputs/prototipo_resumen).
     private const string LECTURA_COMBINADA =
         "SELECT EsMes = GROUPING(g.Slot), Periodo = CASE WHEN GROUPING(g.Slot) = 0 THEN g.Slot ELSE g.Mes END, Llave = g.Llave, " +
         "       Inc = SUM(g.Inc), SorInc = SUM(g.SorInc), Pet = SUM(g.Pet), SorPet = SUM(g.SorPet), Total = SUM(g.Total) " +

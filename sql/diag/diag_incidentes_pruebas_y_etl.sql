@@ -1,5 +1,5 @@
 /* =========================================================================
-   sql/diag_incidentes_pruebas_y_etl.sql - SOLO LECTURA. No escribe nada.
+   sql/diag/diag_incidentes_pruebas_y_etl.sql - SOLO LECTURA. No escribe nada.
 
    Dos preguntas antes de limpiar o de editar el historico:
      A. Que incidentes se registraron en el sitio (inc.*) y cuales hoy, con

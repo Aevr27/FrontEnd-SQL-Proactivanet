@@ -1,5 +1,5 @@
 /* =====================================================================================
-   50_experiencia_resumen_volumen_rollback.sql - GENERADO (Claude outputs/prototipo_resumen).
+   50_experiencia_resumen_volumen_rollback.sql - GENERADO (prototipo_resumen, historial git 8eb0059).
    NO APLICADO. Quita TODO lo de 50_experiencia_resumen_volumen.sql y nada mas: no toca
    dbo.Tickets ni ningun objeto existente. El sitio, sin usp_Exp_ResumenVigente, lee
    en vivo (el procedimiento no existe: error 2812). Se puede correr dos veces.

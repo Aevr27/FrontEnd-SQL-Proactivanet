@@ -5,7 +5,7 @@
    ESTADO: PROPUESTA PARA REVISION. NO EJECUTADA EN QA NI EN PRODUCCION.
    Solo se corrio en bases DESECHABLES de LocalDB (GestionAdminPrueba_*):
    tools/tests/AutorizacionCentralSqlLocalDbSmoke.cs. Antes de aplicarla,
-   correr sql/diag_autorizacion_central.sql en QA (solo lectura).
+   correr sql/diag/diag_autorizacion_central.sql en QA (solo lectura).
 
    ORDEN Y DEPENDENCIAS (docs/AUTORIZACION_CENTRAL.md)
      53 no depende de 49, 51 ni 52. 54 (Incidentes al modelo central) exige
