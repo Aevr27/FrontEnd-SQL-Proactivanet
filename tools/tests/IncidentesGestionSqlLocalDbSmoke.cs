@@ -669,8 +669,8 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
                 default: return null;
             }
         }));
-        const string conSucursal = "[{\"tipo\":\"TIENDA\",\"clave\":null,\"descripcion\":\"Tienda\"},{\"tipo\":\"SUCURSAL\",\"clave\":null,\"descripcion\":\"Sucursales\"}]";
-        foreach (var viejo in new[] { "SISTEMA", "SERVICIO" })
+        const string conSucursal = "[{\"tipo\":\"CEDIS\",\"clave\":null,\"descripcion\":\"CEDIS\"},{\"tipo\":\"SUCURSAL\",\"clave\":null,\"descripcion\":\"Sucursales\"}]";
+        foreach (var viejo in new[] { "SISTEMA", "SERVICIO", "TIENDA" })
         {
             try { altaSitio("[{\"tipo\":\"" + viejo + "\",\"clave\":null,\"descripcion\":\"x\"}]"); Check("A el sitio rechaza " + viejo, "400", "sin error"); }
             catch (IncidentesError ex) { Check("A el sitio rechaza " + viejo, "400", ex.Estado); }

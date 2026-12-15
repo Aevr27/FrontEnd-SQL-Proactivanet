@@ -231,20 +231,22 @@ public static class IncidentesAccesoSmoke
         var ok = new Dictionary<string, string>
         {
             { "token", Guid.NewGuid().ToString() }, { "titulo", " Caida " }, { "severidad", "sev1" }, { "categoria", "red" },
-            { "afectados", "[{\"tipo\":\"tienda\",\"clave\":\"t100\",\"descripcion\":\"Tienda 100\"},{\"tipo\":\"CEDIS\",\"descripcion\":\"CEDIS norte\"}]" },
+            { "afectados", "[{\"tipo\":\"sucursal\",\"clave\":\"t100\",\"descripcion\":\"Tienda 100\"},{\"tipo\":\"CEDIS\",\"descripcion\":\"CEDIS norte\"}]" },
             { "inicio_impacto", "2026-01-01T08:30" }, { "restringido", "1" }, { "aplicacion", " POS " },
         };
         var s = IncidentesContrato.Crear(Campos(ok));
-        Check("V alta valida normaliza", "Caida/SEV1/RED/True/2/TIENDA:T100/2026-01-01T14:30:00",
+        Check("V alta valida normaliza", "Caida/SEV1/RED/True/2/SUCURSAL:T100/2026-01-01T14:30:00",
               s.Titulo + "/" + s.Severidad + "/" + s.Categoria + "/" + s.Restringido + "/" + s.Afectados.Count + "/" + s.Afectados[0].Tipo + ":" + s.Afectados[0].Clave + "/" + s.InicioImpactoUtc.Value.ToString("s"));
         foreach (var cambio in new[] {
             new[] { "token", "" }, new[] { "token", Guid.Empty.ToString() }, new[] { "token", "abc" },
             new[] { "titulo", new string('x', 201) }, new[] { "severidad", "SEV" }, new[] { "categoria", "red-x" },
             new[] { "descripcion", new string('x', 4001) }, new[] { "impacto", new string('x', 1001) }, new[] { "inicio_impacto", "ayer" },
             new[] { "afectados", "{}" }, new[] { "afectados", "[1]" }, new[] { "afectados", "no json" },
-            new[] { "afectados", "[{\"tipo\":\"PLANETA\",\"descripcion\":\"x\"}]" }, new[] { "afectados", "[{\"tipo\":\"TIENDA\"}]" },
-            new[] { "afectados", "[{\"tipo\":\"TIENDA\",\"clave\":5,\"descripcion\":\"x\"}]" },
-            new[] { "afectados", "[{\"tipo\":\"TIENDA\",\"clave\":\"a\",\"descripcion\":\"x\"},{\"tipo\":\"tienda\",\"clave\":\"A\",\"descripcion\":\"y\"}]" },
+            new[] { "afectados", "[{\"tipo\":\"PLANETA\",\"descripcion\":\"x\"}]" }, new[] { "afectados", "[{\"tipo\":\"CEDIS\"}]" },
+            // Tienda ya no se ofrece (2026-12-15): lo guardado se conserva, uno nuevo es 400.
+            new[] { "afectados", "[{\"tipo\":\"TIENDA\",\"descripcion\":\"Tienda\"}]" },
+            new[] { "afectados", "[{\"tipo\":\"CEDIS\",\"clave\":5,\"descripcion\":\"x\"}]" },
+            new[] { "afectados", "[{\"tipo\":\"CEDIS\",\"clave\":\"a\",\"descripcion\":\"x\"},{\"tipo\":\"cedis\",\"clave\":\"A\",\"descripcion\":\"y\"}]" },
             new[] { "afectados", "[" + string.Join(",", Enumerable.Repeat("{\"tipo\":\"OTRO\",\"descripcion\":\"x\"}", 201)) + "]" },
             // Campos del Excel (sql/59)
             new[] { "aplicacion", " " }, new[] { "aplicacion", new string('x', 121) }, new[] { "inicio_impacto", "" },

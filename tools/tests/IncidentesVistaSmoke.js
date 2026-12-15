@@ -58,12 +58,12 @@ check('uuid no altera los bytes de entrada', 0, entrada[6]);
 check('afectados sin filas', '', V.afectadosJson([]));
 check('afectados: un tipo, sin clave, con su nombre como descripcion (la base la exige)', '[{"tipo":"CEDIS","clave":null,"descripcion":"CEDIS"}]',
   V.afectadosJson(['CEDIS']));
-check('afectados: varios tipos en orden; repetidos y desconocidos fuera', '[{"tipo":"TIENDA","clave":null,"descripcion":"Tienda"},{"tipo":"SUCURSAL","clave":null,"descripcion":"Sucursales"}]',
-  V.afectadosJson(['TIENDA', 'NADA', 'SUCURSAL', 'TIENDA']));
+check('afectados: varios tipos en orden; repetidos y desconocidos fuera', '[{"tipo":"CAD","clave":null,"descripcion":"CAD"},{"tipo":"SUCURSAL","clave":null,"descripcion":"Sucursales"}]',
+  V.afectadosJson(['CAD', 'NADA', 'SUCURSAL', 'CAD']));
 // Ya no se ofrecen, pero lo guardado con ellos se sigue rotulando.
-check('afectados: Servicio y Sistema no se envian', '', V.afectadosJson(['SISTEMA', 'SERVICIO']));
-check('afectados: se ofrecen 7 tipos, sin Servicio ni Sistema', ['TIENDA', 'CITY_CLUB', 'CEDIS', 'CAD', 'CORPORATIVO', 'SUCURSAL', 'OTRO'], V.TIPOS_AFECTADO_ALTA);
-check('afectados: rotulos de lo guardado', ['Sucursales', 'Sistema', 'Servicio'], ['SUCURSAL', 'SISTEMA', 'SERVICIO'].map(V.tipoAfectado));
+check('afectados: Servicio, Sistema y Tienda no se envian', '', V.afectadosJson(['SISTEMA', 'SERVICIO', 'TIENDA']));
+check('afectados: se ofrecen 6 tipos, Sucursales primero, sin Tienda, Servicio ni Sistema', ['SUCURSAL', 'CITY_CLUB', 'CEDIS', 'CAD', 'CORPORATIVO', 'OTRO'], V.TIPOS_AFECTADO_ALTA);
+check('afectados: rotulos de lo guardado', ['Sucursales', 'Sistema', 'Servicio', 'Tienda'], ['SUCURSAL', 'SISTEMA', 'SERVICIO', 'TIENDA'].map(V.tipoAfectado));
 check('categoria corta: jerarquia', 'POS › Cobro › Falla', V.rotuloCategoria('/POS/Cobro/Falla', ['/POS/Cobro/Falla']));
 check('categoria larga: solo la hoja', 'Cobro con tarjeta',
   V.rotuloCategoria('/Sistemas Comerciales y Operacion de Tiendas/Punto de Venta Corporativo/Cobro con tarjeta', []));
@@ -73,7 +73,7 @@ check('categoria larga con la hoja repetida en otra rama: jerarquia', 'Sistemas 
 check('categoria: texto que no es ruta (Excel) y vacio quedan igual', ['Caida de POS', ''], [V.rotuloCategoria('Caida de POS'), V.rotuloCategoria(null)]);
 check('categoria: jerarquia completa para el detalle', 'A › B', V.jerarquiaCategoria('/A//B/'));
 check('afectacion: sin tipo, uno, varios, Sucursales', [{ ubicacion: true, cantidad: true }, { ubicacion: true, cantidad: false }, { ubicacion: false, cantidad: true }, { ubicacion: false, cantidad: true }],
-  [[], ['CEDIS'], ['TIENDA', 'CAD'], ['SUCURSAL']].map(V.camposAfectacion));
+  [[], ['CEDIS'], ['CEDIS', 'CAD'], ['SUCURSAL']].map(V.camposAfectacion));
 // Edicion del Excel: listas con lo que ya conoce la pagina.
 const F = { rutas: ['/POS/Cobro/Falla'], sugerencias: { APLICACION: ['POS', 'pos', 'SAP'], CATEGORIA: ['Red'] }, periodo: { tipo: [{ Valor: 'masivo', N: 2 }, { Valor: 'Especial', N: 1 }], severidad: [{ Valor: 'S1', N: 4 }] } };
 check('lista Excel: tipo fijo + periodo, sin repetidos', ['Masivo', 'Puntual', 'Informativo', 'Especial'], V.opcionesListaHistorico('TIPO', 'Puntual', F).map(o => o[0]));

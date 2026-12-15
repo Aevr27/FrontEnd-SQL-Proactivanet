@@ -39,14 +39,14 @@
     ABIERTO: 'En curso', EN_ATENCION: 'En curso', MITIGADO: 'En monitoreo',
     RESUELTO: 'Resuelto', CERRADO: 'Resuelto', CANCELADO: 'Cancelado',
   };
-  // Rotulos de todo lo que puede estar guardado. SISTEMA y SERVICIO ya no se
-  // ofrecen (usuario, 2026-12-14) pero hay registros que los tienen;
-  // SUCURSAL necesita sql/72 (sin ella la base la rechaza, 51624).
+  // Rotulos de todo lo que puede estar guardado. SISTEMA y SERVICIO (usuario,
+  // 2026-12-14) y TIENDA (2026-12-15) ya no se ofrecen pero hay registros que
+  // los tienen; SUCURSAL necesita sql/72 (sin ella la base la rechaza, 51624).
   var TIPOS_AFECTADO = {
     TIENDA: 'Tienda', CITY_CLUB: 'City Club', CEDIS: 'CEDIS', CAD: 'CAD',
     CORPORATIVO: 'Corporativo', SISTEMA: 'Sistema', SERVICIO: 'Servicio', SUCURSAL: 'Sucursales', OTRO: 'Otro',
   };
-  var TIPOS_AFECTADO_ALTA = ['TIENDA', 'CITY_CLUB', 'CEDIS', 'CAD', 'CORPORATIVO', 'SUCURSAL', 'OTRO'];
+  var TIPOS_AFECTADO_ALTA = ['SUCURSAL', 'CITY_CLUB', 'CEDIS', 'CAD', 'CORPORATIVO', 'OTRO'];
   // De donde salen las opciones de cada lista del Excel: fijas, el catalogo de
   // categorias (rutas), lo ya usado en el Excel (sugerencias, sql/59) y lo del
   // periodo de la lista (filtros, sql/60). Siempre con "Otro (escribir)": el

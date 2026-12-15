@@ -191,9 +191,9 @@ public static class IncidentesContrato
     public const int MaxJsonAfectados = 100000;
 
     public static readonly string[] Estados = { "ABIERTO", "EN_ATENCION", "MITIGADO", "RESUELTO", "CERRADO", "CANCELADO" };
-    // Los que se aceptan al registrar. SISTEMA y SERVICIO ya no se ofrecen (la base
-    // los sigue admitiendo por lo ya guardado); SUCURSAL requiere sql/72.
-    public static readonly string[] TiposAfectado = { "TIENDA", "CITY_CLUB", "CEDIS", "CAD", "CORPORATIVO", "SUCURSAL", "OTRO" };
+    // Los que se aceptan al registrar. SISTEMA, SERVICIO y TIENDA ya no se ofrecen
+    // (la base los sigue admitiendo por lo ya guardado); SUCURSAL requiere sql/72.
+    public static readonly string[] TiposAfectado = { "SUCURSAL", "CITY_CLUB", "CEDIS", "CAD", "CORPORATIVO", "OTRO" };
     public static readonly string[] RolesParticipante = { "RESPONSABLE", "APOYO" };
 
     private static readonly Regex Severidad = new Regex(@"^SEV[1-9]$", RegexOptions.CultureInvariant);
