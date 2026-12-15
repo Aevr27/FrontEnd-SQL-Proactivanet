@@ -4,6 +4,7 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-15 · PR #75 · Incidentes: en la lista, los incidentes marcados «Se reporta a Dirección» salen resaltados en amarillo con la etiqueta «Dirección»
 - 2026-12-15 · PR #74 · Incidentes: al editar un incidente ya se puede cambiar «Qué se afectó»; lo que se quita queda como retirado, no se borra
 - 2026-12-15 · PR #74 · Incidentes: «Qué se afectó» ya no ofrece Tienda y Sucursales va primero; lo ya registrado con Tienda se sigue viendo
 - 2026-12-15 · PR #74 · Limpieza interna del repositorio (archivos viejos que el tablero no usaba); el tablero no cambia
