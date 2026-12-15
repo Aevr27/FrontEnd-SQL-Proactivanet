@@ -1424,12 +1424,14 @@
     $('hist-tbody').innerHTML = filas.map(function (r) {
       var id = esc(r.IncidenteId), cap = r.Captura === true, llave = (cap ? 'C' : '') + id;
       var nombre = cap ? esc(r.Folio) : 'del Excel ' + id;
-      return '<tr class="inc-hist-fila' + (cancelado(r.Estado) ? ' inc-fila-cancelada' : '') + '" data-id="' + id + '" data-llave="' + llave + '"' + (cap ? ' data-captura="1"' : '') + '>' +
+      return '<tr class="inc-hist-fila' + (cancelado(r.Estado) ? ' inc-fila-cancelada' : '') +
+        (r.ReporteDireccion === true ? ' inc-fila-direccion' : '') + '" data-id="' + id + '" data-llave="' + llave + '"' + (cap ? ' data-captura="1"' : '') + '>' +
         '<td class="inc-chev-col"><button type="button" class="inc-chev" data-hist-exp="' + llave + '" aria-expanded="false"' +
           ' aria-controls="inc-hist-detalle" aria-label="Ver detalle del registro ' + nombre + '">' + CHEVRON + '</button></td>' +
         '<td class="inc-origen">' + (cap
           ? esc(r.Folio) + (r.Restringido ? ' <span class="inc-restr" title="Visibilidad restringida">Restringido</span>' : '') +
-            (r.TipoRegistro === 'SUPERVISOR' ? ' <span class="inc-sup" title="Registrado por un supervisor">Supervisor</span>' : '')
+            (r.TipoRegistro === 'SUPERVISOR' ? ' <span class="inc-sup" title="Registrado por un supervisor">Supervisor</span>' : '') +
+            (r.ReporteDireccion === true ? ' <span class="inc-dir" title="Se reporta a Dirección">Dirección</span>' : '')
           : '<span class="inc-origen-excel">Excel</span>' +
             (r.Editado ? ' <span class="inc-editado" title="Cambiado desde el tablero; el detalle dice qué y quién">Editado</span>' : '')) + '</td>' +
         '<td class="inc-fecha">' + esc(fechaSinZona(r.FechaInicio)) + '</td>' +

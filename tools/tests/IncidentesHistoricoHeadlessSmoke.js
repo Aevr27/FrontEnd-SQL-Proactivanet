@@ -25,6 +25,7 @@
 //          manda a incidentes_guardar; LECTOR no ve el boton.
 //   V1-V3  lista unica (sql/62): Excel y capturados juntos; el mismo id no
 //          se confunde y cada origen abre su propio detalle.
+//   V4     la fila marcada "Se reporta a Dirección" se resalta (sql/74).
 //   M7     "Se reporta a Dirección" (sql/70): casilla del equipo en el alta y
 //          en la edicion; el detalle dice "Reporte a Dirección".
 //   M1-M6  gestion (sql/69): categoria del catalogo de iniciativas; editar un
@@ -80,7 +81,7 @@ var ANTES = '<script>\n' +
   '  if (/incidentes_historico\\.ashx/.test(u)) { window.__urls.push(u.split("?")[1]);\n' +
   '    var t = decodeURIComponent((/texto=([^&]*)/.exec(u) || [])[1] || ""), total = t ? (t === "zeta" ? 7 : 0) : 234;\n' +
   '    if (t === "cap") return __resp(200, { capturados: true, resumen: { Total: 2, Pagina: 1, Paginas: 1, PorPagina: 100, SinFecha: 0 }, registros: [\n' +
-  '      { IncidenteId: 7, Captura: true, Folio: "INC-000007", Restringido: !/registro=SUPERVISOR/.test(u), TipoRegistro: /registro=SUPERVISOR/.test(u) ? "SUPERVISOR" : "INCIDENTES", FechaInicio: "2026-12-08T08:00:00", Severidad: "S2", Estado: "Resuelto", Aplicacion: "POS" },\n' +
+  '      { IncidenteId: 7, Captura: true, Folio: "INC-000007", Restringido: !/registro=SUPERVISOR/.test(u), TipoRegistro: /registro=SUPERVISOR/.test(u) ? "SUPERVISOR" : "INCIDENTES", FechaInicio: "2026-12-08T08:00:00", Severidad: "S2", Estado: "Resuelto", Aplicacion: "POS", ReporteDireccion: true },\n' +
   '      { IncidenteId: 7, FechaInicio: "2026-03-10T10:00:00", Severidad: "S2", Estado: "Resuelto", TiendaNumero: 7, TiendaNombre: "Tienda 7", Aplicacion: "POS" }] });\n' +
   '    var paginas = Math.ceil(total / 100), p = Math.min(Number((/pagina=(\\d+)/.exec(u) || [])[1]), Math.max(paginas, 1)), l = [];\n' +
   '    for (var i = total - (p - 1) * 100; i > Math.max(0, total - p * 100); i--)\n' +
@@ -236,6 +237,7 @@ function sonda() {
       clic(ex.children[3]);
       await espera(150);
       apunta('capturado', { origen: origen, llaves: [cf.getAttribute('data-llave'), ex.getAttribute('data-llave')], cap: capDet,
+                            direccion: [cf.classList.contains('inc-fila-direccion'), ex.classList.contains('inc-fila-direccion')],
                             excel: { ubic: ubicacion(), pedidos: window.__detalles.slice(pedidosAntes), rotulo: texto().indexOf('Excel') === 0 } });
       apunta('urls', window.__urls.slice());
       // ---- descarga en Excel: confirmacion con los filtros del formulario
@@ -513,7 +515,8 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
   Check('G6 toda consulta lleva pagina (nunca la lista de 500 de antes)', [], (L.urls || ['sin urls']).filter(function (u) { return !/&pagina=\d+$/.test(u); }));
   var cp = L.capturado || {};
   Check('V1 lista unica: capturado con Folio (y Restringido), Excel rotulado; llaves distintas con el mismo id',
-    { origen: ['INC-000007 Restringido', 'Excel'], llaves: ['C7', '7'] }, { origen: cp.origen, llaves: cp.llaves });
+    { origen: ['INC-000007 Restringido Dirección', 'Excel'], llaves: ['C7', '7'] }, { origen: cp.origen, llaves: cp.llaves });
+  Check('V4 se reporta a Dirección (sql/74): la fila se resalta; la del Excel no', [true, false], cp.direccion);
   Check('V2 capturado: detalle del modulo (incidentes_detalle), no el del Excel', { texto: 'Registrado aquí INC-000007 · POS · Varia', excelPedidos: 0, abierta: true }, cp.cap);
   Check('V3 la fila del Excel con el mismo id reemplaza el panel y pide su propio detalle',
     { ubic: { n: 1, fila: 7, fueraDeCaja: true, trasPaginador: true, filasEnTabla: 2 }, pedidos: [7], rotulo: true }, cp.excel);
