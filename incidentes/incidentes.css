@@ -233,3 +233,7 @@ header.top #inc-estado:empty { display: none; }
 
 /* Al abrir un registro la pagina baja hasta el panel: que no quede pegado al borde. */
 .inc-hist-exp-caja { scroll-margin-top: 12px; }
+
+/* Causa raiz y atribucion (inc.usp_Causa_*): separada del resto del detalle. */
+.inc-causa { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
+.inc-causa-cambios summary { cursor: pointer; font-size: 13px; margin: 4px 0; }

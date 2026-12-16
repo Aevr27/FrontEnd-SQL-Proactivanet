@@ -288,6 +288,7 @@ del impacto y afectados opcionales.
 **G3. ¿El Excel deja de recibir incidentes nuevos de inmediato o tras un periodo de transición?**
 - Por qué importa: un periodo en paralelo crea dos fuentes de verdad; hay que decidir cuál cuenta y cómo se concilian.
 - Estado (usuario, 2026-12-14): el cargador del Excel está apagado; `crit.Incidente` es el registro permanente del histórico y los Incident managers lo editan (sql/69; sql/71 quita el requisito `CargaExcelCerrada`). Cada cambio queda en `inc.HistoricoCambio`.
+- Observado en QA (diagnóstico de solo lectura, 2026-12-16): el cargador sigue corriendo (cargas 132 a 136, del 11 al 15 de diciembre) y cada carga reinserta todas las filas con IncidenteId nuevos; las ediciones hechas en el tablero el 14 de diciembre se perdieron en `crit.Incidente` y siguen en `inc.HistoricoCambio`. Decisión operativa pendiente con los responsables del libro; nada de esto cambia el cargador.
 - Afecta: proceso del Excel y su cargador (no se tocan), KPIs, capacitación.
 - Bloquea: el arranque en producción.
 - Respuesta: PENDIENTE DE DEFINIR
@@ -308,6 +309,13 @@ del impacto y afectados opcionales.
 - Afecta: `usp_Incidente_Listar`, `usp_Historico_*`.
 - Bloquea: Puede esperar.
 - Respuesta: PENDIENTE DE DEFINIR
+
+**H3. ¿Dónde se registra la causa raíz y la atribución de cada incidente (reporte de afectaciones al eHUB para el CIO)?**
+- Respuesta (usuario, 2026-12-15): en Gestión de incidentes, en el detalle de cada incidente, capturado o del Excel (sección «Causa raíz y atribución»).
+- Respuesta (usuario, 2026-12-16): la capturan solo los Incident managers (COORDINADOR y ADMIN); quien ve el incidente ve la sección. Casi nunca hay causa raíz documentada: todo es opcional y lo que no se capture sale «sin documentar».
+- Respuesta (usuario, 2026-12-16): no se crean tablas nuevas; se usan las que ya están en QA (`inc.IncidenteCausa`, `inc.IncidenteCausaCambio`, `inc.usp_Causa_Detalle`, `inc.usp_Causa_Guardar`, creadas el 2026-12-15, vacías al 2026-12-16). Su script SQL no está en el repo.
+- Pendiente: la causa de un registro del Excel se guarda por su IncidenteId; el cargador sigue corriendo (ver G3) y cada carga da IDs nuevos, así que esa causa se desliga en la siguiente carga. Lo capturado en el sitio no se afecta.
+- Estado: sitio con la sección (`App_Code/IncidentesCausa.cs`, `handlers/incidentes_causa.ashx`, `incidentes/incidentes.js`); pantalla probada en Chrome sin servidor con respuestas simuladas (`tools/tests/IncidentesCausaHeadlessSmoke.js`). Contra los procedimientos de QA no probado.
 
 ---
 
