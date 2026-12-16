@@ -50,6 +50,9 @@
 //   L   sql/74: la lista trae ReporteDireccion para resaltar; sin 69 como
 //       la deja (huella) se niega; ida y vuelta 74/74R; la marca llega al
 //       equipo y a LECTOR; el Excel nunca la trae.
+//   P   sql/75: sin el registro de Masivo 2026 fila 867 se niega; marca ese
+//       registro del Excel (lista para todos, sin "Editado"; quien y cuando
+//       solo al equipo); otra vez se niega; ida y vuelta 75/75R.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo:
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -324,12 +327,13 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         var t = Resultado.Tables[0];
         return t.Rows.Count == 0 ? "-" : "E" + t.Rows[0]["PuedeEditar"];
     }
+    static DateTime HastaLista = new DateTime(2026, 12, 14);
     static string LlamarLista(string actor)
     {
         return Llamar("inc.usp_Historico_Listar", delegate (SqlCommand c)
         {
             Texto(c, "@Actor", actor);
-            P(c, "@Desde", SqlDbType.Date, new DateTime(2025, 12, 15)); P(c, "@Hasta", SqlDbType.Date, new DateTime(2026, 12, 14));
+            P(c, "@Desde", SqlDbType.Date, new DateTime(2025, 12, 15)); P(c, "@Hasta", SqlDbType.Date, HastaLista);
             Texto(c, "@Texto", null); P(c, "@Pagina", SqlDbType.Int, 1); P(c, "@OffsetMin", SqlDbType.Int, -360);
         });
     }
@@ -776,6 +780,38 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("L el Excel nunca viene marcado", false, ListaDireccion(Coord).Split(',').Any(x => x.StartsWith("X")));
         Check("L quitar la marca quita el resaltado", "ok/False", Editar(Coord, idF, "REPORTE_DIRECCION", "0") + "/" + ListaDireccion(Lector).Split(',').Contains("C" + idF));
         Check("L las demas columnas siguen igual", true, Lista(Coord).Contains("C" + idF + ":"));
+
+        // ---- P sql/75: el registro del Excel Masivo 2026 fila 867, resaltado
+        const string M75 = "75_incidentes_excel_reporte_direccion.sql", R75 = "75_incidentes_excel_reporte_direccion_rollback.sql";
+        Check("P 75R sin 75 se niega", true, Script(R75).StartsWith("50000:Rollback 75: los procedimientos no estan como los deja sql/75"));
+        Check("P sin el registro se niega", true, Script(M75).StartsWith("50000:Migracion 75: 0 registros vigentes en Masivo 2026 fila 867"));
+        Exec(Base, "INSERT crit.Incidente (Fuente, Hoja, Fila, Anio, Mes, FechaInicio, FechaFin, DuracionMin, Tienda, TiendaNombre, Tipo, Severidad, " +
+                   "Estado, Aplicacion, BitacoraIM, CreadoEn, CreadoPor, Anulado) VALUES ('Excel', N'Masivo 2026', 867, 2026, N'12 DIC', " +
+                   "'2026-12-14T07:14:00', '2026-12-14T08:25:00', 71, N'CEDIS', N'Varias sucursales', N'Masivo', N'S2', N'Resuelto', N'Carta Porte', " +
+                   "N'Notificado', '2026-12-15', N'cargador', 0)");
+        var x75 = Uno("SELECT IncidenteId FROM crit.Incidente WHERE Hoja = N'Masivo 2026' AND Fila = 867");
+        HastaLista = new DateTime(2026, 12, 16);
+        Check("P sin 75 el registro no viene resaltado", false, ListaDireccion(Lector).Split(',').Contains("X" + x75));
+        Check("P 75", "sin error", Script(M75));
+        Check("P una sola marca, de ese registro, con quien la puso", "1/" + x75 + "/No/Si/1",
+              Uno("SELECT CONCAT(COUNT(*), '/', MAX(IncidenteId), '/', MAX(Antes), '/', MAX(Despues), '/', MIN(IIF(LEN(Actor) > 0, 1, 0))) FROM inc.HistoricoCambio WHERE Campo = 'REPORTE_DIRECCION'"));
+        Check("P 75 otra vez se niega", true, Script(M75).StartsWith("50000:Migracion 75: inc.usp_Historico_Listar no esta como la deja sql/74"));
+        Check("P resaltado para el equipo y para LECTOR", "True/True",
+              ListaDireccion(Coord).Split(',').Contains("X" + x75) + "/" + ListaDireccion(Lector).Split(',').Contains("X" + x75));
+        Check("P ningun otro del Excel resaltado", 1, ListaDireccion(Coord).Split(',').Count(x => x.StartsWith("X")));
+        Check("P la marca no cuenta como Editado", true, Lista(Coord).Contains("X" + x75 + ":Resuelto:0"));
+        Check("P lo capturado sigue igual", "ok/True", Editar(Coord, idF, "REPORTE_DIRECCION", "1") + "/" + ListaDireccion(Lector).Split(',').Contains("C" + idF));
+        Func<string, string> cambios75 = delegate (string actor)
+        {
+            Llamar("inc.usp_Historico_Detalle", delegate (SqlCommand c) { Texto(c, "@Actor", actor); P(c, "@IncidenteId", SqlDbType.Int, int.Parse(x75)); });
+            return string.Join(",", Resultado.Tables[Resultado.Tables.Count - 1].Rows.Cast<DataRow>().Select(x => (string)x["Campo"]));
+        };
+        Check("P quien y cuando solo al equipo", "REPORTE_DIRECCION/", cambios75(Coord) + "/" + cambios75(Lector));
+        Check("P 75R", "sin error/False/0", Script(R75) + "/" + ListaDireccion(Lector).Split(',').Contains("X" + x75) + "/" +
+              Uno("SELECT COUNT(*) FROM inc.HistoricoCambio WHERE Campo = 'REPORTE_DIRECCION'"));
+        Check("P 75R deja lo capturado resaltado", true, ListaDireccion(Lector).Split(',').Contains("C" + idF));
+        Check("P 75 de nuevo", "sin error/True", Script(M75) + "/" + ListaDireccion(Lector).Split(',').Contains("X" + x75));
+        HastaLista = new DateTime(2026, 12, 14);
     }
 
     static string Estado400(Action a)
