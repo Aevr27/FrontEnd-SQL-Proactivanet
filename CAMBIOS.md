@@ -4,6 +4,8 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-16 · PR #76 · Incidentes: el detalle de cada incidente tiene la sección «Causa raíz y atribución» (componente, proveedor, minutos, transacciones, SLA y RCA del proveedor), que capturan los Incident managers
+- 2026-12-16 · PR #76 · Incidentes: el registro del Excel Masivo 2026 fila 867 sale resaltado como «Se reporta a Dirección»
 - 2026-12-15 · PR #75 · Incidentes: en la lista, los incidentes marcados «Se reporta a Dirección» salen resaltados en amarillo con la etiqueta «Dirección»
 - 2026-12-15 · PR #74 · Incidentes: al editar un incidente ya se puede cambiar «Qué se afectó»; lo que se quita queda como retirado, no se borra
 - 2026-12-15 · PR #74 · Incidentes: «Qué se afectó» ya no ofrece Tienda y Sucursales va primero; lo ya registrado con Tienda se sigue viendo
