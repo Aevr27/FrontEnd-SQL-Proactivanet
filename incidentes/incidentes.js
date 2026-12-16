@@ -431,6 +431,66 @@
       : n + ' registros sin fecha de inicio no aparecen en ningún periodo.';
   }
 
+  // ----- "Causa raiz y atribucion" (inc.usp_Causa_*): los valores que acepta
+  // inc.usp_Causa_Guardar, con su rotulo.
+  var CAUSA_OPCIONES = {
+    COMPONENTE: [['TARJETAS', 'Pago con tarjeta (adquiriente)'], ['SERVICIOS', 'Pago de servicios y tiempo aire'],
+      ['REMESAS', 'Remesas'], ['LEALTAD', 'Lealtad (Soriana YA)'], ['VALES', 'Vales electrónicos'],
+      ['NUCLEO', 'Todo el eHUB'], ['NO_EHUB', 'No es del eHUB']],
+    ATRIBUCION: [['PROVEEDOR', 'Proveedor'], ['SORIANA', 'Soriana'], ['TERCERO', 'Tercero'], ['MIXTO', 'Mixta'], ['PENDIENTE', 'Pendiente']],
+    FUENTE_TRANSACCIONES: [['MONITOREO', 'Monitoreo del eHUB'], ['PROVEEDOR', 'Reporte del proveedor'], ['ESTIMADO', 'Estimado']],
+    SLA: [['CUMPLIO', 'Cumplió'], ['NO_CUMPLIO', 'No cumplió'], ['SIN_SLA', 'Sin SLA'], ['PENDIENTE', 'Pendiente']],
+    RCA: [['PENDIENTE', 'Pendiente'], ['SOLICITADO', 'Solicitado'], ['ENTREGADO', 'Entregado'], ['NO_APLICA', 'No aplica']],
+  };
+  var CAMPOS_CAUSA = {
+    COMPONENTE: 'Componente', ATRIBUCION: 'Atribución', CONFIRMADA: 'Atribución confirmada', PROVEEDOR: 'Proveedor',
+    CAUSA_RAIZ: 'Causa raíz', MINUTOS: 'Minutos de afectación', TRANSACCIONES: 'Transacciones afectadas',
+    FUENTE_TRANSACCIONES: 'Fuente de las transacciones', SLA: 'SLA del proveedor', SLA_NOTA: 'Nota del SLA',
+    RCA: 'RCA del proveedor', RCA_FECHA: 'Fecha del RCA', RCA_LIGA: 'Liga al RCA',
+  };
+  // Columna de inc.usp_Causa_Detalle para cada campo del formulario.
+  var COLUMNA_CAUSA = {
+    COMPONENTE: 'Componente', ATRIBUCION: 'Atribucion', CONFIRMADA: 'Confirmada', PROVEEDOR: 'Proveedor', CAUSA_RAIZ: 'CausaRaiz',
+    MINUTOS: 'MinutosMonitoreo', TRANSACCIONES: 'Transacciones', FUENTE_TRANSACCIONES: 'FuenteTransacciones', SLA: 'Sla',
+    SLA_NOTA: 'SlaNota', RCA: 'Rca', RCA_FECHA: 'RcaFecha', RCA_LIGA: 'RcaLiga',
+  };
+
+  // Tambien para los valores del rastro, que llegan como texto ('0' / '1', 'aaaa-mm-dd').
+  function rotuloCausa(campo, valor) {
+    if (valor === null || valor === undefined || valor === '') return NULO;
+    if (campo === 'CONFIRMADA') return valor === true || valor === '1' ? 'Sí' : 'No (indicio)';
+    if (campo === 'RCA_FECHA') return diaCausa(valor);
+    var o = (CAUSA_OPCIONES[campo] || []).filter(function (x) { return x[0] === String(valor); })[0];
+    return o ? o[1] : String(valor);
+  }
+
+  // "aaaa-mm-dd" (la base lo manda como texto: es un dia, no un instante) -> "dd/mm/aaaa".
+  function diaCausa(v) {
+    var m = typeof v === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : NULO;
+  }
+
+  // Del detalle a los valores del formulario, como los compara cambiosEdicion.
+  function valoresCausa(c) {
+    var v = {};
+    Object.keys(COLUMNA_CAUSA).forEach(function (k) {
+      var x = (c || {})[COLUMNA_CAUSA[k]];
+      v[k] = k === 'CONFIRMADA' ? (x === true ? '1' : '0') : x === null || x === undefined ? '' : String(x);
+    });
+    return v;
+  }
+
+  // Si la atribucion cambia y no llega CONFIRMADA, la base la regresa a
+  // indicio. Marcada en el formulario, se manda para confirmar la nueva.
+  function cambiosCausa(antes, ahora) {
+    var c = cambiosEdicion(antes, ahora);
+    if (c && Object.prototype.hasOwnProperty.call(c, 'ATRIBUCION') && (ahora || {}).CONFIRMADA === '1') c.CONFIRMADA = '1';
+    return c;
+  }
+
+  // Solo una liga https se pinta como enlace (la base tambien lo exige).
+  function ligaSegura(v) { return typeof v === 'string' && /^https:\/\/[^\s<>"']+$/i.test(v); }
+
   raiz.IncidentesVista = {
     fechaHora: fechaHora, estadoTexto: estadoTexto, tipoAfectado: tipoAfectado,
     claseSeveridad: claseSeveridad, activo: activo, consulta: consulta, entero: entero,
@@ -446,6 +506,8 @@
     filaExcelHistorico: filaExcelHistorico, columnasExcel: columnasExcel, REGISTROS: REGISTROS,
     cancelado: cancelado, utcALocal: utcALocal, cambiosEdicion: cambiosEdicion, mensajeHttp: mensajeHttp,
     CAMPOS_CAMBIO: CAMPOS_CAMBIO, ESTADOS: ESTADOS,
+    CAUSA_OPCIONES: CAUSA_OPCIONES, CAMPOS_CAUSA: CAMPOS_CAUSA, rotuloCausa: rotuloCausa, diaCausa: diaCausa,
+    valoresCausa: valoresCausa, cambiosCausa: cambiosCausa, ligaSegura: ligaSegura,
   };
 
   // ============================================================ 2. tablero
@@ -464,6 +526,7 @@
   var API_HISTORICO = ruta('incidentes_historico.ashx');
   var API_HISTORICO_DETALLE = ruta('incidentes_historico_detalle.ashx');
   var API_HISTORICO_EXPORTAR = ruta('incidentes_historico_exportar.ashx');
+  var API_CAUSA = ruta('incidentes_causa.ashx');
   // ExcelJS 4.4 del modulo Analisis (analisis/vendor/LEEME.md): la VM no
   // tiene salida a CDN. Se carga solo al descargar.
   var EXCELJS_URL = (function () {
@@ -686,6 +749,7 @@
   function pintarDetalle(d) {
     $('det-titulo').textContent = d.incidente.Folio + ' · ' + tituloIncidente(d.incidente);
     $('det-cuerpo').innerHTML = htmlDetalleCapturado(d);
+    montarCausas($('det-cuerpo'));
   }
 
   // Ultimo detalle de cada capturado, para el boton Editar.
@@ -755,6 +819,8 @@
       html += '<h4>Bitácora (Incident managers)</h4>' + htmlNotificado('SITIO', i.IdIncidente, d.bitacora, fechaHora(d.bitacora.NotificadoUtc)) +
         '<dl class="inc-campos">' + htmlReporteDireccion(d.bitacora) + '<dt>Observaciones</dt><dd><span class="inc-texto">' + esc(d.bitacora.Observaciones || NULO) + '</span></dd></dl>';
     }
+    // Los registros de supervisor son actividades, no incidentes: no la llevan (inc.usp_Causa_*).
+    if (i.TipoRegistro !== 'SUPERVISOR') html += marcoCausa('SITIO', i.IdIncidente);
     html += '<div class="inc-det-cols"><div>' + lista('Afectados', d.afectados || [], function (a) {
       // Lo capturado ahora repite el codigo o el nombre del tipo en la descripcion.
       var repetida = !a.Descripcion || a.Descripcion === a.Clave || a.Descripcion === tipoAfectado(a.Tipo);
@@ -1083,6 +1149,166 @@
     }, function (err) {
       c.checked = !marca;
       c.disabled = !marca ? false : !esAdmin();
+      msg.textContent = err.message;
+      msg.classList.add('inc-msg-error');
+    });
+  }
+
+  // ------------------------------------------- causa raiz y atribucion
+  // inc.usp_Causa_*. El detalle pinta solo el lugar; la seccion se pide aparte para
+  // que un sitio con la base sin inc.usp_Causa_* (501) siga mostrando el detalle.
+  // Capturar es de los Incident managers: lo decide la base (PuedeEditar) y
+  // el handler lo vuelve a exigir.
+  var PROVEEDORES_CAUSA = ['EVO', 'Banamex', 'Transnetwork', 'Toka'];
+  var causaSecuencia = 0;
+
+  function marcoCausa(origen, id) {
+    return '<section class="inc-causa" data-causa-origen="' + origen + '" data-causa-id="' + esc(id) + '"></section>';
+  }
+
+  function montarCausas(caja) {
+    if (!caja) return;
+    Array.prototype.forEach.call(caja.querySelectorAll('[data-causa-origen]'), function (s) {
+      if (s.hasAttribute('data-causa-lista')) return;
+      s.setAttribute('data-causa-lista', '');
+      s.addEventListener('click', function (ev) {
+        if (!ev.target.closest) return;
+        if (ev.target.closest('[data-causa-editar]') && s._causa) abrirEdicionCausa(s);
+        if (ev.target.closest('[data-causa-cancelar]') && s._causa) s.innerHTML = htmlCausa(s._causa);
+      });
+      s.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        guardarCausa(s, ev.target);
+      });
+      cargarCausa(s);
+    });
+  }
+
+  function cargarCausa(s) {
+    var q = '?origen=' + encodeURIComponent(s.getAttribute('data-causa-origen')) + '&id=' + encodeURIComponent(s.getAttribute('data-causa-id'));
+    return pedir(API_CAUSA + q).then(function (r) {
+      if (!s.isConnected) return;
+      s._causa = r.datos || {};
+      if (!s._causa.causa || s._causa.causa.Aplica === false) { s.remove(); return; }
+      s.innerHTML = htmlCausa(s._causa);
+    }, function (err) {
+      if (!s.isConnected) return;
+      // 501: base sin inc.usp_Causa_*. 404: el registro ya no se ve. En los dos la seccion no va.
+      if (err.estado === 501 || err.estado === 404) { s.remove(); return; }
+      s.innerHTML = '<h4>Causa raíz y atribución</h4><p class="inc-nota">No se pudo cargar: ' + esc(err.message) + '</p>';
+    });
+  }
+
+  function htmlCausa(d) {
+    var c = d.causa || {}, capturada = !!c.Version, R = rotuloCausa;
+    var html = '<h4>Causa raíz y atribución</h4>';
+    if (c.PuedeEditar) {
+      html += '<p class="inc-acciones-det"><button type="button" class="btn chico" data-causa-editar>' + (capturada ? 'Editar' : 'Capturar') + '</button></p>';
+    }
+    if (!capturada) return html + '<p class="inc-nota">Sin capturar: en el reporte del eHUB sale como «sin documentar».</p>';
+    var atribucion = esc(R('ATRIBUCION', c.Atribucion)) + (c.Atribucion
+      ? (c.Confirmada ? ' <span class="inc-nota">confirmada' + (c.ConfirmadaPor ? ' por ' + esc(c.ConfirmadaPor) + ' · ' + esc(fechaHora(c.ConfirmadaUtc)) : '') + '</span>'
+        : ' <span class="inc-nota">indicio, sin confirmar</span>') : '');
+    var rca = esc(R('RCA', c.Rca)) + (c.RcaFecha ? ' · ' + esc(diaCausa(c.RcaFecha)) : '') +
+      (ligaSegura(c.RcaLiga) ? ' · <a href="' + esc(c.RcaLiga) + '" target="_blank" rel="noopener noreferrer">abrir el RCA</a>' : '');
+    var campos = [
+      ['Componente', esc(R('COMPONENTE', c.Componente))],
+      ['Atribución', atribucion],
+      ['Proveedor', esc(c.Proveedor || NULO)],
+      ['Causa raíz', '<span class="inc-texto">' + esc(c.CausaRaiz || 'Sin documentar') + '</span>'],
+      ['Minutos de afectación', c.MinutosMonitoreo != null ? esc(entero(c.MinutosMonitoreo))
+        : '<span class="inc-nota">Sin dato: el reporte usa la duración del incidente.</span>'],
+      ['Transacciones afectadas', c.Transacciones != null ? esc(entero(c.Transacciones)) + ' <span class="inc-nota">' + esc(R('FUENTE_TRANSACCIONES', c.FuenteTransacciones)) + '</span>' : NULO],
+      ['SLA del proveedor', esc(R('SLA', c.Sla)) + (c.SlaNota ? ' <span class="inc-nota inc-texto">' + esc(c.SlaNota) + '</span>' : '')],
+      ['RCA del proveedor', rca],
+      ['Capturado', esc(fechaHora(c.CreadoUtc)) + ' por ' + esc(c.CreadoPor)],
+      ['Última modificación', c.ModificadoUtc ? esc(fechaHora(c.ModificadoUtc)) + ' por ' + esc(c.ModificadoPor) : NULO],
+    ];
+    html += '<dl class="inc-campos">' + campos.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>'; }).join('') + '</dl>';
+    var cambios = d.cambios || [];
+    if (cambios.length) {
+      html += '<details class="inc-causa-cambios"><summary>Cambios (' + cambios.length + ')</summary>' + lista('', cambios, function (x) {
+        return '<span class="inc-ev-fecha">' + esc(fechaHora(x.FechaUtc)) + '</span> <strong>' + esc(CAMPOS_CAUSA[x.Campo] || x.Campo) + '</strong> · ' +
+          esc(x.Actor) + '<div class="inc-nota"><span class="inc-texto">' + esc(R(x.Campo, x.Antes)) + '</span> → <span class="inc-texto">' +
+          esc(R(x.Campo, x.Despues)) + '</span></div>';
+      }, '').replace('<h4></h4>', '') + '</details>';
+    }
+    return html;
+  }
+
+  function htmlEdicionCausa(c) {
+    var v = valoresCausa(c), n = ++causaSecuencia;
+    var id = function (k) { return PREFIJO + 'ca' + n + '-' + k.toLowerCase(); };
+    var campo = function (k, control, completo, nota) {
+      return '<div class="campo' + (completo ? ' inc-completo' : '') + '"><label for="' + id(k) + '">' + esc(CAMPOS_CAUSA[k]) + '</label>' + control +
+        (nota ? '<span class="inc-nota">' + nota + '</span>' : '') + '</div>';
+    };
+    var lista = function (k) {
+      return '<select id="' + id(k) + '" data-campo="' + k + '"><option value=""' + (v[k] === '' ? ' selected' : '') + '>' + NULO + '</option>' +
+        CAUSA_OPCIONES[k].map(function (o) {
+          return '<option value="' + o[0] + '"' + (o[0] === v[k] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+        }).join('') + '</select>';
+    };
+    var texto = function (k, max, extra) {
+      return '<input type="text" id="' + id(k) + '" data-campo="' + k + '" maxlength="' + max + '" value="' + esc(v[k]) + '"' + (extra || '') + '>';
+    };
+    var numero = function (k, max) {
+      return '<input type="number" id="' + id(k) + '" data-campo="' + k + '" min="0" max="' + max + '" step="1" value="' + esc(v[k]) + '">';
+    };
+    var html = '<form class="inc-form inc-causa-form" autocomplete="off">' +
+      '<h4 class="inc-completo">Causa raíz y atribución</h4>' +
+      '<p class="inc-nota inc-completo">Todo es opcional. Lo que no se capture sale como «sin documentar». Cada cambio queda registrado con tu cuenta y la hora.</p>';
+    html += campo('COMPONENTE', lista('COMPONENTE'));
+    html += campo('ATRIBUCION', lista('ATRIBUCION'));
+    html += '<div class="campo inc-check"><label><input type="checkbox" id="' + id('CONFIRMADA') + '" data-campo="CONFIRMADA"' +
+      (v.CONFIRMADA === '1' ? ' checked' : '') + '> Atribución confirmada</label>' +
+      '<span class="inc-nota">Con el responsable del eHUB o el proveedor. Sin marcar, es un indicio.</span></div>';
+    html += campo('PROVEEDOR', texto('PROVEEDOR', 100, ' list="' + id('lista-prov') + '"') + '<datalist id="' + id('lista-prov') + '">' +
+      PROVEEDORES_CAUSA.map(function (p) { return '<option value="' + esc(p) + '">'; }).join('') + '</datalist>');
+    html += campo('CAUSA_RAIZ', '<textarea rows="3" id="' + id('CAUSA_RAIZ') + '" data-campo="CAUSA_RAIZ" maxlength="1000">' + esc(v.CAUSA_RAIZ) + '</textarea>', true);
+    html += campo('MINUTOS', numero('MINUTOS', 525600), false, 'Del monitoreo. Vacío: se usa la duración del incidente.');
+    html += campo('TRANSACCIONES', numero('TRANSACCIONES', 2000000000));
+    html += campo('FUENTE_TRANSACCIONES', lista('FUENTE_TRANSACCIONES'), false, 'Obligatoria si hay transacciones.');
+    html += campo('SLA', lista('SLA'));
+    html += campo('SLA_NOTA', texto('SLA_NOTA', 300));
+    html += campo('RCA', lista('RCA'));
+    html += campo('RCA_FECHA', '<input type="date" id="' + id('RCA_FECHA') + '" data-campo="RCA_FECHA" min="2020-01-01" value="' + esc(v.RCA_FECHA) + '">');
+    html += campo('RCA_LIGA', '<input type="url" id="' + id('RCA_LIGA') + '" data-campo="RCA_LIGA" maxlength="400" placeholder="https://…" value="' + esc(v.RCA_LIGA) + '">',
+      true, 'La liga al documento en SharePoint.');
+    return html + '<div class="inc-completo inc-form-acciones"><button class="btn" type="submit">Guardar</button>' +
+      '<button class="btn gris" type="button" data-causa-cancelar>Cancelar</button><p class="inc-msg" data-causa-msg role="status"></p></div></form>';
+  }
+
+  function leerCausa(form) {
+    var v = {};
+    Array.prototype.forEach.call(form.querySelectorAll('[data-campo]'), function (el) {
+      v[el.getAttribute('data-campo')] = el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value;
+    });
+    return v;
+  }
+
+  function abrirEdicionCausa(s) {
+    s.innerHTML = htmlEdicionCausa(s._causa.causa || {});
+    var form = s.querySelector('form');
+    if (raiz.Desplegable) Desplegable.montar(form);
+    form.querySelector('[data-campo]').focus();
+  }
+
+  function guardarCausa(s, form) {
+    var c = (s._causa || {}).causa || {}, msg = form.querySelector('[data-causa-msg]');
+    if (form.getAttribute('aria-busy') === 'true') return null;
+    var cambios = cambiosCausa(valoresCausa(c), leerCausa(form));
+    if (!cambios) { msg.textContent = 'No cambiaste nada.'; msg.classList.add('inc-msg-error'); return null; }
+    form.setAttribute('aria-busy', 'true');
+    msg.classList.remove('inc-msg-error');
+    msg.textContent = 'Guardando…';
+    var origen = s.getAttribute('data-causa-origen'), id = s.getAttribute('data-causa-id');
+    return enviar(API_CAUSA + '?accion=guardar', { origen: origen, id: id, version: c.Version || '', cambios: JSON.stringify(cambios) }).then(function () {
+      // Arriba, el detalle completo: la linea de tiempo tambien cambio.
+      if (origen === 'SITIO' && s.closest('#' + PREFIJO + 'detalle') && String(detalleAbierto) === id) return abrirDetalle(detalleAbierto, true);
+      return cargarCausa(s);
+    }, function (err) {
+      form.removeAttribute('aria-busy');
       msg.textContent = err.message;
       msg.classList.add('inc-msg-error');
     });
@@ -1652,6 +1878,7 @@
       ? htmlGrupoHistorico(r, GRUPO_BITACORA).replace('</h4>', '</h4>' +
           htmlNotificado('EXCEL', r.IncidenteId, r, fechaHora(r.NotificadoUtc ? r.NotificadoUtc + 'Z' : null)))
       : '<p class="inc-nota">La bitácora y sus observaciones solo las ven los Incident managers.</p>';
+    html += marcoCausa('EXCEL', r.IncidenteId);
     html += htmlCambiosHistorico(d.cambios);
     html += '<h4>Procedencia</h4><dl class="inc-campos">' +
       '<dt>Origen</dt><dd>' + esc('Excel: hoja ' + (r.Hoja || NULO) + ', fila ' + (r.Fila != null ? r.Fila : NULO)) + '</dd>' +
@@ -1719,6 +1946,7 @@
         ? '<h4 class="inc-hist-exp-tit"><span class="inc-hist-rotulo">Registrado aquí</span> ' + esc(d.incidente.Folio + ' · ' + tituloIncidente(d.incidente)) + '</h4>' +
           htmlDetalleCapturado(d)
         : htmlDetalleHistorico(d);
+      montarCausas(caja);
       caja.removeAttribute('aria-busy');
       bajar();
     }, function (err) {
@@ -1748,7 +1976,10 @@
         var b = ev.target.closest('[data-editar-cap]');
         if (b && detallesCap[b.getAttribute('data-editar-cap')]) abrirEdicion(detallesCap[b.getAttribute('data-editar-cap')]);
         if (ev.target.closest('[data-editar-hist]')) abrirEdicionHistorico();
-        if (ev.target.closest('[data-hist-cancelar]') && histEdicion) $('hist-detalle').innerHTML = htmlDetalleHistorico(histEdicion.d);
+        if (ev.target.closest('[data-hist-cancelar]') && histEdicion) {
+          $('hist-detalle').innerHTML = htmlDetalleHistorico(histEdicion.d);
+          montarCausas($('hist-detalle'));
+        }
       });
       caja.addEventListener('change', function (ev) {
         if (ev.target.matches && ev.target.matches('[data-notificar]')) notificar(ev.target);
