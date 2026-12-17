@@ -53,6 +53,13 @@
 //   P   sql/75: sin el registro de Masivo 2026 fila 867 se niega; marca ese
 //       registro del Excel (lista para todos, sin "Editado"; quien y cuando
 //       solo al equipo); otra vez se niega; ida y vuelta 75/75R.
+//   W   sql/76 "Causa de Modo Autonomo": sin crit.Causa, con otro dueño o
+//       repetida se niega; ida y vuelta 76/76R. Solo activas, en orden y por
+//       el procedimiento (crit.Causa directo = 229). Alta y edicion por el
+//       sitio: las tres aplicaciones la guardan, otra la deja en NULL, lo
+//       inexistente o inactivo = 51664; cada cambio con anterior, nuevo,
+//       quien y cuando. En el Excel la causa es la Categoria. La
+//       clasificacion del reporte y crit.TicketMA no cambian.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo:
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -812,6 +819,167 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("P 75R deja lo capturado resaltado", true, ListaDireccion(Lector).Split(',').Contains("C" + idF));
         Check("P 75 de nuevo", "sin error/True", Script(M75) + "/" + ListaDireccion(Lector).Split(',').Contains("X" + x75));
         HastaLista = new DateTime(2026, 12, 14);
+
+        CausaModoAutonomo(idF);
+    }
+
+    // ---- W sql/76: Causa de Modo Autonomo
+    const string M76 = "76_incidentes_causa_modo_autonomo.sql", R76 = "76_incidentes_causa_modo_autonomo_rollback.sql";
+    const string C1 = "Comunicaciones|Enlace caído", C2 = "Servidor|Disco dañado", C3 = "Energía|Falla de CFE", CInactiva = "Servidor|Causa retirada";
+
+    static string CausaDe(int id) { return Uno("SELECT CausaModoAutonomo FROM inc.Incidente WHERE IdIncidente = " + id); }
+    static string UltimoEvento(int id)
+    {
+        return Uno("SELECT TOP (1) CONCAT(Evento, '|', Actor, '|', CASE WHEN ABS(DATEDIFF(MINUTE, FechaUtc, SYSUTCDATETIME())) < 5 THEN 'ahora' END, '|', Detalle) " +
+                   "FROM inc.IncidenteEvento WHERE IdIncidente = " + id + " ORDER BY IdEvento DESC");
+    }
+    static int AltaMA(string actor, string aplicacion, string causa)
+    {
+        return IncidentesAlmacen.Crear(actor, IncidentesContrato.Crear(delegate (string campo)
+        {
+            switch (campo)
+            {
+                case "token": return Guid.NewGuid().ToString(); case "titulo": return "causa"; case "severidad": return "SEV3";
+                case "categoria": return "RED"; case "estado": return "ABIERTO"; case "aplicacion": return aplicacion;
+                case "inicio_impacto": return "2026-11-10T09:00"; case "causa_modo_autonomo": return causa;
+                default: return null;
+            }
+        })).IdIncidente;
+    }
+    static string AltaMAError(string aplicacion, string causa)
+    {
+        try { AltaMA(Coord, aplicacion, causa); return "sin error"; }
+        catch (SqlException ex) { return ex.Number + "/" + IncidentesContrato.DesdeSql(ex).Estado; }
+        catch (IncidentesError ex) { return "sitio/" + ex.Estado; }
+    }
+    // Todo lo que esta funcion no debe tocar: la clasificacion del reporte y los tickets ligados.
+    static string Protegido()
+    {
+        return Uno("SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT IncidenteId, Origen, OrigenDetalle, Alcance, Nivel2, Nivel3, C1, C2, C3, C4, AplicacionMA, " +
+                   "CausaIM, FamiliaIM, RespaldoFallo, Intermitente, Detecto, AvisoMin, ReglasVersion, Original, Huella, Avisos FROM crit.Incidente ORDER BY IncidenteId FOR XML RAW, BINARY BASE64)), 2)") +
+               Uno("SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM crit.TicketMA ORDER BY CodigoTicket FOR XML RAW)), 2)") +
+               Uno("SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM crit.Causa ORDER BY CausaId FOR XML RAW)), 2)");
+    }
+    static string CategoriaExcel(string id) { return Uno("SELECT Categoria FROM crit.Incidente WHERE IncidenteId = " + id); }
+
+    static void CausaModoAutonomo(int idPos)
+    {
+        Check("W 76R sin 76 se niega", true, Script(R76).StartsWith("50000:Rollback 76: 5 de los 5 procedimientos"));
+        Check("W 76 sin crit.Causa se niega", true, Script(M76).StartsWith("50000:Migracion 76: falta crit.Causa"));
+        Check("W sin 76 el sitio no recibe causas (no ofrece el campo)", true, IncidentesQueries.CausasModoAutonomo(Coord) == null);
+        Check("W sin 76 registrar Modo Autonomo sin causa sigue igual", true, AltaMA(Coord, "Modo Autónomo", null) > 0);
+        // Columnas Categoria, Activo y Orden: las del encargo. El resto de la tabla real no se conoce.
+        Exec(Base, "CREATE TABLE crit.Causa (CausaId int IDENTITY(1,1) PRIMARY KEY, Categoria nvarchar(400) NOT NULL, Activo bit NOT NULL, Orden int NOT NULL);");
+        Exec(Base, "INSERT crit.Causa (Categoria, Activo, Orden) VALUES (N'" + C3 + "', 1, 30), (N'" + CInactiva + "', 0, 5), (N'" + C1 + "', 1, 10), (N'" + C2 + "', 1, 20);");
+        Exec(Base, "INSERT crit.Incidente (Fuente, Hoja, Fila, Anio, FechaInicio, Tipo, Severidad, Estado, Aplicacion, Categoria, Origen, OrigenDetalle, Alcance, Nivel2, Nivel3, " +
+                   "AplicacionMA, CausaIM, FamiliaIM, CreadoEn, CreadoPor, Anulado) VALUES " +
+                   "('Excel', N'W', 1, 2026, '2026-06-01', N'Puntual', N'S3', N'Resuelto', N'MODO AUTONOMO', N'/POS/Vieja', 'ENLACE', N'x', 'TIENDA', N'n2', N'n3', N'MA', N'ci', 'F', '2026-12-01', N'cargador', 0), " +
+                   "('Excel', N'W', 2, 2026, '2026-06-02', N'Puntual', N'S3', N'Resuelto', N'Sucursal Aislada', N'" + C1 + "', 'ENERGIA', N'y', 'ZONA', N'm2', N'm3', N'SA', N'cj', 'G', '2026-12-01', N'cargador', 0), " +
+                   "('Excel', N'W', 3, 2026, '2026-06-03', N'Puntual', N'S3', N'Resuelto', N'Servidor TDA', NULL, 'SERVIDOR', N'z', 'TIENDA', N'o2', N'o3', N'ST', N'ck', 'H', '2026-12-01', N'cargador', 0);");
+        Exec(Base, "INSERT crit.TicketMA (CodigoTicket, FechaRegistro, Tienda, IncidenteId, Motivo, MotivoTienda, SinContacto, Nivel2, Nivel3, CargaId) " +
+                   "SELECT N'S2L-W' + CONVERT(nvarchar(9), Fila), '2026-06-01', 1, IncidenteId, 'servidor', 'servidor', 0, Nivel2, Nivel3, 1 FROM crit.Incidente WHERE Hoja = N'W';");
+        var antes = Protegido();
+        var conteo = Uno("SELECT CONCAT((SELECT COUNT(*) FROM inc.Incidente), '/', (SELECT COUNT(*) FROM inc.IncidenteEvento), '/', (SELECT COUNT(*) FROM inc.HistoricoCambio))");
+        Exec(Base, "CREATE USER W_OTRO WITHOUT LOGIN; ALTER AUTHORIZATION ON OBJECT::crit.Causa TO W_OTRO;");
+        Check("W 76 con crit.Causa de otro dueño se niega (cadena de propietarios)", true, Script(M76).Contains("la cadena de propietarios no aplicaria"));
+        Exec(Base, "ALTER AUTHORIZATION ON OBJECT::crit.Causa TO SCHEMA OWNER;");
+
+        Check("W 76", "sin error", Script(M76));
+        Check("W 76 otra vez se niega", true, Script(M76).StartsWith("50000:Migracion 76: ya existen 3 de los 3"));
+        Check("W una columna, nvarchar(400) NULL; sin tocar datos", "nvarchar/800/1/0/" + conteo,
+              Uno("SELECT CONCAT(TYPE_NAME(user_type_id), '/', max_length, '/', is_nullable) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.Incidente') AND name = N'CausaModoAutonomo'") + "/" +
+              Uno("SELECT COUNT(*) FROM inc.Incidente WHERE CausaModoAutonomo IS NOT NULL") + "/" +
+              Uno("SELECT CONCAT((SELECT COUNT(*) FROM inc.Incidente), '/', (SELECT COUNT(*) FROM inc.IncidenteEvento), '/', (SELECT COUNT(*) FROM inc.HistoricoCambio))"));
+        Check("W 76R recien aplicada, y 76 de nuevo", "sin error/0/sin error", Script(R76) + "/" +
+              Uno("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.Incidente') AND name = N'CausaModoAutonomo'") + "/" + Script(M76));
+
+        // Catalogo y permisos
+        Check("W catalogo: solo activas, por Orden, texto exacto", C1 + ";" + C2 + ";" + C3, string.Join(";", IncidentesQueries.CausasModoAutonomo(Coord)));
+        Check("W la cuenta del sitio las lee por el procedimiento; crit.Causa directo no", "ok/ok/ok/ok/51601/229/229",
+              string.Join("/", new[] { Coord, Admin, Sup, Resp, Lector }.Select(a => Llamar("inc.usp_CausasModoAutonomo", c => Texto(c, "@Actor", a)))) + "/" +
+              ComoSitio("DECLARE @n int = (SELECT COUNT(*) FROM crit.Causa);") + "/" + ComoSitio("DECLARE @n bit = (SELECT Aplica FROM inc.tvf_AplicacionModoAutonomo(N'x'));"));
+        Check("W ningun permiso concedido sobre crit", "0", Uno("SELECT COUNT(*) FROM sys.database_permissions AS p LEFT JOIN sys.objects AS o ON p.class = 1 AND o.object_id = p.major_id " +
+              "WHERE p.state IN ('G', 'W') AND ((p.class = 3 AND p.major_id = SCHEMA_ID(N'crit')) OR o.schema_id = SCHEMA_ID(N'crit'))"));
+        Check("W aplicaciones: sin acentos ni mayusculas", "1111110000", string.Join("", new[] { "Modo Autónomo", "MODO AUTONOMO", "Sucursal Aislada", "sucursal áislada", "Servidor TDA", "SERVIDOR tda 2",
+              "POS", "Servidor", "Autoservicio", "" }.Select(a => Uno("SELECT CONVERT(int, Aplica) FROM inc.tvf_AplicacionModoAutonomo(N'" + a + "')"))));
+
+        // Alta por el sitio
+        var ids = new List<int>();
+        foreach (var app in new[] { "Modo Autónomo", "Sucursal Aislada", "Servidor TDA" })
+        {
+            var id = AltaMA(Coord, app, C2);
+            ids.Add(id);
+            Check("W alta con " + app + ": guarda la causa y queda en la linea de tiempo", C2 + "/True", CausaDe(id) + "/" + UltimoEvento(id).EndsWith("; causa de Modo Autónomo «" + C2 + "»"));
+        }
+        Check("W alta con otra aplicacion: NULL aunque llegue una causa", "NULL", CausaDe(AltaMA(Coord, "POS", C2)));
+        Check("W alta sin causa (opcional)", "NULL", CausaDe(AltaMA(Coord, "Modo Autónomo", "  ")));
+        Check("W alta: un supervisor tambien la captura", C1, CausaDe(AltaMA(Sup, "Sucursal Aislada", C1)));
+        var altas = Uno("SELECT COUNT(*) FROM inc.Incidente");
+        Check("W alta: causa inexistente, inactiva y con otras mayusculas se rechazan (51664 = 400) y no se guarda nada", "51664/400;51664/400;51664/400;" + altas,
+              AltaMAError("Modo Autónomo", "Inventada") + ";" + AltaMAError("Servidor TDA", CInactiva) + ";" + AltaMAError("Modo Autónomo", C1.ToUpperInvariant()) + ";" + Uno("SELECT COUNT(*) FROM inc.Incidente"));
+        Check("W alta: mas de 400 caracteres la rechaza el sitio", "sitio/400", AltaMAError("Modo Autónomo", new string('x', 401)));
+
+        // Edicion
+        var e1 = ids[0];
+        IncidentesAlmacen.Editar(Coord2, e1, VersionDe(e1), IncidentesContrato.CambiosIncidente("{\"CAUSA_MODO_AUTONOMO\":\"" + C3 + "\"}"));
+        Check("W cambiar: anterior, nueva, quien y cuando", C3 + "#ACTUALIZADO|" + Coord2 + "|ahora|Editado: causa de Modo Autónomo «" + C2 + "» → «" + C3 + "»", CausaDe(e1) + "#" + UltimoEvento(e1));
+        var det = (Dictionary<string, object>)IncidentesQueries.Detalle(Lector, e1)["incidente"];
+        Check("W detalle: la ve cualquier rol", C3, det["CausaModoAutonomo"]);
+        Check("W vaciar: NULL y queda el cambio", "ok/NULL/True", Editar(Coord, e1, "CAUSA_MODO_AUTONOMO", null) + "/" + CausaDe(e1) + "/" + UltimoEvento(e1).EndsWith("«" + C3 + "» → —"));
+        Check("W vacio otra vez no es cambio", "51608", Editar(Coord, e1, "CAUSA_MODO_AUTONOMO", null));
+        Check("W volver a poner", "ok/True", Editar(Coord, e1, "CAUSA_MODO_AUTONOMO", C1) + "/" + UltimoEvento(e1).EndsWith("causa de Modo Autónomo — → «" + C1 + "»"));
+        Check("W editar con causa inexistente o inactiva se rechaza y no cambia nada", "51664/51664/" + C1,
+              Editar(Coord, e1, "CAUSA_MODO_AUTONOMO", "Inventada") + "/" + Editar(Coord, e1, "CAUSA_MODO_AUTONOMO", CInactiva, "TITULO", "no") + "/" + CausaDe(e1));
+        Check("W editar otro campo no toca la causa ni la menciona", "ok/" + C1 + "/True", Editar(Coord, e1, "TITULO", "otro titulo") + "/" + CausaDe(e1) + "/" + UltimoEvento(e1).EndsWith("Editado: título"));
+        Check("W LECTOR no la cambia; supervisor no en lo del equipo", "51601/51601", Editar(Lector, e1, "CAUSA_MODO_AUTONOMO", C2) + "/" + Editar(Sup, e1, "CAUSA_MODO_AUTONOMO", C2));
+        Check("W a una aplicacion sin causa: se borra aunque solo viaje la aplicacion", "ok/NULL/True",
+              Editar(Coord, e1, "APLICACION", "POS") + "/" + CausaDe(e1) + "/" + UltimoEvento(e1).EndsWith("Editado: aplicación, causa de Modo Autónomo «" + C1 + "» → —"));
+        Check("W con aplicacion sin causa, mandar una no guarda nada", "51608/NULL", Editar(Coord, e1, "CAUSA_MODO_AUTONOMO", C1) + "/" + CausaDe(e1));
+        Check("W de vuelta a una elegible: sigue vacia (no revive la de antes)", "ok/NULL", Editar(Coord, e1, "APLICACION", "Servidor TDA") + "/" + CausaDe(e1));
+        Check("W de no elegible a elegible con causa en el mismo guardado", "ok/ok/" + C2,
+              Editar(Coord, e1, "APLICACION", "SAP") + "/" + Editar(Coord, e1, "APLICACION", "Sucursal Aislada", "CAUSA_MODO_AUTONOMO", C2) + "/" + CausaDe(e1));
+        Check("W entre dos elegibles la causa se conserva", "ok/" + C2, Editar(Coord, e1, "APLICACION", "Modo Autónomo") + "/" + CausaDe(e1));
+        Exec(Base, "UPDATE crit.Causa SET Activo = 0 WHERE Categoria = N'" + C2 + "';");
+        Check("W una causa guardada que se desactiva se conserva al editar lo demas, pero ya no se elige", "ok/" + C2 + "/51664",
+              Editar(Coord, e1, "TITULO", "t3", "CAUSA_MODO_AUTONOMO", C2) + "/" + CausaDe(e1) + "/" + Editar(Coord, ids[1], "CAUSA_MODO_AUTONOMO", null).Replace("ok", "") + Editar(Coord, ids[1], "CAUSA_MODO_AUTONOMO", C2));
+        Exec(Base, "UPDATE crit.Causa SET Activo = 1 WHERE Categoria = N'" + C2 + "';");
+        Check("W los demas incidentes siguen editables", "ok/NULL", Editar(Coord, idPos, "TITULO", "pos") + "/" + CausaDe(idPos));
+
+        // Descarga
+        Llamar("inc.usp_Historico_Exportar", delegate (SqlCommand c)
+        {
+            Texto(c, "@Actor", Lector); P(c, "@Desde", SqlDbType.Date, new DateTime(2025, 12, 15)); P(c, "@Hasta", SqlDbType.Date, new DateTime(2026, 12, 16)); P(c, "@OffsetMin", SqlDbType.Int, -360);
+        });
+        var ex76 = Resultado.Tables[0];
+        Check("W descarga: la columna va al final; capturado con su causa, Excel vacio", "CausaModoAutonomo/" + C2 + "/True",
+              ex76.Columns[ex76.Columns.Count - 1].ColumnName + "/" + ex76.Rows.Cast<DataRow>().Single(x => (bool)x["Captura"] && (int)x["IncidenteId"] == e1)["CausaModoAutonomo"] + "/" +
+              ex76.Rows.Cast<DataRow>().Where(x => !(bool)x["Captura"]).All(x => x["CausaModoAutonomo"] == DBNull.Value));
+
+        // Excel: la causa es la Categoria
+        string[] w = new[] { "1", "2", "3" }.Select(f => Uno("SELECT IncidenteId FROM crit.Incidente WHERE Hoja = N'W' AND Fila = " + f)).ToArray();
+        Func<string, string> rastro = id => Uno("SELECT TOP (1) CONCAT(Campo, '|', ISNULL(Antes, '-'), '|', Despues, '|', Actor, '|', CASE WHEN ABS(DATEDIFF(MINUTE, FechaUtc, SYSUTCDATETIME())) < 5 THEN 'ahora' END) " +
+                                                "FROM inc.HistoricoCambio WHERE IncidenteId = " + id + " ORDER BY IdCambio DESC");
+        for (var n = 0; n < 3; n++)
+        {
+            var previa = CategoriaExcel(w[n]).Replace("NULL", "-");
+            Check("W Excel " + new[] { "Modo Autonomo", "Sucursal Aislada", "Servidor TDA" }[n] + ": Categoria de crit.Causa, con rastro", "ok/" + C2 + "/CATEGORIA|" + previa + "|" + C2 + "|" + Coord + "|ahora",
+                  EditarExcel(Coord, int.Parse(w[n]), "CATEGORIA", C2) + "/" + CategoriaExcel(w[n]) + "/" + rastro(w[n]));
+        }
+        Check("W Excel: ruta de iniciativas, causa inexistente o inactiva se rechazan", "51664/51664/51664/" + C2,
+              EditarExcel(Coord, int.Parse(w[0]), "CATEGORIA", "/POS/Cobro/Falla") + "/" + EditarExcel(Coord, int.Parse(w[0]), "CATEGORIA", "Inventada") + "/" +
+              EditarExcel(Coord, int.Parse(w[0]), "CATEGORIA", CInactiva) + "/" + CategoriaExcel(w[0]));
+        Check("W Excel: vaciar la categoria se puede", "ok/NULL", EditarExcel(Coord, int.Parse(w[0]), "CATEGORIA", null) + "/" + CategoriaExcel(w[0]));
+        Exec(Base, "UPDATE crit.Incidente SET Categoria = N'/POS/Vieja' WHERE IncidenteId = " + w[0]);
+        Check("W Excel: editar otro campo no exige cambiar una ruta vieja", "ok//POS/Vieja", EditarExcel(Coord, int.Parse(w[0]), "RESOLUTOR", "Mesa") + "/" + CategoriaExcel(w[0]));
+        Check("W Excel otra aplicacion: la categoria sigue siendo texto libre", "ok//SAP/Ruta/Nueva", EditarExcel(Coord, 2, "CATEGORIA", "/SAP/Ruta/Nueva") + "/" + CategoriaExcel("2"));
+        Check("W Excel: cuenta la aplicacion que queda (a Modo Autonomo con ruta, no; a POS con ruta, si)", "51664/ok",
+              EditarExcel(Coord, 2, "APLICACION", "Modo Autónomo", "CATEGORIA", "/SAP/Otra") + "/" + EditarExcel(Coord, int.Parse(w[2]), "APLICACION", "POS", "CATEGORIA", "/POS/Cobro"));
+        Check("W integridad: Origen, Alcance, Nivel2, Nivel3 y demas clasificacion, crit.TicketMA y crit.Causa intactos", antes, Protegido());
+
+        Check("W 76R con causas capturadas se niega", true, Script(R76).Contains("tienen causa de Modo Autonomo; se perderia"));
+        Exec(Base, "UPDATE inc.Incidente SET CausaModoAutonomo = NULL;");
+        Check("W 76R sin causas: vuelve a 73; la base deja de conocer el campo", "sin error/51661/ok", Script(R76) + "/" + Editar(Coord, e1, "CAUSA_MODO_AUTONOMO", C1) + "/" + Editar(Coord, e1, "TITULO", "fin"));
+        Check("W 76 al final", "sin error", Script(M76));
     }
 
     static string Estado400(Action a)

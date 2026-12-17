@@ -50,7 +50,8 @@
   // De donde salen las opciones de cada lista del Excel: fijas, el catalogo de
   // categorias (rutas), lo ya usado en el Excel (sugerencias, sql/59) y lo del
   // periodo de la lista (filtros, sql/60). Siempre con "Otro (escribir)": el
-  // Excel tiene texto libre y no se le impone un catalogo. max = largo que
+  // Excel tiene texto libre y no se le impone un catalogo, salvo CATEGORIA en
+  // las aplicaciones de Modo Autónomo (categoriaEsCausa). max = largo que
   // acepta usp_Historico_Editar (51609).
   var LISTAS_HISTORICO = {
     TIPO: { fijas: ['Masivo', 'Puntual', 'Informativo'], periodo: 'tipo', max: 50 },
@@ -60,6 +61,13 @@
     RESOLUTOR: { sugerencias: 'RESOLUTOR', max: 200 },
     NOTIFICO: { sugerencias: 'NOTIFICO', max: 200 },
   };
+  // Las aplicaciones que llevan causa de crit.Causa (Modo Autónomo, Sucursal
+  // Aislada, Servidor TDA). La regla que manda es inc.tvf_AplicacionModoAutonomo
+  // (sql/76); si cambia una, cambia la otra.
+  function aplicacionModoAutonomo(app) {
+    var t = String(app == null ? '' : app).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return ['autonom', 'aislad', 'servidor tda'].some(function (f) { return t.indexOf(f) >= 0; });
+  }
   // Solo el rotulo: los codigos (COORDINADOR...) son los de la base y los procedimientos.
   var ROLES = { LECTOR: 'Solo consulta', RESPONDEDOR: 'Resolutor', SUPERVISOR: 'Supervisor', COORDINADOR: 'Incident manager', ADMIN: 'Administrador del módulo' };
   // Tipo de registro (sql/63): lo fija la base al registrar, por el rol.
@@ -340,6 +348,8 @@
     // Solo lo capturado lo tiene (sql/70): en las filas del Excel queda vacio.
     ['Reporte a Dirección', 'ReporteDireccion', 12, 'sinoCaptura', true],
     ['Observaciones Bitacora', 'Observaciones', 30, null, true],
+    // Solo lo capturado (sql/76): en las filas del Excel la causa es la Categoria.
+    ['Causa de Modo Autónomo', 'CausaModoAutonomo', 40],
   ];
   var MESES_EXCEL = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
   var ROTULOS_FILTRO = { severidad: ['Severidad', 'Todas'], estado: ['Estado', 'Todos'], tipo: ['Tipo', 'Todos'], aplicacion: ['Aplicación', 'Todas'] };
@@ -495,7 +505,7 @@
     fechaHora: fechaHora, estadoTexto: estadoTexto, tipoAfectado: tipoAfectado,
     claseSeveridad: claseSeveridad, activo: activo, consulta: consulta, entero: entero,
     textoCriticos: textoCriticos, ROLES: ROLES, TIPOS_AFECTADO: TIPOS_AFECTADO,
-    TIPOS_AFECTADO_ALTA: TIPOS_AFECTADO_ALTA, camposAfectacion: camposAfectacion, opcionesListaHistorico: opcionesListaHistorico, rotuloCategoria: rotuloCategoria, jerarquiaCategoria: jerarquiaCategoria,
+    TIPOS_AFECTADO_ALTA: TIPOS_AFECTADO_ALTA, camposAfectacion: camposAfectacion, opcionesListaHistorico: opcionesListaHistorico, aplicacionModoAutonomo: aplicacionModoAutonomo, categoriaEsCausa: categoriaEsCausa, rotuloCategoria: rotuloCategoria, jerarquiaCategoria: jerarquiaCategoria,
     uuidDesdeBytes: uuidDesdeBytes, afectadosJson: afectadosJson, ahoraMexicoLocal: ahoraMexicoLocal,
     fechaSinZona: fechaSinZona, horaSinZona: horaSinZona, errorPeriodo: errorPeriodo,
     periodoPorOmision: periodoPorOmision, consultaHistorico: consultaHistorico,
@@ -634,8 +644,9 @@
     return $(id).value === OTRO ? $(id + '-otro').value : $(id).value;
   }
 
-  // Tambien las usa la edicion del Excel (opcionesListaHistorico).
-  var fuentesListas = { rutas: [], sugerencias: {}, periodo: {} };
+  // Tambien las usa la edicion del Excel (opcionesListaHistorico). causas null =
+  // no llegaron (base sin sql/76): el campo no se ofrece.
+  var fuentesListas = { rutas: [], sugerencias: {}, periodo: {}, causas: null };
   var rutasPedidas = false, rutasPuestas = false;
   function ponerCategoriasRuta(rutas) {
     if (rutasPuestas || !rutas || !rutas.length) return;
@@ -648,6 +659,39 @@
       sel.insertBefore(o, fin);
     });
     if (raiz.Desplegable) Desplegable.repintar();
+  }
+
+  function ponerCausasModoAutonomo(causas) {
+    if (fuentesListas.causas || !causas) return;
+    fuentesListas.causas = causas;
+    causas.forEach(function (v) { opcion($('al-causa-ma'), v, v); });
+    sincronizarCausaMA();
+  }
+
+  // Al dejar una aplicacion de Modo Autonomo la causa se vacia, no solo se
+  // oculta: la de antes no debe volver ni guardarse.
+  function sincronizarCausaMA() {
+    var aplica = !!fuentesListas.causas && aplicacionModoAutonomo(valorSugerido('al-aplicacion'));
+    $('al-causa-ma-campo').hidden = !aplica;
+    if (!aplica && $('al-causa-ma').value) {
+      $('al-causa-ma').value = '';
+      if (raiz.Desplegable) Desplegable.repintar();
+    }
+  }
+
+  // Una causa ya guardada que hoy esta inactiva se ve solo en su incidente.
+  function quitarCausaVieja() {
+    Array.prototype.forEach.call($('al-causa-ma').querySelectorAll('option[data-viejo]'), function (o) { o.remove(); });
+  }
+  function ponerCausaMA(valor) {
+    var sel = $('al-causa-ma'), existe = function (o) { return o.value === valor; };
+    quitarCausaVieja();
+    valor = valor || '';
+    if (!Array.prototype.some.call(sel.options, existe)) {
+      opcion(sel, valor, valor);
+      sel.options[sel.options.length - 1].setAttribute('data-viejo', '1');
+    }
+    sel.value = valor;
   }
 
   var sugerenciasPuestas = false;
@@ -703,6 +747,7 @@
         ponerCatalogos(r.datos.catalogos);
         ponerCategoriasRuta(r.datos.categoriasRuta);
         ponerSugerencias(r.datos.sugerencias);
+        ponerCausasModoAutonomo(r.datos.causasModoAutonomo);
         pintarResumen(r.datos.resumen);
         cargadoUnaVez = true;
         if (raiz.DatosInfo) DatosInfo.mensaje($('estado'), 'Actualizado', null, DatosInfo.ahoraLocal());
@@ -808,6 +853,10 @@
       ['Registro de', esc(REGISTROS[i.TipoRegistro] || REGISTROS.INCIDENTES)],
       ['Última modificación', i.ModificadoUtc ? esc(fechaHora(i.ModificadoUtc)) + ' por ' + esc(i.ModificadoPor) : NULO],
     ];
+    // Sin sql/76 la columna no viene.
+    if (i.CausaModoAutonomo !== undefined && (i.CausaModoAutonomo || aplicacionModoAutonomo(i.Aplicacion))) {
+      campos.splice(7, 0, ['Causa de Modo Autónomo', esc(i.CausaModoAutonomo || NULO)]);
+    }
     var html = i.PuedeEditar
       ? '<p class="inc-acciones-det"><button type="button" class="btn chico" data-editar-cap="' + esc(i.IdIncidente) + '">Editar</button></p>' : '';
     html += '<dl class="inc-campos">' + campos.map(function (c) { return '<dt>' + c[0] + '</dt><dd>' + c[1] + '</dd>'; }).join('') + '</dl>';
@@ -918,6 +967,8 @@
 
   function limpiarAlta() {
     CAMPOS_SUGERIDOS.forEach(function (c) { sincronizarOtro(c[0], false); });
+    quitarCausaVieja();
+    sincronizarCausaMA();
     if (raiz.Desplegable) Desplegable.repintar();
     sincronizarFin();
     restrAutomatico = false;
@@ -949,7 +1000,7 @@
       titulo: $('al-titulo').value, severidad: $('al-severidad').value, categoria: $('al-categoria').value,
       descripcion: $('al-desc').value, impacto: $('al-impacto').value, inicio_impacto: $('al-inicio').value,
       estado: $('al-estado').value, tipo: $('al-tipo').value, aplicacion: valorSugerido('al-aplicacion'),
-      categoria_ruta: valorSugerido('al-ruta'), notifico: valorSugerido('al-notifico'), resolutor: valorSugerido('al-resolutor'),
+      causa_modo_autonomo: $('al-causa-ma').value, categoria_ruta: valorSugerido('al-ruta'), notifico: valorSugerido('al-notifico'), resolutor: valorSugerido('al-resolutor'),
       // Lo que la fila de afectacion oculta no se manda, aunque se haya escrito antes.
       ubicacion: campoVisible('al-ubicacion') ? $('al-ubicacion').value : '',
       sucursales: campoVisible('al-sucursales') ? $('al-sucursales').value : '', ticket_padre: $('al-ticket').value,
@@ -996,7 +1047,7 @@
     ['OCURRIO', 'al-ocurrio', 'valor'], ['AVISO_IM', 'al-aviso', 'valor'],
     ['WAR_ROOM', 'al-wr', 'valor'], ['INICIO', 'al-inicio', 'valor'], ['FIN', 'al-fin', 'valor'],
     ['BITACORA_OBS', 'al-bitacora-obs', 'valor', true], ['REPORTE_DIRECCION', 'al-reporte-dir', 'check', true],
-    ['AFECTADOS', 'al-afectados', 'tipos'],
+    ['AFECTADOS', 'al-afectados', 'tipos'], ['CAUSA_MODO_AUTONOMO', 'al-causa-ma', 'causa'],
   ];
   var edicion = null;   // { id, version, folio, original }
 
@@ -1076,6 +1127,7 @@
     CAMPOS_FORM.forEach(function (c) {
       if (c[2] === 'check') { $(c[1]).checked = !!valores[c[0]]; return; }
       if (c[2] === 'tipos') { ponerTipos(afectados); return; }
+      if (c[2] === 'causa') { ponerCausaMA(i.CausaModoAutonomo); return; }
       ponerValor(c[1], valores[c[0]], c[0] === 'ESTADO' ? estadoTexto(i.Estado)
         : c[0] === 'CATEGORIA_RUTA' ? jerarquiaCategoria(i.CategoriaRuta) : null);
       if (c[2] === 'sugerido') sincronizarOtro(c[1], false);
@@ -1093,6 +1145,7 @@
       llenarFormulario(i, d.bitacora, d.afectados);
       sincronizarRestringido();
       sincronizarFin();
+      sincronizarCausaMA();
       if (raiz.Desplegable) Desplegable.repintar();
       edicion.original = leerFormulario();
       msgAlta('Cambia lo que necesites y guarda. Queda registrado quién cambió qué.');
@@ -1714,7 +1767,14 @@
 
   // [valor, rotulo] de la lista de un campo del Excel, sin repetidos (sin
   // distinguir mayusculas); el valor actual siempre esta, primero si no venia.
-  function opcionesListaHistorico(campo, actual, fuentes) {
+  // app = aplicacion elegida en el formulario (solo cuenta para CATEGORIA).
+  function opcionesListaHistorico(campo, actual, fuentes, app) {
+    if (categoriaEsCausa(campo, fuentes, app)) {
+      // Textos de crit.Causa tal cual y en su orden; lo ya guardado sigue a la vista.
+      var causas = fuentes.causas.map(function (v) { return [v, v]; }), g = actual == null ? '' : String(actual);
+      if (g.trim() && fuentes.causas.indexOf(g) < 0) causas.unshift([g, jerarquiaCategoria(g)]);
+      return causas;
+    }
     var def = LISTAS_HISTORICO[campo] || {}, f = fuentes || {}, salida = [], vistos = {};
     var rutas = def.rutas ? (f.rutas || []) : [];
     function agregar(v) {
@@ -1735,6 +1795,11 @@
     }
     return salida;
   }
+  // En el Excel la causa de Modo Autonomo vive en Categoria: con esas
+  // aplicaciones se elige de crit.Causa, sin "Otra" (sql/76, 51664).
+  function categoriaEsCausa(campo, fuentes, app) {
+    return campo === 'CATEGORIA' && !!(fuentes && fuentes.causas) && aplicacionModoAutonomo(app);
+  }
   var histEdicion = null;   // { id, version, original, d }
 
   function valorEntrada(tipo, v) {
@@ -1742,6 +1807,32 @@
     if (tipo === 'fecha') return String(v).slice(0, 16);
     if (tipo === 'hora') return String(v).slice(0, 5);
     return String(v);
+  }
+
+  function htmlOpcionesHistorico(campo, v, app) {
+    return '<option value=""' + (v === '' ? ' selected' : '') + '>' + NULO + '</option>' +
+      opcionesListaHistorico(campo, v, fuentesListas, app).map(function (o) {
+        return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+      }).join('') + (categoriaEsCausa(campo, fuentesListas, app) ? ''
+        : '<option value="' + OTRO + '">' + (campo === 'CATEGORIA' ? 'Otra' : 'Otro') + ' (escribir)…</option>');
+  }
+
+  // La aplicacion decide de donde sale la categoria: al pasar a Modo Autonomo
+  // o salir de el se rehace la lista. Se conserva lo elegido si sigue en ella;
+  // si no, vuelve lo guardado.
+  function sincronizarCategoriaHistorico(form, guardada) {
+    var sel = form.querySelector('[data-campo="CATEGORIA"]'), app = leerEdicionHistorico(form).APLICACION;
+    if (app === undefined) return;
+    var causa = categoriaEsCausa('CATEGORIA', fuentesListas, app) ? '1' : '0';
+    if (sel.getAttribute('data-causa') === causa) return;
+    var elegida = sel.value;
+    sel.setAttribute('data-causa', causa);
+    sel.innerHTML = htmlOpcionesHistorico('CATEGORIA', guardada, app);
+    if (elegida !== OTRO && Array.prototype.some.call(sel.options, function (o) { return o.value === elegida; })) sel.value = elegida;
+    var otra = form.querySelector('[data-otro-de="CATEGORIA"]');
+    otra.hidden = true;
+    otra.value = '';
+    if (raiz.Desplegable) Desplegable.repintar();
   }
 
   function htmlEdicionHistorico(r) {
@@ -1756,10 +1847,8 @@
       var control;
       if (c[3] === 'texto') control = '<textarea rows="3"' + attrs + '>' + esc(v) + '</textarea>';
       else if (c[3] === 'lista') {
-        control = '<select' + attrs + ' data-lista' + (c[0] === 'CATEGORIA' ? ' data-dd-completo' : '') + '><option value=""' + (v === '' ? ' selected' : '') + '>' + NULO + '</option>' +
-          opcionesListaHistorico(c[0], v, fuentesListas).map(function (o) {
-            return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
-          }).join('') + '<option value="' + OTRO + '">' + (c[0] === 'CATEGORIA' ? 'Otra' : 'Otro') + ' (escribir)…</option></select>' +
+        control = '<select' + attrs + ' data-lista' + (c[0] === 'CATEGORIA' ? ' data-dd-completo data-causa="' +
+          (categoriaEsCausa(c[0], fuentesListas, r.Aplicacion) ? '1' : '0') + '"' : '') + '>' + htmlOpcionesHistorico(c[0], v, r.Aplicacion) + '</select>' +
           '<input class="inc-otro" data-otro-de="' + c[0] + '" maxlength="' + LISTAS_HISTORICO[c[0]].max + '" aria-label="' + esc(c[2]) + ' (escribir)" hidden>';
       }
       else if (c[3] === 'estado') {
@@ -1802,7 +1891,9 @@
       var otro = form.querySelector('[data-otro-de="' + sel.getAttribute('data-campo') + '"]');
       otro.hidden = sel.value !== OTRO;
       if (otro.hidden) otro.value = ''; else otro.focus();
+      if (sel.getAttribute('data-campo') === 'APLICACION') sincronizarCategoriaHistorico(form, e.d.registro.Categoria || '');
     });
+    form.querySelector('[data-otro-de="APLICACION"]').addEventListener('input', function () { sincronizarCategoriaHistorico(form, e.d.registro.Categoria || ''); });
     if (raiz.Desplegable) Desplegable.montar(form);
     var primero = form.querySelector('[data-campo]:not([disabled])');
     if (primero) primero.focus();
@@ -1999,6 +2090,9 @@
     TIPOS_AFECTADO_ALTA.forEach(function (k) { opcion(tipos, k, TIPOS_AFECTADO[k]); });
     tipos.addEventListener('change', sincronizarAfectacion);
     prepararDesplegablesAlta();
+    // Despues de prepararDesplegablesAlta: "Otro" ya se sincronizo cuando se lee la aplicacion.
+    $('al-aplicacion').addEventListener('change', sincronizarCausaMA);
+    $('al-aplicacion-otro').addEventListener('input', sincronizarCausaMA);
     if (raiz.Desplegable) raiz.Desplegable.montar($('alta-form'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('rol-alta'));
     if (raiz.Desplegable) raiz.Desplegable.montar($('hist-form'));

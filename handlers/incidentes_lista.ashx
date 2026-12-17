@@ -4,7 +4,8 @@
 //
 //   GET ?severidad=SEV1,SEV2&estado=ABIERTO&categoria=RED&desde=aaaa-mm-dd&hasta=aaaa-mm-dd
 //       [&registro=INCIDENTES|SUPERVISOR] (sql/63; por omision el equipo)
-//       [&rutas=1] agrega categoriasRuta (hojas del catalogo de iniciativas)
+//       [&rutas=1] agrega categoriasRuta (hojas del catalogo de iniciativas) y
+//       causasModoAutonomo (crit.Causa activas; null = base sin sql/76)
 //   -> { catalogos: { severidades, categorias },
 //        incidentes: [ ... hasta 500, activos primero, por severidad ... ],
 //        resumen: { Total, Activos, Criticos, Altos, Resueltos7, ResolucionMin,
@@ -45,10 +46,13 @@ public class IncidentesLista : IHttpHandler
             // Sugerencias del formulario de alta: solo a quien puede registrar.
             if (PermisosIncidentes.Puede(rol, AccionIncidentes.Crear))
                 salida["sugerencias"] = IncidentesQueries.Sugerencias(actor);
-            // Catalogo de categorias (miles de rutas): solo en la primera carga
+            // Catalogos del formulario (miles de rutas): solo en la primera carga
             // (rutas=1) y a quien registra o edita, no en cada refresco.
             if (q["rutas"] == "1" && PermisosIncidentes.Puede(rol, AccionIncidentes.Actualizar))
+            {
                 salida["categoriasRuta"] = IncidentesQueries.CategoriasRuta();
+                salida["causasModoAutonomo"] = IncidentesQueries.CausasModoAutonomo(actor);
+            }
             return salida;
         });
     }

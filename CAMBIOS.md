@@ -4,6 +4,7 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-17 · PR #NN · Incidentes: con Modo Autónomo, Sucursal Aislada o Servidor TDA se elige la «Causa de Modo Autónomo» del catálogo de causas (al registrar y editar; sale en el detalle y la descarga), y en el histórico del Excel la Categoría ofrece esas mismas causas
 - 2026-12-16 · PR #76 · Incidentes: el detalle de cada incidente tiene la sección «Causa raíz y atribución» (componente, proveedor, minutos, transacciones, SLA y RCA del proveedor), que capturan los Incident managers
 - 2026-12-16 · PR #76 · Incidentes: el registro del Excel Masivo 2026 fila 867 sale resaltado como «Se reporta a Dirección»
 - 2026-12-15 · PR #75 · Incidentes: en la lista, los incidentes marcados «Se reporta a Dirección» salen resaltados en amarillo con la etiqueta «Dirección»

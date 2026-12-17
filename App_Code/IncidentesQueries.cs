@@ -68,6 +68,22 @@ public static class IncidentesQueries
         }
     }
 
+    // Causas activas de Modo Autonomo (crit.Causa), en el orden del catalogo.
+    // null = base sin sql/76 (2812): la pagina no ofrece el campo.
+    public static List<string> CausasModoAutonomo(string actor)
+    {
+        List<List<Dictionary<string, object>>> sets;
+        try { sets = Ejecutar("inc.usp_CausasModoAutonomo", delegate (SqlCommand cmd) { Actor(cmd, actor); }); }
+        catch (SqlException ex)
+        {
+            if (ex.Number == 2812) return null;
+            throw;
+        }
+        var salida = new List<string>();
+        foreach (var f in sets[0]) salida.Add((string)f["Categoria"]);
+        return salida;
+    }
+
     // null = no existe o el actor no lo puede ver (el handler responde 404).
     public static Dictionary<string, object> Detalle(string actor, int idIncidente)
     {
