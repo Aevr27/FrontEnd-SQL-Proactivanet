@@ -4,13 +4,13 @@
    y errores de dedo) que salian repetidas en las listas de Incidentes.
               ROLLBACK: 87_incidentes_aplicaciones_repetidas_rollback.sql
 
-   ESTADO: PROPUESTA (usuario, 2026-12-17). NO APLICADA EN QA. Solo LocalDB:
-   tools/tests/IncidentesGestionSqlLocalDbSmoke.cs (seccion Z).
+   ESTADO: APLICADA EN QA (usuario, 2026-12-17): 416 incidentes del Excel y 15
+   del sitio. Pruebas: tools/tests/IncidentesGestionSqlLocalDbSmoke.cs
+   (seccion Z). Comprobacion: sql/diag/diag_87_aplicaciones.sql.
 
    QUE CAMBIA (una transaccion; solo datos: sin tablas, columnas ni permisos)
      Aplicacion en crit.Incidente (vigentes) y en inc.Incidente, solo donde
-       el texto es exactamente uno de #Nombres. Al 2026-12-17 son 432
-       incidentes de QA: 417 del Excel y 15 del sitio.
+       el texto es exactamente uno de #Nombres.
      Cada cambio deja rastro con Actor "sql/87 <cuenta>": inc.HistoricoCambio
        (el registro del Excel sale como "Editado") o inc.IncidenteEvento.
 

@@ -1075,6 +1075,14 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
     static string AppSitio(int id) { return Uno("SELECT Aplicacion FROM inc.Incidente WHERE IdIncidente = " + id); }
     static string Rastro87() { return Uno("SELECT CONCAT((SELECT COUNT(*) FROM inc.HistoricoCambio WHERE Actor LIKE N'sql/87 %'), '+', (SELECT COUNT(*) FROM inc.IncidenteEvento WHERE Actor LIKE N'sql/87 %'))"); }
 
+    static string Diag87()
+    {
+        var salida = new List<string>();
+        using (var cn = Abrir(Base)) using (var c = new SqlCommand(File.ReadAllText(Path.Combine("sql", "diag", "diag_87_aplicaciones.sql")), cn) { CommandTimeout = 120 })
+        using (var r = c.ExecuteReader()) while (r.Read()) salida.Add((string)r["Resultado"]);
+        return string.Join(",", salida);
+    }
+
     static void Repetidas()
     {
         var pares = Regex.Matches(File.ReadAllText(Path.Combine("sql", M87)), @"^    \(N'(.+)', N'(.+)'\)[,;]", RegexOptions.Multiline).Cast<Match>().ToList();
@@ -1107,6 +1115,15 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Check("Z los registros corregidos se siguen editando en el sitio", "ok/ok", EditarExcel(Coord, int.Parse(Uno("SELECT IncidenteId FROM crit.Incidente WHERE Hoja = N'Z' AND Fila = 2")), "RESOLUTOR", "Mesa") + "/" + Editar(Coord, s1, "TITULO", "Otro"));
         var r = Rastro87(); var con = Aplicaciones();
         Check("Z 87 otra vez: sin error y sin cambios", "sin error/" + r + "/True", Script(M87) + "/" + Rastro87() + "/" + (Aplicaciones() == con));
+
+        // El diagnostico: 6 sale por MODO AUTONOMO (hoja W), que 87 no lista
+        Check("Z diagnostico con 87 bien aplicada", "DATO,DATO,OK,OK,OK,REVISAR,OK,DATO,DATO", Diag87());
+        Exec(Base, "UPDATE crit.Incidente SET Aplicacion = N'Sevidor' WHERE Hoja = N'Z' AND Fila IN (5, 6); UPDATE inc.Incidente SET Aplicacion = N'Linea de cajas' WHERE IdIncidente = " + s1 + "; " +
+                   "UPDATE crit.Incidente SET Aplicacion = N'Modo Autónomo' WHERE Aplicacion COLLATE Latin1_General_BIN2 = N'MODO AUTONOMO';");
+        Check("Z diagnostico: avisa de nombres viejos que volvieron", "DATO,DATO,REVISAR,REVISAR,REVISAR,REVISAR,OK,DATO,DATO", Diag87());
+        Exec(Base, "UPDATE crit.Incidente SET Aplicacion = N'" + pares[4].Groups[2].Value + "' WHERE Hoja = N'Z' AND Fila = 5; UPDATE crit.Incidente SET Aplicacion = N'" + pares[5].Groups[2].Value + "' WHERE Hoja = N'Z' AND Fila = 6; " +
+                   "UPDATE inc.Incidente SET Aplicacion = N'Línea de cajas' WHERE IdIncidente = " + s1 + ";");
+        Check("Z diagnostico sin repetidos", "DATO,DATO,OK,OK,OK,OK,OK,DATO,DATO", Diag87());
 
         // El cargador reinserta un nombre viejo: correrlo de nuevo lo corrige
         Exec(Base, "DELETE crit.Incidente WHERE Hoja = N'Z' AND Fila = 3; INSERT crit.Incidente (Fuente, Hoja, Fila, Aplicacion, Anulado, Anio, FechaInicio, CreadoEn, CreadoPor) VALUES ('Excel', N'Z', 3, N'Sevidor', 0, 2026, '2026-08-01', '2026-12-01', N'cargador');");
