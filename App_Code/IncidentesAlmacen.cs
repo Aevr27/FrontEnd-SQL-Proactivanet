@@ -70,6 +70,8 @@ public static class IncidentesAlmacen
             if (s.Notificado != null) cmd.Parameters.Add("@Notificado", SqlDbType.Bit).Value = s.Notificado.Value;
             // Igual, sql/70.
             if (s.ReporteDireccion != null) cmd.Parameters.Add("@ReporteDireccion", SqlDbType.Bit).Value = s.ReporteDireccion.Value;
+            // Igual, sql/76.
+            if (s.CausaModoAutonomo != null) Texto(cmd, "@CausaModoAutonomo", s.CausaModoAutonomo, 4000);
             var id = Salida(cmd, "@IdIncidente", SqlDbType.Int);
             var ver = Salida(cmd, "@Version", SqlDbType.Binary, 8);
             var nuevo = Salida(cmd, "@Nuevo", SqlDbType.Bit);

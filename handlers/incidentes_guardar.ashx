@@ -5,7 +5,8 @@
 //   POST ?accion=crear       (SUPERVISOR, COORDINADOR, ADMIN; bitacora solo el equipo)
 //        token, titulo, severidad, categoria, [descripcion], [impacto],
 //        [inicio_impacto aaaa-mm-ddThh:mm, hora de Mexico], [restringido 1],
-//        [afectados = JSON [{tipo, clave, descripcion}]]
+//        [afectados = JSON [{tipo, clave, descripcion}]],
+//        [causa_modo_autonomo = Categoria de crit.Causa; sql/76]
 //        -> { idIncidente, version, nuevo }  (nuevo false = reintento del mismo token)
 //   POST ?accion=actualizar  (RESPONDEDOR en lo suyo, SUPERVISOR en registros de
 //        supervisor, COORDINADOR, ADMIN; lo de por fila lo decide la base)

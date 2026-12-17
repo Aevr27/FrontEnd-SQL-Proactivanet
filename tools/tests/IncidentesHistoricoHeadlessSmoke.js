@@ -540,14 +540,14 @@ Banco.correr(paginas, ['/incidentes/__hist.html', '/incidentes/__hist.html?equip
     { visible: c1.visible, tit: c1.tit, clase: c1.clase, boton: c1.boton, aviso: c1.aviso, lineas: (c1.lineas || []).length, ultima: (c1.lineas || [])[6] });
   Check('D2 pide el exportador con los mismos filtros, sin pagina', [true, false], [/^desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2}$/.test(D.url || ''), /pagina/.test(D.url || '')]);
   Check('D3 el libro: hojas, Folio, Registrado por + columnas de Masivo sin bitacora (LECTOR), fechas como en el Excel',
-    { hojas: ['Incidentes', 'Filtros'], columnas: 26, primera: 'Folio', ultima: 'IM', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
+    { hojas: ['Incidentes', 'Filtros'], columnas: 27, primera: 'Folio', ultima: 'Causa de Modo Autónomo', filas: 2, inicio: '2026-03-10T10:00:00.000Z', fmt: 'm/d/yy h:mm', dur: '[h]:mm:ss',
       mes: '03 MAR', sev: 'FFF4CCCC', filtro: true, registros: 2 },
     { hojas: lb.hojas, columnas: lb.columnas, primera: lb.primera, ultima: lb.ultima, filas: lb.filas, inicio: lb.inicio, fmt: lb.fmt, dur: lb.dur,
       mes: lb.mes, sev: lb.sev, filtro: lb.filtro, registros: lb.registros });
   Check('D4 aviso de listo', 'Listo: se descargaron 2 registros.', D.estado);
   Check('D5 con texto (sin buscar): cuenta como filtro, sin aviso; Cerrar oculta', [false, 'Descargar', 'Búsqueda: “zeta”', true],
     [(L.descarga2 || {}).aviso, (L.descarga2 || {}).boton, (L.descarga2 || {}).busqueda, L.descarga3]);
-  Check('D6 equipo: el libro trae Notificado y Observaciones', [29, 'Observaciones Bitacora'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
+  Check('D6 equipo: el libro trae ademas Notificado, Reporte a Direccion y Observaciones', [30, 'Causa de Modo Autónomo'], [((E.descarga || {}).libro || {}).columnas, ((E.descarga || {}).libro || {}).ultima]);
   Check('A2 LECTOR: sin boton de registrar', false, L.altaVisible);
   Check('A3 equipo: aplicacion = desplegable del tablero con lo del Excel y "Otro"; tienda = texto; fin obligatorio con Resuelto',
     [['Elige…', 'POS', 'Intelexion', 'Otros (escribir)…'], true, 'INPUT', true], E.sugerencias);

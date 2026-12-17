@@ -160,6 +160,8 @@ public sealed class SolicitudCrearIncidente
     public bool? Notificado;
     // sql/70: "Se reporta a Direccion", igual que Notificado.
     public bool? ReporteDireccion;
+    // sql/76: Categoria de crit.Causa; la base la deja en NULL si la aplicacion no es de Modo Autonomo.
+    public string CausaModoAutonomo;
 }
 
 public static class IncidentesContrato
@@ -170,6 +172,7 @@ public static class IncidentesContrato
     public const int MaxAplicacion = 120;
     public const int MaxNotifico = 80;
     public const int MaxCategoriaRuta = 400;
+    public const int MaxCausaModoAutonomo = 400;
     public const int MaxUbicacion = 200;
     public const int MaxTicketPadre = 400;
     public const int MaxTicketProblema = 100;
@@ -313,6 +316,7 @@ public static class IncidentesContrato
         s.BitacoraObservaciones = Texto(campo("bitacora_obs"), MaxDescripcion, "observaciones de la bitácora", false);
         s.Notificado = Bandera(campo("notificado")) ? true : (bool?)null;
         s.ReporteDireccion = Bandera(campo("reporte_direccion")) ? true : (bool?)null;
+        s.CausaModoAutonomo = Texto(campo("causa_modo_autonomo"), MaxCausaModoAutonomo, "causa de Modo Autónomo", false);
         if (s.InicioImpactoUtc == null) throw IncidentesError.Invalida("Falta el inicio del impacto.");
         if (s.FinImpactoUtc == null && s.Estado == "RESUELTO")
             throw IncidentesError.Invalida("Falta el fin del impacto: un incidente resuelto debe tenerlo.");
@@ -493,7 +497,7 @@ public static class IncidentesContrato
         "ESTADO", "TIPO", "SEVERIDAD", "CATEGORIA", "RESTRINGIDO", "TITULO", "DESCRIPCION", "IMPACTO", "APLICACION",
         "NOTIFICO", "CATEGORIA_RUTA", "UBICACION", "SUCURSALES", "TICKET_PADRE", "TICKETS_RELACIONADOS",
         "TICKET_PROBLEMA", "RESOLUTOR", "SOLUCION", "LOCUCION_IVR", "OCURRIO", "AVISO_IM", "WAR_ROOM", "INICIO",
-        "FIN", "BITACORA_OBS", "REPORTE_DIRECCION", "AFECTADOS" };
+        "FIN", "BITACORA_OBS", "REPORTE_DIRECCION", "AFECTADOS", "CAUSA_MODO_AUTONOMO" };
     // Hora de Mexico en el formulario; a la base van en UTC.
     public static readonly string[] FechasEdicion = { "OCURRIO", "AVISO_IM", "WAR_ROOM", "INICIO", "FIN" };
     public static readonly string[] CamposEdicionHistorico = {

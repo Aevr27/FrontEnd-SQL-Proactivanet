@@ -82,6 +82,17 @@ check('lista Excel: aplicacion sin repetir por mayusculas', ['POS', 'SAP'], V.op
 check('lista Excel: categoria = catalogo (rotulo) + lo usado en el Excel', [['/POS/Cobro/Falla', 'POS › Cobro › Falla'], ['Red', 'Red']], V.opcionesListaHistorico('CATEGORIA', null, F));
 check('lista Excel: actual con otras mayusculas se queda tal cual, sin duplicar', ['pos ', 'SAP'], V.opcionesListaHistorico('APLICACION', 'pos ', F).map(o => o[0]));
 check('lista Excel: sin fuentes no falla', [], V.opcionesListaHistorico('RESOLUTOR', '', null));
+check('Modo Autonomo: aplicaciones sin distinguir acentos ni mayusculas', [true, true, true, true, true, true, false, false, false, false],
+  ['Modo Autónomo', 'MODO AUTONOMO', 'Sucursal Aislada', 'sucursal áislada', 'Servidor TDA', 'SERVIDOR tda 2', 'POS', 'Servidor', 'Autoservicio', null].map(a => V.aplicacionModoAutonomo(a)));
+check('Ehub: y AGLSEHUBDB: solo si la base lo acepta (sql/86) y solo esos nombres', [false, false, true, true, true, false, true, false, false, true],
+  [V.aplicacionModoAutonomo('Ehub'), V.aplicacionModoAutonomo('AGLSEHUBDB'), V.aplicacionModoAutonomo('Ehub', true), V.aplicacionModoAutonomo('ehub', true), V.aplicacionModoAutonomo(' EHUB ', true),
+   V.aplicacionModoAutonomo('Jobs de eHub', true), V.aplicacionModoAutonomo('AGLSEHUBDB', true), V.aplicacionModoAutonomo('servidor corpehubdbcons', true), V.aplicacionModoAutonomo('POS', true), V.aplicacionModoAutonomo('Modo Autónomo', true)]);
+const FC = Object.assign({}, F, { causas: ['Red|B', 'Red|A', 'Otro|red'] });
+check('lista Excel: con Modo Autonomo la categoria es crit.Causa, en su orden y tal cual', [['Red|B', 'Red|B'], ['Red|A', 'Red|A'], ['Otro|red', 'Otro|red']], V.opcionesListaHistorico('CATEGORIA', 'Red|A', FC, 'Sucursal Aislada'));
+check('lista Excel: ... la ruta ya guardada sigue a la vista', ['/POS/Vieja', 'Red|B', 'Red|A', 'Otro|red'], V.opcionesListaHistorico('CATEGORIA', '/POS/Vieja', FC, 'modo autonomo').map(o => o[0]));
+check('lista Excel: otra aplicacion, u otro campo, igual que antes', [V.opcionesListaHistorico('CATEGORIA', null, F), V.opcionesListaHistorico('APLICACION', '', F)],
+  [V.opcionesListaHistorico('CATEGORIA', null, FC, 'POS'), V.opcionesListaHistorico('APLICACION', '', FC, 'Modo Autónomo')]);
+check('lista Excel: base sin sql/76 (sin causas) igual que antes', V.opcionesListaHistorico('CATEGORIA', null, F), V.opcionesListaHistorico('CATEGORIA', null, F, 'Modo Autónomo'));
 
 check('ahora Mexico (cruza dia hacia atras)', '2025-12-31T20:30', V.ahoraMexicoLocal(Date.parse('2026-01-01T02:30:45Z')));
 
@@ -120,8 +131,12 @@ check('nombre del archivo', 'incidentes_criticos_2026-11-01_a_2026-12-08.xlsx', 
 check('serial de Excel: fecha sin zona y hora', [46091 + 10 / 24, 46023, (9 * 60 + 55) / 1440, null, null],
   [V.serialFecha('2026-03-10T10:00:00'), V.serialFecha('2026-01-01T00:00'), V.serialHora('09:55:00'), V.serialFecha(''), V.serialHora('-')]);
 var cols = V.columnasExcel(false);
-check('columnas: 26 sin bitacora, 29 con ella (Notificado, Reporte a Direccion, Observaciones; sin Locucion de IVR); Folio, Registrado por y luego Tipo', [26, 29, 'Folio', 'Registrado por', 'Tipo', 'IM'],
+check('columnas: 27 sin bitacora, 30 con ella (Notificado, Reporte a Direccion, Observaciones; sin Locucion de IVR); Folio, Registrado por y luego Tipo', [27, 30, 'Folio', 'Registrado por', 'Tipo', 'IM'],
   [cols.length, V.columnasExcel(true).length, cols[0][0], cols[1][0], cols[2][0], cols[25][0]]);
+check('columnas: Causa de Modo Autonomo va al final, las demas no se mueven', ['Causa de Modo Autónomo', 'Causa de Modo Autónomo', 'Observaciones Bitacora'],
+  [cols[26][0], V.columnasExcel(true)[29][0], V.columnasExcel(true)[28][0]]);
+check('fila: causa tal cual; Excel o base sin sql/76 = vacio', ['Servidor|Disco dañado', null, null],
+  ['Servidor|Disco dañado', null, undefined].map(function (v) { return V.filaExcelHistorico({ CausaModoAutonomo: v }, cols)[26]; }));
 var fx = V.filaExcelHistorico({ Tipo: 'Masivo', Mes: null, FechaInicio: '2026-03-10T10:00:00', DuracionMin: 90, Tienda: '', CantidadSucursales: 0 }, cols);
 check('fila: sin Folio (Excel) = null, Mes del inicio si falta, duracion en dias, vacio = null, 0 se queda', [null, 'Masivo', '03 MAR', 46091 + 10 / 24, 90 / 1440, null, 0],
   [fx[0], fx[2], fx[4], fx[8], fx[10], fx[11], fx[12]]);
