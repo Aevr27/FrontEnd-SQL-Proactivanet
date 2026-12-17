@@ -13,21 +13,27 @@ Una sola página, `dashboard.html`, con una barra lateral de pestañas (registro
 | SLA y productividad | `dashboard.html` / `dashboard.js` | propia de la página |
 | Backlog | `backlog/` | `moduloEmbebido()`: se trae su HTML, su hoja y su script la primera vez que se abre |
 | Experiencia | `experiencia/` | `moduloEmbebido()` |
+| Efectividad de iniciativas | `efectividad/` | `moduloEmbebido()`; enseña el cálculo diario de la base, no lo recalcula (`efectividad/INSTALAR.md`) |
 | Calidad de información › QA | `qa/` | `moduloEmbebido()` |
 | Calidad de información › QARE | `qare/` | `moduloEmbebido()` |
 | Calidad de información › Técnicos | `tecnicos/` | `moduloEmbebido()`; independiente de QARE: lee `handlers/tecnicos.ashx` (los cuatro `usp_QARE_*` del prototipo de Daniela; contrato en `App_Code/TecnicosContrato.cs`). Mismos filtros que QARE (fechas, Servicio / C1, Grupos, Líderes); los cuatro SP los aplican con `sql/48_tecnicos_filtros_org.sql` (propuesta, sin aplicar: hasta entonces, elegir un filtro deja cada bloque con el aviso de que falta) |
-| Servicios › Vista general de servicios | `concentracion/` | `moduloEmbebido()`, independiente de Análisis de servicios (ver §3bis) |
+| Servicios › Vista general de servicios | `concentracion/` | `moduloEmbebido()`, independiente de Análisis de servicios (ver §2bis) |
 | Servicios › Análisis de servicios | `analisis/` | `moduloEmbebido()` |
 | Observabilidad › Observabilidad | `assets/Tablero_Experiencia.html` | `<iframe>` (ver §2.4) |
 | Observabilidad › Orquestación | `orquestacion/` | `moduloEmbebido()` |
 | Call Center | `dashboard.html` / `dashboard.js` | comparte la barra de filtros de SLA (`adoptarControlesSla`) |
-| Incidentes | `incidentes/` | `moduloEmbebido()`, detrás de `IncidentesHabilitado`. Una sola lista con lo capturado en el módulo (`inc.*`, `sql/51`; columna Folio, detalle del módulo) y el Excel, de solo lectura sobre `crit.Incidente` (`sql/52`, `App_Code/IncidentesHistorico.cs`), por `inc.usp_Historico_*`; sumar los capturados requiere `sql/62` (aplicada 2026-12-09; sin ella la lista trae solo el Excel y lo avisa): fechas tal como están guardadas, sin zona; contraseñas tapadas en el servidor; los pendientes y resueltos del Excel se suman a los KPIs con `sql/58` (`inc.usp_Historico_Indicadores`, aplicada 2026-12-08; sin ella, solo capturados y lo avisa). Páginas de 100 en SQL, tabla con scroll propio, detalle en un panel bajo Anterior/Siguiente y `BitacoraIM`/`Observaciones` solo para `COORDINADOR`/`ADMIN` requieren `sql/57` (aplicada 2026-12-08). El alta captura los campos del Excel (aplicación, tiempos, tickets, bitácora del equipo; título opcional) con `sql/59` (aplicada 2026-12-08). Filtros de la lista por severidad, estado, tipo y aplicación, con las opciones del periodo, requieren `sql/60` (aplicada 2026-12-08; sin ella no se muestran). "Descargar Excel" baja todo lo filtrado con las columnas de la hoja "Masivo" (confirma los filtros y avisa si no hay ninguno; ExcelJS de `analisis/vendor/`) y requiere `sql/61` (aplicada 2026-12-08). Rol `SUPERVISOR`, tipo de registro (equipo / supervisor) y el filtro «Registrado por» de lista, descarga y KPIs: `sql/63` (aplicada 2026-12-09; va después de 62; sin ella el filtro responde 501 y lo demás sigue); reglas en `docs/INCIDENTES_DECISIONES_OPERATIVAS.md`; pasos, verificación y regreso en `docs/INCIDENTES_DESPLIEGUE_62_63.md`. 62, 63, `sql/64` (corrige el 544 de la lista única) y `sql/65` (roles: seis COORDINADOR, tres SUPERVISOR) aplicadas en QA 2026-12-09 |
+| Incidentes | `incidentes/` | `moduloEmbebido()`, detrás de `IncidentesHabilitado` (ver §3bis) |
+| Productividad | `productividad/` | `moduloEmbebido()`, detrás de `ProductividadHabilitado` (ver §3ter) |
+
+Incidentes y Productividad arrancan ocultas: la entrada aparece cuando `handlers/incidentes_sesion.ashx` o `handlers/productividad_sesion.ashx` confirma un rol. Ocultarla es solo comodidad visual; cada handler exige su rol.
 
 **Observabilidad**, **Calidad de información** y **Servicios** (Vista general de servicios + Análisis de servicios) son entradas de grupo (`GRUPOS` en `dashboard.js`): la barra muestra una sola entrada y un selector interno (`.subnav`) cambia entre sus módulos (dos, o tres en Calidad: QA, QARE y Técnicos), que siguen siendo los mismos de `MODULOS`. Los hashes de siempre siguen valiendo (`#tablero`, `#orquestacion`, `#qa`, `#qare`, `#tecnicos`, `#analisis`, `#concentracion`); `#observabilidad`, `#calidad` y `#servicios` abren el último módulo visto del grupo (el primero, la primera vez).
 
 La entrada **Iniciativas** es un enlace a `admin/iniciativas.html`, no una pestaña; se ve para toda cuenta Windows autenticada (`handlers/admin_sesion.ashx` dice `"registro": true`). Dentro, el registro es de todos; **Solicitar una iniciativa** y **Solicitudes** (las propias) son de ADM, MOD y de los Product Owner / Service Owner vigentes (dueño de una fila vigente de `dbo.CatCategoriaDueno` **o** `dbo.CatPersona.Rol` = Product Owner / Service Owner, con la cuenta resuelta a una sola persona vigente por correo; Director no califica por rol; regla aditiva, ADM/MOD igual); **Administración** sigue siendo de ADM/MOD. La autorización real está en el servidor (`App_Code/AccesoIniciativas.cs` y `App_Code/AccesoAdmin.cs`); el interruptor `INICIATIVAS_ABIERTAS` ya no decide el acceso.
 
-**RCA de los Problem** (`sql/66`, **no aplicada en QA**): «¿Cuenta con RCA?» (Sí / No) y un motivo opcional con No, en `dbo.Problem.RCA` / `RCA_Explicacion`. Solo PRB. Se pide al aprobar una Nueva solicitud y en Crear de Administración (en la misma transacción que el alta), y ADM lo corrige en el detalle de un Problem no `Cerrado` (`handlers/admin_iniciativas_rca.ashx`). El procedimiento `adm.usp_Problem_GuardarRca` revalida tipo, estado y protege el Codigo en `adm.IniciativaProtegida`. Sin `sql/66` el sitio no lo ofrece y todo sigue como antes. Lógica: `App_Code/RcaProblem.cs`, `admin/rca-problem.js`; pruebas `tools/tests/ProblemRca*` y `RcaProblemSmoke.js`.
+**RCA de los Problem** (`sql/66`, aplicada en QA 2026-12-10 según el usuario): «¿Cuenta con RCA?» (Sí / No) y un motivo opcional con No, en `dbo.Problem.RCA` / `RCA_Explicacion`. Solo PRB. Se pide al aprobar una Nueva solicitud y en Crear de Administración (en la misma transacción que el alta), y ADM lo corrige en el detalle de un Problem no `Cerrado` (`handlers/admin_iniciativas_rca.ashx`). El procedimiento `adm.usp_Problem_GuardarRca` revalida tipo, estado y protege el Codigo en `adm.IniciativaProtegida`. En una base sin `sql/66` el sitio no lo ofrece. Lógica: `App_Code/RcaProblem.cs`, `admin/rca-problem.js`; pruebas `tools/tests/ProblemRca*` y `RcaProblemSmoke.js`.
+
+**Cargador de GLPI** (`glpi/index.html`, sin enlace en la barra): herramienta **de prueba** para subir catálogos a una instancia de GLPI (`handlers/glpi_catalogos.ashx`, `App_Code/GlpiCarga.cs`, `App_Code/GlpiApi.cs`). Entra el ADM global o quien tenga `GLPI.OPERADOR`; con `GlpiApiUrl` vacía todas sus rutas responden 404. Simula antes de cargar y solo admite una operación a la vez.
 
 Cada carpeta de módulo sigue funcionando también como página suelta (`backlog/backlog.html`, `experiencia/experiencia.html`, ...).
 
@@ -36,7 +42,9 @@ Cada carpeta de módulo sigue funcionando también como página suelta (`backlog
 - **`handlers/*.ashx` + `App_Code/`** — API ASP.NET/C# consumida por los tableros (`dashboard.js` pide a `handlers/`).
 - **`assets/`** — piezas compartidas (`datos-info.js`, `escape.js`, `desplegable.js`, `mock-data.js`, ...) y `assets/vendor/chart.umd.min.js`.
 - **`Web.config.ejemplo`** — plantilla de configuración de IIS y conexión a SQL Server.
-- **`sql/`** — solo algunos scripts del tablero (QA, Call Center, QARE, diagnósticos de lectura). Los scripts base (`04_dashboard_sla.sql`, `07_correo_backlog.sql`, `08_ids_proactivanet.sql`, `16_cruce_llamadas_tickets.sql`, ...) **no están en este repositorio**: viven en el de integración (Integracion_SQL-Proactivanet).
+- **`sql/`** — las migraciones numeradas del sitio con su `_rollback`, los diagnósticos de solo lectura (`sql/diag/`) y las correcciones sueltas (`sql/fixes/`); ver §4. Los scripts base (`04_dashboard_sla.sql`, `07_correo_backlog.sql`, `08_ids_proactivanet.sql`, `16_cruce_llamadas_tickets.sql`, ...) **no están en este repositorio**: viven en el de integración (Integracion_SQL-Proactivanet).
+
+Recorrido de una petición: el módulo de la pestaña pide a su `handlers/<nombre>.ashx`; el handler revisa el acceso, lee parámetros y traduce errores; la lectura vive en `App_Code/*Queries.cs` y las reglas puras (validación, orden, periodos) en `App_Code/*Contrato.cs`, que se prueban sin IIS ni base. La cadena de conexión sale siempre de `ConnectionStringProvider`. Los errores salen como `{error, tipo}` sin datos del servidor (`DashboardHandler.MensajeSeguro`). Hay tres envolturas de respuesta: `DashboardHandler` (500 genérico), `IncidentesHttp` y `ProductividadHttp` (con sus propios códigos de negocio).
 
 IIS compila `App_Code/` automáticamente durante la primera solicitud. No hay un proyecto de Visual Studio ni es necesario ejecutar `dotnet build`.
 
@@ -45,7 +53,7 @@ IIS compila `App_Code/` automáticamente durante la primera solicitud. No hay un
 La pestaña de SLA contiene:
 
 - filtros por fecha (inicio, fin, rango rápido y «Últimos SLOTs»);
-- filtros por grupo y por técnico (selección múltiple; sin selección se incluyen todos);
+- filtros por grupo, técnico y servicio (selección múltiple; sin selección se incluyen todos). Servicio usa el catálogo `dbo.CatServicioCorreo` y se oculta si el catálogo no llega;
 - interruptor **Todos / Sin proveedores**;
 - tarjetas KPI;
 - cumplimiento de SLA por líder y grupo (tabla plegada);
@@ -60,7 +68,7 @@ El rango mide **lo resuelto** en el periodo (fecha de solución; los «creados»
 
 Rango libre o accesos rápidos: **7 días** y **Año** en SLA; **7 días** y **Mes** en el Call Center. El stepper **Últimos SLOTs** (0 a 12) reescribe el rango a bloques de 30 días; 0 lo apaga.
 
-**Limpiar** quita Grupos, Técnicos, Campañas y «Sin proveedores», apaga el SLOT, quita los filtros por clic en las gráficas, vuelve al mes en curso y vuelve a pedir los datos al servidor (vacía la caché de 60 s de los agregados de SLA). El botón lo dice en su texto emergente.
+**Limpiar** quita Grupos, Técnicos, Servicio, Campañas y «Sin proveedores», apaga el SLOT, quita los filtros por clic en las gráficas, vuelve al mes en curso y vuelve a pedir los datos al servidor (vacía la caché de 60 s de los agregados de SLA). El botón lo dice en su texto emergente.
 
 ### KPIs y gráficos
 
@@ -74,7 +82,7 @@ Los gráficos usan Chart.js servido **localmente** desde `assets/vendor/chart.um
 
 ### Call Center y carga combinada
 
-Es su **propia pestaña** (Call Center), con la misma barra de filtros que SLA: Grupos y «Sin proveedores» se retiran y aparece Campañas.
+Es su **propia pestaña** (Call Center), con la misma barra de filtros que SLA: Grupos, Servicio, el SLOT y «Sin proveedores» se retiran y aparece Campañas.
 
 - **Call Center** — tarjetas y gráficos de llamadas, servidos por `llamadas.ashx`. El filtro de grupo no se aplica: una llamada no tiene grupo resolutor. El de técnico solo acota «Atención por agente»: el handler traduce el nombre a extensiones con `dbo.CatAgenteTecnico` (y `dbo.CatAgenteTecnicoAlias` para nombres viejos) y descarta las filas del resto. Los procedimientos no cambian.
 - **Carga combinada** — tickets y llamadas por técnico en la misma fila, servido por `carga_combinada.ashx`. Solo incluye a los técnicos con extensión telefónica registrada en `dbo.CatAgenteTecnico`; el filtro de técnico lo acota. Los tickets se cuentan por fecha de firma de solución y las llamadas únicamente si fueron contestadas.
@@ -90,7 +98,10 @@ Lo que hace el código; si un handler responde o no, y la fecha que muestra, dep
 | SLA, Call Center | `handlers/*.ashx` contra SQL en cada carga (los agregados de SLA se reutilizan hasta 60 s en el navegador; «Limpiar» los descarta) | «Última actualización»: sello del ETL que manda el servidor en `kpis.meta` |
 | Backlog | `handlers/backlog_*.ashx` | «Última actualización»: la fecha de corte con la que respondió el servidor (un corte, sin periodo) |
 | Experiencia | `handlers/experiencia.ashx`; **si no responde**, `experiencia/data/experiencia.mock.json` (corte guardado a mano) | En vivo: sello y periodo del servidor. Respaldo: aviso «Datos de respaldo, no en vivo» arriba y la pastilla dice «Datos de respaldo, no en vivo · Corte: dd/mm/aaaa» con la fecha guardada en el propio archivo |
-| QA, QARE | `handlers/qa.ashx`, `handlers/qare.ashx` | sello (y periodo) de `dataInfo` |
+| Efectividad | `handlers/efectividad.ashx`: el último cálculo por lotes (`dbo.ExpEfectividadCorrida`) | la fecha de ese cálculo, no la del ETL |
+| QA, QARE, Técnicos | `handlers/qa.ashx`, `handlers/qare.ashx`, `handlers/tecnicos.ashx` | sello (y periodo) de `dataInfo` |
+| Incidentes | `handlers/incidentes_*.ashx`: lo capturado (`inc.*`) y el Excel (`crit.Incidente`), sin caché | no muestra sello del ETL: no sale de él |
+| Productividad | `handlers/productividad_kpis.ashx`, calculado al consultar | el periodo consultado |
 | Análisis de servicios | `handlers/analisis.ashx` | no muestra sello de frescura |
 | Vista general de servicios | `handlers/concentracion.ashx` (filas de ticket de `dbo.vw_ServicioTickets` del periodo; caché de 5 min por mes —o por rango de Slots— y día; cabecera `Server-Timing`) | «Última actualización»: sello del ETL (`dbo.EtlLog`); «Periodo»: las fechas del Slot o del mes, calculadas en el servidor |
 | Orquestación | `handlers/orquestacion.ashx` (vistas del `sql/77_tablero_orquestacion.sql` sobre el esquema `orq` del 76) | «Carga del Excel»: `FechaFin` de la última `orq.CargaLote` aplicada |
@@ -105,7 +116,7 @@ Además:
 #### Refresco automático
 
 - **Intervalo:** `RefrescoAuto.INTERVALO_DATOS` en `assets/js/refresco-auto.js` (5 min). Es el único sitio donde se cambia. Las listas de Solicitudes en Admin siguen con `RefrescoAuto.INTERVALO` (2 min).
-- **Qué se refresca:** solo la pestaña a la vista. En el tablero: SLA y Call Center (una sola carga), Backlog, QARE, QA, Experiencia, Efectividad, Orquestación y Vista general de servicios, con un único temporizador (`dashboard.js`, sección 4ter; cada módulo publica su `refrescar()` y el router lo conoce por `refrescoDe()`). En Admin: el registro de Iniciativas (`VistaRegistro.refrescarFondo`), solo con la lista a la vista y sin detalle abierto. No se refrescan Análisis (se calcula con el botón Analizar sobre el servicio elegido, con una descarga grande que procesa un Worker, y su hoja «Reglas» tiene cambios de prueba sin guardar) ni Observabilidad (instantánea generada, no consulta SQL).
+- **Qué se refresca:** solo la pestaña a la vista. En el tablero: SLA y Call Center (una sola carga), Backlog, QARE, QA, Técnicos, Experiencia, Efectividad, Orquestación, Vista general de servicios e Incidentes, con un único temporizador (`dashboard.js`, sección 4ter; cada módulo publica su `refrescar()` y el router lo conoce por `refrescoDe()`). En Admin: el registro de Iniciativas (`VistaRegistro.refrescarFondo`), solo con la lista a la vista y sin detalle abierto. No se refrescan Análisis (se calcula con el botón Analizar sobre el servicio elegido, con una descarga grande que procesa un Worker, y su hoja «Reglas» tiene cambios de prueba sin guardar) ni Observabilidad (instantánea generada, no consulta SQL) ni Productividad (sus KPIs pueden tardar hasta 120 s: solo se piden a mano).
 - **Montaje:** cada pestaña se sigue montando la primera vez que se abre, no al cargar la página. Montarlas todas al arrancar no habilitaba el refresco (lo que faltaba era la carga en modo «fondo» de cada módulo) y sumaría al inicio el HTML, el script y la consulta de cada una —Experiencia y la segunda fase de QA son las más pesadas— además de gráficas medidas en cero dentro de un contenedor oculto. Una pestaña ya montada que no se está viendo no pide nada; al volver a ella, si sus datos ya pasaron el intervalo, se refresca en ese momento y sin volver a montarse.
 - **Cómo:** la misma carga del botón, en modo «fondo». Se conservan los filtros, la selección por clic y lo que se está escribiendo. No se refresca con la pestaña del navegador oculta (al volver, si ya pasó el intervalo, refresca una vez), con un campo con el foco ni con un desplegable abierto. Nunca hay dos peticiones encimadas.
 - **Por módulo:**
@@ -117,9 +128,9 @@ Además:
 - **«Consultado: dd/mm/aaaa · hh:mm»:** renglón aparte en la pastilla (o junto al título en Admin). Solo avanza con una respuesta correcta. Si un refresco falla, los datos anteriores se quedan y se agrega «⚠ No se pudo actualizar (hh:mm); se muestran los datos anteriores».
 - **Límites de origen:** el refresco solo trae lo que ya está en SQL. SLA y Call Center pasan además por la caché del servidor (`DashboardQueries.SegundosCache`, 300 s), así que un cambio puede tardar hasta unos 5 min más. Backlog es una foto diaria (`dbo.CorreoBacklogSnapshot`): si se está viendo el último corte y llega uno nuevo, el refresco cambia a ese corte. El registro de Iniciativas lee `dbo.Problem` sin caché: un PRB editado en Proactivanet aparece cuando el ETL del repositorio de integración lo carga. Este repositorio no cambia la programación del ETL.
 
-## 3bis. Vista general de servicios
+## 2bis. Vista general de servicios
 
-Pestaña propia en la barra lateral, justo debajo de **Análisis de servicios**. Se llamó «Concentración de tickets» hasta el 2026-11-09; la carpeta (`concentracion/`), el handler (`concentracion.ashx`), el contenedor y el hash (`#concentracion`) conservan ese nombre para no romper enlaces. Es una vista **global**: carga sola al abrirse, sin elegir servicio, y no lee, cambia ni comparte nada con Análisis de servicios, que sigue esperando a que se elija un servicio y se pulse Analizar.
+Primer módulo de la entrada **Servicios** de la barra lateral, junto a **Análisis de servicios**. Se llamó «Concentración de tickets» hasta el 2026-11-09; la carpeta (`concentracion/`), el handler (`concentracion.ashx`), el contenedor y el hash (`#concentracion`) conservan ese nombre para no romper enlaces. Es una vista **global**: carga sola al abrirse, sin elegir servicio, y no lee, cambia ni comparte nada con Análisis de servicios, que sigue esperando a que se elija un servicio y se pulse Analizar.
 
 ### Filtros
 
@@ -214,6 +225,29 @@ El servidor web únicamente consulta esa tabla; no necesita el token de Proactiv
 
 Si un ticket todavía no tiene GUID en el mapeo, su código se muestra como texto sin crear un enlace roto.
 
+## 3bis. Incidentes
+
+Gestión de incidentes (`incidentes/`, `handlers/incidentes_*.ashx`, `App_Code/Incidentes*.cs`, `App_Code/AccesoIncidentes.cs`). Una sola lista junta dos orígenes:
+
+| Origen | Dónde vive | Quién lo edita |
+|---|---|---|
+| Capturado en el tablero (columna Folio) | esquema `inc` (`sql/51`) | según el rol, por fila (lo decide la base) |
+| Histórico del Excel | `crit.Incidente` | `COORDINADOR` y `ADMIN`; cada cambio queda en `inc.HistoricoCambio` |
+
+- **Roles** (autorización central, `adm.*`): `LECTOR` (Solo consulta) ve; `RESPONDEDOR` edita donde participa; `SUPERVISOR` registra y edita registros de supervisor; `COORDINADOR` (Incident manager) ve y edita todo, asigna, marca la bitácora y captura la causa raíz; `ADMIN` además administra los roles y es el único que quita «Notificado / Enterado». Mapa: `PermisosIncidentes` en `App_Code/IncidentesContrato.cs`; la base lo revalida con `@Actor`, que sale siempre de la identidad de IIS.
+- **Estados:** En curso, En monitoreo, Resuelto y Cancelado. En monitoreo cuenta como activo; Cancelado no, y sustituye al borrado.
+- **Lista:** páginas de 100, filtros por severidad, estado, tipo, aplicación y «Registrado por» (equipo / supervisores), periodo de hasta 400 días. Las fechas del Excel se muestran como están guardadas, sin zona; las contraseñas se tapan en el servidor (`App_Code/OcultarClaves.cs`). «Descargar Excel» baja lo filtrado con las columnas de la hoja «Masivo».
+- **Edición:** concurrencia por versión (409 `Desactualizado`). «Qué se afectó» se puede cambiar; lo que se quita queda retirado, no borrado.
+- **Se reporta a Dirección:** lo marca el equipo; el resaltado amarillo de la lista lo ve todo el que entra, pero quién y cuándo solo el equipo.
+- **Causa de Modo Autónomo:** se ofrece con Modo Autónomo, Sucursal Aislada y Servidor TDA; los valores salen de `crit.Causa`. Ehub y AGLSEHUBDB se suman solo con `sql/86`.
+- **Causa raíz y atribución:** componente, proveedor, minutos, transacciones, SLA y RCA del proveedor (`handlers/incidentes_causa.ashx`). Sus objetos `inc.usp_Causa_*` **no los crea ningún script de este repositorio**; si faltan, el handler responde 501 y la sección se oculta.
+
+Reglas: `docs/INCIDENTES_DECISIONES_OPERATIVAS.md`. Historia del Excel: `docs/HANDOFF_INCIDENTES_HISTORICO.md`.
+
+## 3ter. Productividad
+
+KPIs de productividad por persona (`productividad/`, `handlers/productividad_*.ashx`, `App_Code/ProductividadDatos.cs`, `App_Code/AccesoProductividad.cs`) sobre el esquema `prod` (`sql/67` y `sql/68`). **Apagada y sin aplicar en QA**: probada solo en LocalDB. Con `ProductividadHabilitado` distinto de `true`, todas sus rutas responden 404. Reglas, decisiones pendientes y pasos para encenderla: `docs/PRODUCTIVIDAD.md`.
+
 ## 4. Primera configuración de la base de datos
 
 Ejecutar sobre la base `Tickets_Proactivanet`. Los scripts 04, 07, 08 y 16_cruce están en el repositorio de integración; 14 y 15, en `sql/` de este:
@@ -238,6 +272,32 @@ El mapeo de GUID lo llena `sincronizar_ids.py` desde el equipo donde se ejecuta 
 
 Las demás pestañas (Experiencia, QA, QARE, Análisis, Administración) usan otros objetos de la base; sus instrucciones están en sus propias carpetas (`experiencia/INSTALAR_*.md`, `analisis/INSTALAR.md`) y en `sql/`.
 
+### Migraciones del sitio
+
+Los scripts `sql/NN_*.sql` se aplican a mano, uno por uno y con aprobación previa; cada uno dice en su encabezado qué cambia, qué requiere y cómo se deshace. Muchos revisan la huella de los objetos que tocan y se niegan si la base no está como esperan.
+
+El número **no** es un orden único: `77`–`82` (Orquestación, Análisis, Vista general) y `83`–`85` (Iniciativas, Experiencia) son series aparte, y hay dos scripts `16`… y dos `47` distintos. El siguiente número libre es `88`.
+
+Estado en QA (`AZVMBDCENTRALQA`) al 2026-12-17, **según lo reportado por quien los corrió**; no hay tabla de control en la base. El encabezado de varios scripts todavía dice «NO APLICADA»: se escribió antes de correrlos. Ante la duda, comprobar los objetos en la base.
+
+| Scripts | Tema | Estado |
+|---|---|---|
+| 17–42 | Iniciativas: gestión, solicitudes y acuse | Aplicados |
+| 43 | Alta con prefijo alfanumérico (S2L) | Aplicado |
+| 44 | Tendencia diaria de servicios | Aplicado |
+| 45, 46 | Correcciones de QARE | Aplicados |
+| 47 (QARE), 48 | Técnicos: tipo de clasificación y filtros | Sin aplicar |
+| 49, 50 | Usuarios de GLPI; resumen precalculado de Experiencia | En pausa, sin aplicar |
+| 51–65 | Incidentes y autorización central | Aplicados |
+| 66 | RCA de los Problem | Aplicado |
+| 67, 68 | Productividad | Sin aplicar |
+| 69–76 | Incidentes: edición, Dirección, afectados, Causa de Modo Autónomo | Aplicados |
+| 10, 14–16, 47 (Análisis), 77–81 | QA, Call Center, filtros de QARE, Análisis, Orquestación, Concentración | No verificado aquí |
+| 82 | Pareto por servicio | Sin aplicar; la pestaña no lo necesita |
+| 83–85 | Reactivación de categoría y tickets a reducir (redondeo hacia arriba) | Aplicados |
+| 86 | Causa de Modo Autónomo para Ehub y AGLSEHUBDB | Opcional, sin aplicar |
+| 87 | Un solo nombre por aplicación repetida | Aplicado |
+
 ## 5. Despliegue en IIS
 
 Los archivos `.ashx` son ASP.NET y IIS compila `App_Code/` automáticamente.
@@ -256,16 +316,25 @@ dashboard.css
 dashboard.js
 assets/          (incluye Tablero_Experiencia.html y vendor/)
 backlog/
-experiencia/
+experiencia/     (con data/: es el respaldo si el handler no responde)
+efectividad/
 qa/
 qare/
 tecnicos/
-analisis/
 concentracion/
+analisis/        (su vendor/ también lo usa Incidentes)
+orquestacion/
+incidentes/
+productividad/
 admin/
+glpi/
 handlers/        (todos los .ashx)
-App_Code/
+App_Code/        (completa: todo se compila junto)
+VERSION
+version.json
 ```
+
+`docs/`, `sql/` y `tools/` no hacen falta en el servidor. `Web.config.ejemplo` bloquea por HTTP `sql/`, `tools/` y los `.json`, `.sql` y `.ps1`.
 
 `dashboard.js` pide los datos a `handlers/<nombre>.ashx`; si falta un handler, solo se vacía o marca error el bloque que lo usa.
 
@@ -279,7 +348,24 @@ Copia `Web.config.ejemplo` como `Web.config` en el servidor y ajusta la conexió
 >
 > Para comprobarlo: DevTools → Network, recargar sin forzar. `dashboard.css` debe traer `cache-control: no-cache` en la respuesta y salir como `304`; `assets/vendor/chart.umd.min.js` debe salir de caché.
 
-`Web.config.ejemplo` registra también el módulo `AdminAccesoModulo`, que protege `admin/iniciativas.html`. Si el `Web.config` del servidor no lo tiene, la página estática no queda protegida por el módulo (los handlers de Admin siguen exigiendo rol por su cuenta).
+`Web.config.ejemplo` registra también el módulo `AdminAccesoModulo`, que protege `admin/iniciativas.html`, `admin/prueba-aviso-teams.html` y las páginas de `incidentes/`, `productividad/` y `glpi/`. `admin/admin.html` no está cubierta: se abre, pero sus handlers exigen rol (ADM; la versión, también MOD). Si el `Web.config` del servidor no lo tiene, esas páginas no quedan protegidas por el módulo (los handlers siguen exigiendo rol por su cuenta).
+
+Interruptores y ajustes de `appSettings` (valores por omisión de `Web.config.ejemplo`):
+
+| Clave | Omisión | Qué hace |
+|---|---|---|
+| `IncidentesHabilitado` | `false` | `true` enciende Incidentes; si no, 404 en sus rutas |
+| `ProductividadHabilitado` | `false` | `true` enciende Productividad; requiere `sql/67` y `sql/68` |
+| `GlpiApiUrl` (y `GlpiUserToken`, `GlpiAppToken`…) | vacía | vacía = cargador de GLPI apagado; los tokens quedan en texto plano en `Web.config` |
+| `TeamsWebhookUrl`, `TeamsWebhookFormato` | vacía, `texto` | avisos de Power Automate (abajo) |
+| `RcaRemitente` y demás `Rca*` | vacía | Correo RCA de prueba (abajo) |
+| `AdminScriptsDir`, `AdminServiciosPermitidos` | ejemplo | carpeta y lista blanca de los scripts de correo |
+| `ExperienciaLigaDetalle` | vacía | liga del botón «Ver detalle» de Experiencia; vacía = sin botón |
+| `Experiencia.CacheMinutos` | `10` | caché del volumen de Experiencia; `0` la apaga |
+| `Experiencia.LecturaCombinada`, `Experiencia.TiUnaPasada` | `1` | lecturas rápidas; `0` vuelve a las anteriores |
+| `Experiencia.Resumen` | `0` | usa el resumen de `sql/50`, que no está aplicado |
+
+`AdminAllowedUsers` sigue en la plantilla pero se ignora: la entrada a Administración la decide el rol en la base.
 
 ### Admin en desarrollo local (`AdminDevOverride`)
 
@@ -436,7 +522,7 @@ La opción recomendada es otorgar `EXECUTE` sobre el esquema `dbo`:
 GRANT EXECUTE ON SCHEMA::dbo TO [Principal];
 ```
 
-También pueden otorgarse permisos únicamente sobre los procedimientos necesarios. La lista de abajo cubre SLA y Backlog; **no es completa**: Call Center, Experiencia, QA, QARE, Análisis y Administración usan más procedimientos (ver los handlers y `App_Code/`).
+También pueden otorgarse permisos únicamente sobre los procedimientos necesarios. La lista de abajo cubre SLA y Backlog; **no es completa**: Call Center, Experiencia, QA, QARE, Técnicos, Análisis, Incidentes, Productividad y Administración usan más procedimientos, varios fuera de `dbo` (`adm`, `inc`, `prod`) (ver los handlers y `App_Code/`).
 
 ```sql
 GRANT EXECUTE ON dbo.usp_Dash_Catalogos                  TO [Principal];
@@ -526,4 +612,5 @@ Los errores de ASP.NET también pueden consultarse en el Visor de eventos de Win
 - El tablero no requiere Python ni el token de Proactivanet en el servidor IIS.
 - El ETL y el servidor web pueden ejecutarse en máquinas diferentes.
 - El correo de Backlog comparte parte de la infraestructura SQL utilizada por la pestaña de Backlog.
-- Administración (`admin/`): crear y modificar iniciativas y el alta de categorías **solo validan** en el servidor; la persistencia no está implementada (`PersistenciaGestionAdmin.Habilitada` e `IntegracionCategoriasProactivanet.Habilitada` son constantes `false`).
+- Administración (`admin/`): crear y modificar iniciativas **escriben en la base** (`PersistenciaGestionAdmin.Habilitada` = `true`; procedimientos `adm.usp_GestionAdmin_*`). El alta de categorías en Proactivanet **solo valida** (`IntegracionCategoriasProactivanet.Habilitada` = `false`: no hay cliente HTTP).
+- El acuse de PO / SO está oculto hasta su aprobación (`AcusesIniciativa.Habilitado` = `false`, y `HABILITADO` en `admin/acuse-iniciativa.js`).

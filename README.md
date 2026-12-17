@@ -4,8 +4,8 @@ Tableros web (HTML + ASP.NET en IIS) sobre la base `Tickets_Proactivanet`,
 que alimenta el pipeline de integración de Proactivanet con SQL Server.
 
 > **Alcance de este repositorio.** Aquí están solo los tableros: `dashboard.html`,
-> las carpetas de cada pestaña, `handlers/`, `App_Code/`, `assets/` y algunos
-> scripts en `sql/`. El ETL (`etl_proactivanet.py`, `descubrir_campos.py`,
+> las carpetas de cada pestaña, `handlers/`, `App_Code/`, `assets/` y las
+> migraciones propias del sitio en `sql/`. El ETL (`etl_proactivanet.py`, `descubrir_campos.py`,
 > `generar_sql.py`, `01_esquema_proactivanet.sql`, `requirements.txt`,
 > `config.ejemplo.json`), los scripts SQL base del tablero y los documentos
 > `AUTENTICACION.md`, `CORREO_BACKLOG.md` y `CORREO_QA.md` viven en el
@@ -55,18 +55,26 @@ incremental mantiene actualizados los tickets modificados durante los últimos
 ### Tableros web (este repositorio)
 
 - `dashboard.html` / `dashboard.js` / `dashboard.css` — la página única con la
-  barra lateral de pestañas: SLA y productividad, Backlog, Experiencia,
-  Efectividad, Calidad de información (QA, QARE y Técnicos), Análisis de servicios,
-  Observabilidad (Observabilidad y Orquestación) y Call Center.
-- `backlog/`, `experiencia/`, `qa/`, `qare/`, `tecnicos/`, `analisis/`, `orquestacion/` — cada pestaña
-  embebida; también abren como página suelta.
-- `assets/Tablero_Experiencia.html` — archivo generado (Observabilidad; su
-  Orquestación y su Experiencia se esconden) que se muestra en Observabilidad dentro de un `<iframe>`;
-  es una instantánea, no consulta SQL.
-- `admin/` — Administración de iniciativas (`admin/iniciativas.html`, enlazada
-  desde la barra lateral solo para cuentas autorizadas) y la consola de
-  correos (`admin/admin.html`, sin enlace; incluye la prueba de Correo RCA). Crear y modificar iniciativas y el
-  alta de categorías **solo validan**: la persistencia no está implementada.
+  barra lateral: SLA y productividad, Backlog, Experiencia, Efectividad,
+  Calidad de información (QA, QARE y Técnicos), Servicios (Vista general de
+  servicios y Análisis de servicios), Observabilidad (Orquestación y
+  Observabilidad), Call Center, Incidentes, Productividad y el enlace a
+  Iniciativas. Incidentes y Productividad solo aparecen si su módulo está
+  encendido en `Web.config` y la cuenta tiene un rol en él.
+- `backlog/`, `experiencia/`, `efectividad/`, `qa/`, `qare/`, `tecnicos/`,
+  `concentracion/` (Vista general de servicios), `analisis/`, `orquestacion/`,
+  `incidentes/`, `productividad/` — cada pestaña embebida; también abren como
+  página suelta.
+- `assets/Tablero_Experiencia.html` — archivo generado que se muestra en
+  Observabilidad dentro de un `<iframe>` (su Orquestación y su Experiencia se
+  esconden); es una instantánea, no consulta SQL.
+- `admin/` — Iniciativas (`admin/iniciativas.html`): registro para todos,
+  solicitudes para ADM, MOD y PO/SO, y Administración para ADM/MOD. Crear,
+  modificar, solicitar, aprobar y rechazar **escriben en la base**; el alta de
+  categorías en Proactivanet **solo valida**. `admin/admin.html` es la consola
+  de correos, la prueba de Correo RCA y la prueba de avisos de Teams.
+- `glpi/` — cargador de catálogos de GLPI **de prueba**, sin enlace en la barra
+  lateral; apagado (404) mientras `GlpiApiUrl` esté vacía.
 - `handlers/*.ashx` — endpoints ASP.NET utilizados por los tableros.
 - `App_Code/` — código C# utilizado por IIS.
 - `assets/` — piezas compartidas de JS/CSS y `vendor/` (Chart.js local).
@@ -204,9 +212,12 @@ Para desplegar el tablero se necesitan, entre otros (lista completa en
 
 ```text
 dashboard.html, dashboard.css, dashboard.js
-assets/  backlog/  experiencia/  qa/  qare/  tecnicos/  analisis/  admin/
+assets/  backlog/  experiencia/  efectividad/  qa/  qare/  tecnicos/
+concentracion/  analisis/  orquestacion/  incidentes/  productividad/
+admin/  glpi/
 handlers/
 App_Code/
+VERSION  version.json
 Web.config
 ```
 
@@ -240,10 +251,17 @@ En este repositorio:
 
 - `DASHBOARD.md` — funcionamiento, origen de los datos, despliegue y
   troubleshooting de los tableros IIS.
-- `experiencia/INSTALAR_EFECTIVIDAD.md`, `experiencia/INSTALAR_TICKETS_REDUCE.md`
-  y `analisis/INSTALAR.md` — instalación de esas pestañas.
-- `sql/docs/PROPUESTA_*.md` — propuestas de base de datos **sin aprobar ni
-  ejecutar**.
+- `CAMBIOS.md` — qué cambió en `main`, una línea por cambio.
+- `CLAUDE.md` — reglas de desarrollo y de documentación del código.
+- `efectividad/INSTALAR.md`, `orquestacion/INSTALAR.md`, `analisis/INSTALAR.md`,
+  `experiencia/INSTALAR_EFECTIVIDAD.md`, `experiencia/INSTALAR_TICKETS_REDUCE.md`
+  y `experiencia/INSTALAR_TI_A_TI.md` — instalación de esas piezas.
+- `docs/AUTORIZACION_CENTRAL.md` — roles por módulo (Iniciativas, Incidentes, GLPI).
+- `docs/INCIDENTES_*.md` y `docs/HANDOFF_INCIDENTES_HISTORICO.md` — reglas y
+  despliegue de Incidentes.
+- `docs/PRODUCTIVIDAD.md` — decisiones y encendido de Productividad.
+- `sql/docs/` — propuestas, preguntas abiertas y cutover de base de datos. Que
+  un documento esté ahí **no** significa que se haya aprobado o ejecutado.
 
 En el repositorio de integración: `AUTENTICACION.md`, `CORREO_BACKLOG.md` y
 `CORREO_QA.md`.
@@ -269,21 +287,29 @@ Los archivos locales y configuraciones sensibles están excluidos mediante
 .
 ├── dashboard.html / dashboard.css / dashboard.js
 ├── dev-local.cmd          (IIS Express local)
-├── admin/
-├── analisis/
-├── assets/
+├── CAMBIOS.md             (registro de cambios en main)
+├── VERSION / version.json (versión que muestra admin/admin.html)
+├── admin/                 (Iniciativas, Administración y consola de correos)
+├── analisis/              (Servicios: Análisis de servicios)
+├── assets/                (JS/CSS compartidos, vendor/ e instantánea generada)
 ├── backlog/
+├── concentracion/         (Servicios: Vista general de servicios)
+├── docs/                  (autorización, Incidentes y Productividad)
+├── efectividad/
 ├── experiencia/
+├── glpi/                  (cargador de prueba, sin enlace)
+├── incidentes/            (detrás de IncidentesHabilitado)
 ├── observabilidad/        (página suelta, sin enlace; lee data/*.mock.json)
-├── orquestacion/          (pestaña; lee handlers/orquestacion.ashx, vistas del sql/77)
+├── orquestacion/          (lee handlers/orquestacion.ashx, vistas del sql/77)
+├── productividad/         (detrás de ProductividadHabilitado)
 ├── qa/
 ├── qare/
-├── tecnicos/             (pestaña de Calidad; lee handlers/tecnicos.ashx)
+├── tecnicos/              (lee handlers/tecnicos.ashx)
 ├── handlers/              (*.ashx)
-├── App_Code/
+├── App_Code/              (C#: contrato, consultas, acceso y escritura)
 ├── sql/                   (migraciones numeradas NN_*.sql y sus _rollback)
-│   ├── diag/              (diagnosticos de solo lectura que se corren en la VM)
-│   ├── fixes/             (correcciones sueltas fuera de la numeracion)
+│   ├── diag/              (diagnósticos de solo lectura que se corren en la VM)
+│   ├── fixes/             (correcciones sueltas fuera de la numeración)
 │   └── docs/              (propuestas y cutover de BD)
 ├── tools/                 (pruebas y utilidades; no se despliega)
 ├── Web.config.ejemplo
