@@ -63,9 +63,11 @@
   };
   // Las aplicaciones que llevan causa de crit.Causa (Modo Autónomo, Sucursal
   // Aislada, Servidor TDA). La regla que manda es inc.tvf_AplicacionModoAutonomo
-  // (sql/76); si cambia una, cambia la otra.
-  function aplicacionModoAutonomo(app) {
+  // (sql/76); si cambia una, cambia la otra. Ehub y AGLSEHUBDB, solo si la base
+  // ya la acepta (conEhub, sql/86): sin eso guardaria NULL en silencio.
+  function aplicacionModoAutonomo(app, conEhub) {
     var t = String(app == null ? '' : app).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (conEhub && ['ehub', 'aglsehubdb'].indexOf(t.trim()) >= 0) return true;
     return ['autonom', 'aislad', 'servidor tda'].some(function (f) { return t.indexOf(f) >= 0; });
   }
   // Solo el rotulo: los codigos (COORDINADOR...) son los de la base y los procedimientos.
@@ -646,7 +648,7 @@
 
   // Tambien las usa la edicion del Excel (opcionesListaHistorico). causas null =
   // no llegaron (base sin sql/76): el campo no se ofrece.
-  var fuentesListas = { rutas: [], sugerencias: {}, periodo: {}, causas: null };
+  var fuentesListas = { rutas: [], sugerencias: {}, periodo: {}, causas: null, ehub: false };
   var rutasPedidas = false, rutasPuestas = false;
   function ponerCategoriasRuta(rutas) {
     if (rutasPuestas || !rutas || !rutas.length) return;
@@ -661,9 +663,10 @@
     if (raiz.Desplegable) Desplegable.repintar();
   }
 
-  function ponerCausasModoAutonomo(causas) {
+  function ponerCausasModoAutonomo(causas, ehub) {
     if (fuentesListas.causas || !causas) return;
     fuentesListas.causas = causas;
+    fuentesListas.ehub = ehub === true;
     causas.forEach(function (v) { opcion($('al-causa-ma'), v, v); });
     sincronizarCausaMA();
   }
@@ -671,7 +674,7 @@
   // Al dejar una aplicacion de Modo Autonomo la causa se vacia, no solo se
   // oculta: la de antes no debe volver ni guardarse.
   function sincronizarCausaMA() {
-    var aplica = !!fuentesListas.causas && aplicacionModoAutonomo(valorSugerido('al-aplicacion'));
+    var aplica = !!fuentesListas.causas && aplicacionModoAutonomo(valorSugerido('al-aplicacion'), fuentesListas.ehub);
     $('al-causa-ma-campo').hidden = !aplica;
     if (!aplica && $('al-causa-ma').value) {
       $('al-causa-ma').value = '';
@@ -747,7 +750,7 @@
         ponerCatalogos(r.datos.catalogos);
         ponerCategoriasRuta(r.datos.categoriasRuta);
         ponerSugerencias(r.datos.sugerencias);
-        ponerCausasModoAutonomo(r.datos.causasModoAutonomo);
+        ponerCausasModoAutonomo(r.datos.causasModoAutonomo, r.datos.causaEnEhub);
         pintarResumen(r.datos.resumen);
         cargadoUnaVez = true;
         if (raiz.DatosInfo) DatosInfo.mensaje($('estado'), 'Actualizado', null, DatosInfo.ahoraLocal());
@@ -854,7 +857,7 @@
       ['Última modificación', i.ModificadoUtc ? esc(fechaHora(i.ModificadoUtc)) + ' por ' + esc(i.ModificadoPor) : NULO],
     ];
     // Sin sql/76 la columna no viene.
-    if (i.CausaModoAutonomo !== undefined && (i.CausaModoAutonomo || aplicacionModoAutonomo(i.Aplicacion))) {
+    if (i.CausaModoAutonomo !== undefined && (i.CausaModoAutonomo || aplicacionModoAutonomo(i.Aplicacion, fuentesListas.ehub))) {
       campos.splice(7, 0, ['Causa de Modo Autónomo', esc(i.CausaModoAutonomo || NULO)]);
     }
     var html = i.PuedeEditar
@@ -1798,7 +1801,7 @@
   // En el Excel la causa de Modo Autonomo vive en Categoria: con esas
   // aplicaciones se elige de crit.Causa, sin "Otra" (sql/76, 51664).
   function categoriaEsCausa(campo, fuentes, app) {
-    return campo === 'CATEGORIA' && !!(fuentes && fuentes.causas) && aplicacionModoAutonomo(app);
+    return campo === 'CATEGORIA' && !!(fuentes && fuentes.causas) && aplicacionModoAutonomo(app, fuentes.ehub);
   }
   var histEdicion = null;   // { id, version, original, d }
 

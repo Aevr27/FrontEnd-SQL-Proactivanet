@@ -69,9 +69,11 @@ public static class IncidentesQueries
     }
 
     // Causas activas de Modo Autonomo (crit.Causa), en el orden del catalogo.
-    // null = base sin sql/76 (2812): la pagina no ofrece el campo.
-    public static List<string> CausasModoAutonomo(string actor)
+    // null = base sin sql/76 (2812): la pagina no ofrece el campo. ehub = la base
+    // tambien la acepta en Ehub y AGLSEHUBDB (sql/86); sin ese resultado, no.
+    public static List<string> CausasModoAutonomo(string actor, out bool ehub)
     {
+        ehub = false;
         List<List<Dictionary<string, object>>> sets;
         try { sets = Ejecutar("inc.usp_CausasModoAutonomo", delegate (SqlCommand cmd) { Actor(cmd, actor); }); }
         catch (SqlException ex)
@@ -81,6 +83,7 @@ public static class IncidentesQueries
         }
         var salida = new List<string>();
         foreach (var f in sets[0]) salida.Add((string)f["Categoria"]);
+        ehub = sets.Count > 1 && sets[1].Count > 0 && (bool)sets[1][0]["Ehub"];
         return salida;
     }
 

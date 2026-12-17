@@ -13,6 +13,8 @@
 //   X1-X6  Excel: con las tres aplicaciones Categoria ofrece crit.Causa sin
 //          "Otra"; con otra, lo de siempre; cambiar la aplicacion rehace la lista.
 //   S1     base sin sql/76: ni campo ni cambio en el Excel.
+//   H1-H5  Ehub: con sql/86 como las otras tres (alta, edicion, Excel); sin
+//          ella, ni campo ni cambio en el Excel.
 //
 //   node tools\tests\IncidentesCausaMaHeadlessSmoke.js   # sale 0 si todo paso
 'use strict';
@@ -31,19 +33,19 @@ var CAUSAS = ['Servidor|Disco dañado', 'Comunicaciones|Enlace caído', 'Energí
 
 var ANTES = '<script>\n' +
   'window.__posts = [];\n' +
-  'var __causas = /sin76=1/.test(location.search) ? null : ' + JSON.stringify(CAUSAS) + ';\n' +
+  'var __causas = /sin76=1/.test(location.search) ? null : ' + JSON.stringify(CAUSAS) + ', __ehub = /ehub=1/.test(location.search);\n' +
   'function __inc(id, app, causa) { var i = { IdIncidente: id, Folio: "INC-00000" + id, Titulo: "T" + id, Aplicacion: app, Severidad: "SEV2", SeveridadNombre: "Alta",\n' +
   '  Estado: "ABIERTO", Categoria: "RED", PuedeEditar: true, Version: "00000000000007D" + id, TipoRegistro: "INCIDENTES", InicioImpactoUtc: "2026-12-08T14:00:00Z" };\n' +
   '  if (__causas) i.CausaModoAutonomo = causa; return i; }\n' +
-  'var __caps = { 1: __inc(1, "Modo Autónomo", "Comunicaciones|Enlace caído"), 2: __inc(2, "POS", null), 3: __inc(3, "Servidor TDA", "Servidor|Causa retirada"), 4: __inc(4, "Sucursal Aislada", null) };\n' +
-  'var __hist = { 11: ["MODO AUTONOMO", "/POS/Vieja"], 12: ["Sucursal Aislada", "Energía|Falla de CFE"], 13: ["Servidor TDA", null], 14: ["POS", "/POS/Cobro/Falla"] };\n' +
+  'var __caps = { 1: __inc(1, "Modo Autónomo", "Comunicaciones|Enlace caído"), 2: __inc(2, "POS", null), 3: __inc(3, "Servidor TDA", "Servidor|Causa retirada"), 4: __inc(4, "Sucursal Aislada", null), 5: __inc(5, "Ehub", __ehub ? "Energía|Falla de CFE" : null) };\n' +
+  'var __hist = { 11: ["MODO AUTONOMO", "/POS/Vieja"], 12: ["Sucursal Aislada", "Energía|Falla de CFE"], 13: ["Servidor TDA", null], 14: ["POS", "/POS/Cobro/Falla"], 15: ["Ehub", "eHub"], 16: ["Jobs de eHub", null] };\n' +
   'function __resp(estado, j) { return new Promise(function (r) { setTimeout(function () { r({ ok: estado < 400, status: estado,\n' +
   '  text: function () { return Promise.resolve(JSON.stringify(j)); }, json: function () { return Promise.resolve(j); } }); }, 10); }); }\n' +
   'window.fetch = function (u, o) { u = String(u && u.url || u); var id = Number((/[?&]id=(\\d+)/.exec(u) || [])[1]);\n' +
   '  if (/incidentes_sesion\\.ashx/.test(u)) return __resp(200, { rol: "COORDINADOR", permisos: { ver: true, crear: true, actualizar: true, verBitacoraHistorica: true } });\n' +
   '  if (/incidentes_lista\\.ashx/.test(u)) return __resp(200, { incidentes: [], resumen: { Total: 0 }, catalogos: { severidades: [{ Codigo: "SEV2", Nombre: "Alta" }], categorias: [{ Clave: "RED", Nombre: "Red" }] },\n' +
-  '    sugerencias: { APLICACION: ["POS", "Modo Autónomo", "Sucursal Aislada", "Servidor TDA"], CATEGORIA: ["Red"] },\n' +
-  '    categoriasRuta: /rutas=1/.test(u) ? ["/POS/Cobro/Falla"] : undefined, causasModoAutonomo: /rutas=1/.test(u) ? __causas : undefined });\n' +
+  '    sugerencias: { APLICACION: ["POS", "Modo Autónomo", "Sucursal Aislada", "Servidor TDA", "ehub", "Jobs de eHub", "AGLSEHUBDB"], CATEGORIA: ["Red"] },\n' +
+  '    categoriasRuta: /rutas=1/.test(u) ? ["/POS/Cobro/Falla"] : undefined, causasModoAutonomo: /rutas=1/.test(u) ? __causas : undefined, causaEnEhub: /rutas=1/.test(u) ? __ehub : undefined });\n' +
   '  if (/incidentes_guardar\\.ashx/.test(u)) { var b = new URLSearchParams(String(o && o.body || ""));\n' +
   '    window.__posts.push({ accion: /accion=(\\w+)/.exec(u)[1], id: b.get("id"), causa: b.get("causa_modo_autonomo"), aplicacion: b.get("aplicacion"), cambios: b.get("cambios") });\n' +
   '    return __resp(200, { idIncidente: 1, nuevo: true, version: "00000000000007FF" }); }\n' +
@@ -53,9 +55,9 @@ var ANTES = '<script>\n' +
   '  if (/incidentes_historico_detalle\\.ashx/.test(u)) return __resp(200, { registro: { IncidenteId: id, Aplicacion: __hist[id][0], Categoria: __hist[id][1], Estado: "Resuelto", Severidad: "S2",\n' +
   '    FechaInicio: "2026-03-10T10:00:00", Hoja: "2026", Fila: id, VersionEdicion: new Array(65).join("A") }, bitacora: true, editable: true, tickets: [],\n' +
   '    cambios: [{ IdCambio: 1, Campo: "CATEGORIA", Antes: "/POS/Vieja", Despues: "Energía|Falla de CFE", Actor: "SORIANA\\\\T_IM", FechaUtc: "2026-12-11T18:00:00" }] });\n' +
-  '  if (/incidentes_historico\\.ashx/.test(u)) return __resp(200, { capturados: true, resumen: { Total: 8, Pagina: 1, Paginas: 1, PorPagina: 100, SinFecha: 0 },\n' +
-  '    registros: [1, 2, 3, 4].map(function (n) { return { IncidenteId: n, Captura: true, Folio: "INC-00000" + n, TipoRegistro: "INCIDENTES", FechaInicio: "2026-12-08T08:00:00" }; })\n' +
-  '      .concat([11, 12, 13, 14].map(function (n) { return { IncidenteId: n, FechaInicio: "2026-03-10T10:00:00" }; })) });\n' +
+  '  if (/incidentes_historico\\.ashx/.test(u)) return __resp(200, { capturados: true, resumen: { Total: 11, Pagina: 1, Paginas: 1, PorPagina: 100, SinFecha: 0 },\n' +
+  '    registros: [1, 2, 3, 4, 5].map(function (n) { return { IncidenteId: n, Captura: true, Folio: "INC-00000" + n, TipoRegistro: "INCIDENTES", FechaInicio: "2026-12-08T08:00:00" }; })\n' +
+  '      .concat([11, 12, 13, 14, 15, 16].map(function (n) { return { IncidenteId: n, FechaInicio: "2026-03-10T10:00:00" }; })) });\n' +
   '  return __resp(500, { error: "sin datos en la prueba", tipo: "Error" }); };\n' +
   'Element.prototype.scrollIntoView = function () {};\n' +
   '</script>\n';
@@ -176,6 +178,23 @@ function sonda() {
       apOtra.value = 'Tienda aislada'; apOtra.dispatchEvent(new Event('input', { bubbles: true })); await espera(30);
       X.escrita = valores(he('CATEGORIA')).indexOf('__otro__') < 0;
       apunta('excel', X);
+
+      // ---- Ehub
+      var H = {};
+      clic($('btn-nuevo')); await espera(60);
+      pon($('al-aplicacion'), 'ehub'); H.campo = campo()[0];
+      pon($('al-aplicacion'), 'Jobs de eHub'); H.jobs = campo()[0];
+      pon($('al-aplicacion'), 'AGLSEHUBDB'); H.agls = campo()[0];
+      H.envio = await registrar('ehub', 'Servidor|Disco dañado');
+      await abrir(true, 5); H.detalle = dato($('hist-detalle'), 'Causa de Modo Autónomo');
+      await editarCap(5); H.editar = campo();
+      pon($('al-aplicacion'), 'POS'); H.aOtra = campo();
+      pon($('al-titulo'), 'x'); enviar($('alta-form')); await espera(300);
+      H.cambios = JSON.parse(ultimo().cambios);
+      await editarHist(15); H.excel = [valores(he('CATEGORIA')), he('CATEGORIA').value];
+      pon(he('APLICACION'), 'Jobs de eHub'); await espera(30); H.excelJobs = valores(he('CATEGORIA')).indexOf('__otro__') > 0;
+      await editarHist(16); H.jobsExcel = valores(he('CATEGORIA'));
+      apunta('ehub', H);
     } catch (e) { apunta('error-sonda', String(e && e.stack || e)); }
     var pre = document.createElement('pre'); pre.id = '__res';
     pre.textContent = JSON.stringify({ r: R }); document.body.appendChild(pre);
@@ -183,9 +202,9 @@ function sonda() {
 }
 
 var paginas = { '/incidentes/__ma.html': Banco.pagina('incidentes/incidentes.html', 'incidentes.js', ANTES, sonda) };
-Banco.correr(paginas, ['/incidentes/__ma.html', '/incidentes/__ma.html?sin76=1'], 60000).then(function (res) {
-  var C = Banco.mapa(res[0]), N = Banco.mapa(res[1]);
-  [C, N].forEach(function (m) { if (!Object.keys(m).length || m['error-sonda']) { fallos++; console.log('FAIL  sonda: ' + (m['error-sonda'] || 'sin resultado')); } });
+Banco.correr(paginas, ['/incidentes/__ma.html', '/incidentes/__ma.html?sin76=1', '/incidentes/__ma.html?ehub=1'], 60000).then(function (res) {
+  var C = Banco.mapa(res[0]), N = Banco.mapa(res[1]), H = Banco.mapa(res[2]);
+  [C, N, H].forEach(function (m) { if (!Object.keys(m).length || m['error-sonda']) { fallos++; console.log('FAIL  sonda: ' + (m['error-sonda'] || 'sin resultado')); } });
   var conCausas = [''].concat(CAUSAS), a = C.alta || {}, e = C.editar || {}, x = C.excel || {}, n = N.excel || {};
   Check('F1 alta: el campo sale solo con Modo Autónomo, Sucursal Aislada y Servidor TDA', { sin: [false, ''], por: { 'Modo Autónomo': true, POS: false, 'Sucursal Aislada': true, 'Servidor TDA': true } }, { sin: a.sin, por: a.por });
   Check('F2 causas tal cual y en el orden del catálogo, sin "Otro", con el desplegable del tablero', [conCausas, true, [[true, 'Energía|Falla de CFE'], 'Energía|Falla de CFE']], [a.opciones, a.montado, a.elegida]);
@@ -212,6 +231,15 @@ Banco.correr(paginas, ['/incidentes/__ma.html', '/incidentes/__ma.html?sin76=1']
     ['Energía|Falla de CFE', [['', '/POS/Cobro/Falla', 'Red', '__otro__'], '/POS/Cobro/Falla'], true], [x.entreElegibles, x.deVuelta, x.escrita]);
   Check('S1 base sin sql/76: sin campo, sin renglón y el Excel como antes', [{ 'Modo Autónomo': false, POS: false, 'Sucursal Aislada': false, 'Servidor TDA': false }, null, true, false],
     [(N.alta || {}).por, N.detalleSin76, ['11', '12', '13', '14'].every(function (k) { return n[k] && n[k][0].indexOf('__otro__') > 0; }), n.escrita]);
+  var s = C.ehub || {}, h = H.ehub || {}, libre = ['', 'eHub', '/POS/Cobro/Falla', 'Red', '__otro__'];
+  Check('H1 con sql/86: el campo sale con Ehub y AGLSEHUBDB, no con Jobs de eHub; al registrar viaja la causa', [true, true, false, ['crear', 'ehub', 'Servidor|Disco dañado']], [h.campo, h.agls, h.jobs, h.envio]);
+  Check('H2 con sql/86: detalle y edición; al cambiar de aplicación se vacía y viaja null', ['Energía|Falla de CFE', [true, 'Energía|Falla de CFE'], [false, ''], { TITULO: 'x', APLICACION: 'POS', CAUSA_MODO_AUTONOMO: null }],
+    [h.detalle, h.editar, h.aOtra, h.cambios]);
+  Check('H3 con sql/86: Excel de Ehub = crit.Causa sin "Otra" (lo guardado a la vista); Jobs de eHub como siempre',
+    [[['', 'eHub'].concat(CAUSAS), 'eHub'], true, ['', '/POS/Cobro/Falla', 'Red', '__otro__']], [h.excel, h.excelJobs, h.jobsExcel]);
+  Check('H4 sin sql/86: Ehub y AGLSEHUBDB sin campo, sin renglón, no manda causa y el Excel como antes', [false, false, ['crear', 'ehub', ''], null, [false, ''], { TITULO: 'x', APLICACION: 'POS' }, [libre, 'eHub']],
+    [s.campo, s.agls, s.envio, s.detalle, s.editar, s.cambios, s.excel]);
+  Check('H5 con sql/86 las otras aplicaciones siguen igual', [C.alta, C.envios, C.editar, C.excel], [H.alta, H.envios, H.editar, H.excel]);
   console.log(fallos ? fallos + ' FALLO(S)' : 'TODO PASO');
   process.exit(fallos ? 1 : 0);
 });

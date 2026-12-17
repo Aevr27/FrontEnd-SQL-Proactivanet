@@ -60,6 +60,10 @@
 //       inexistente o inactivo = 51664; cada cambio con anterior, nuevo,
 //       quien y cuando. En el Excel la causa es la Categoria. La
 //       clasificacion del reporte y crit.TicketMA no cambian.
+//   Y   sql/86 (opcional) Ehub: sin 86 todo queda como en 76 y el sitio no lo
+//       ofrece; con 86, solo Ehub y AGLSEHUBDB (no Jobs de eHub ni
+//       corpehubdbcons), con alta, edicion, validacion, historial y Excel como W;
+//       sin 76 se niega; 86R se niega con causas en Ehub.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo:
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -864,9 +868,10 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
 
     static void CausaModoAutonomo(int idPos)
     {
+        bool sinUso;
         Check("W 76R sin 76 se niega", true, Script(R76).StartsWith("50000:Rollback 76: 5 de los 5 procedimientos"));
         Check("W 76 sin crit.Causa se niega", true, Script(M76).StartsWith("50000:Migracion 76: falta crit.Causa"));
-        Check("W sin 76 el sitio no recibe causas (no ofrece el campo)", true, IncidentesQueries.CausasModoAutonomo(Coord) == null);
+        Check("W sin 76 el sitio no recibe causas (no ofrece el campo)", true, IncidentesQueries.CausasModoAutonomo(Coord, out sinUso) == null);
         Check("W sin 76 registrar Modo Autonomo sin causa sigue igual", true, AltaMA(Coord, "Modo Autónomo", null) > 0);
         // Columnas Categoria, Activo y Orden: las del encargo. El resto de la tabla real no se conoce.
         Exec(Base, "CREATE TABLE crit.Causa (CausaId int IDENTITY(1,1) PRIMARY KEY, Categoria nvarchar(400) NOT NULL, Activo bit NOT NULL, Orden int NOT NULL);");
@@ -894,7 +899,7 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
               Uno("SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'inc.Incidente') AND name = N'CausaModoAutonomo'") + "/" + Script(M76));
 
         // Catalogo y permisos
-        Check("W catalogo: solo activas, por Orden, texto exacto", C1 + ";" + C2 + ";" + C3, string.Join(";", IncidentesQueries.CausasModoAutonomo(Coord)));
+        Check("W catalogo: solo activas, por Orden, texto exacto", C1 + ";" + C2 + ";" + C3, string.Join(";", IncidentesQueries.CausasModoAutonomo(Coord, out sinUso)));
         Check("W la cuenta del sitio las lee por el procedimiento; crit.Causa directo no", "ok/ok/ok/ok/51601/229/229",
               string.Join("/", new[] { Coord, Admin, Sup, Resp, Lector }.Select(a => Llamar("inc.usp_CausasModoAutonomo", c => Texto(c, "@Actor", a)))) + "/" +
               ComoSitio("DECLARE @n int = (SELECT COUNT(*) FROM crit.Causa);") + "/" + ComoSitio("DECLARE @n bit = (SELECT Aplica FROM inc.tvf_AplicacionModoAutonomo(N'x'));"));
@@ -980,7 +985,88 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
         Exec(Base, "UPDATE inc.Incidente SET CausaModoAutonomo = NULL;");
         Check("W 76R sin causas: vuelve a 73; la base deja de conocer el campo", "sin error/51661/ok", Script(R76) + "/" + Editar(Coord, e1, "CAUSA_MODO_AUTONOMO", C1) + "/" + Editar(Coord, e1, "TITULO", "fin"));
         Check("W 76 al final", "sin error", Script(M76));
+
+        Ehub();
     }
+
+    // ---- Y sql/86 (opcional): Ehub tambien lleva causa
+    const string M86 = "86_incidentes_causa_ehub.sql", R86 = "86_incidentes_causa_ehub_rollback.sql";
+    static bool SitioConEhub() { bool ehub; IncidentesQueries.CausasModoAutonomo(Coord, out ehub); return ehub; }
+
+    static void Ehub()
+    {
+        // Sin 86: lo de sql/76 tal cual, con el sitio nuevo
+        bool eh;
+        Check("Y sin 86: el sitio recibe las causas y no ofrece Ehub", "3/False", IncidentesQueries.CausasModoAutonomo(Coord, out eh).Count + "/" + eh);
+        Check("Y sin 86: alta de Ehub como siempre, y Modo Autonomo con su causa", "NULL/" + C1, CausaDe(AltaMA(Coord, "Ehub", null)) + "/" + CausaDe(AltaMA(Coord, "Modo Autónomo", C1)));
+        Exec(Base, "INSERT crit.Incidente (Fuente, Hoja, Fila, Anio, FechaInicio, Tipo, Severidad, Estado, Aplicacion, Categoria, Origen, Alcance, Nivel2, Nivel3, CreadoEn, CreadoPor, Anulado) VALUES " +
+                   "('Excel', N'Y', 1, 2026, '2026-07-01', N'Puntual', N'S3', N'Resuelto', N'Ehub', N'eHub', 'OTRO', 'ZONA', N'y2', N'y3', '2026-12-01', N'cargador', 0), " +
+                   "('Excel', N'Y', 2, 2026, '2026-07-02', N'Puntual', N'S3', N'Resuelto', N'Jobs de eHub', N'/Archivos bancarios', 'OTRO', 'ZONA', N'y2', N'y3', '2026-12-01', N'cargador', 0);");
+        var xe = int.Parse(Uno("SELECT IncidenteId FROM crit.Incidente WHERE Hoja = N'Y' AND Fila = 1"));
+        var xj = int.Parse(Uno("SELECT IncidenteId FROM crit.Incidente WHERE Hoja = N'Y' AND Fila = 2"));
+        Check("Y sin 86: la categoria de Ehub en el Excel sigue libre", "ok//Ehub/Ruta", EditarExcel(Coord, xe, "CATEGORIA", "/Ehub/Ruta") + "/" + CategoriaExcel(xe.ToString()));
+        Check("Y 86R sin 86 se niega", true, Script(R86).StartsWith("50000:Rollback 86: 2 de los 2"));
+        Check("Y 86 sin 76 se niega", "sin error/True/sin error", Script(R76Vacio()) + "/" + Script(M86).StartsWith("50000:Migracion 86: 2 de los 2") + "/" + Script(M76));
+        var antes = Protegido();
+        var objetos = Uno("SELECT CONCAT((SELECT COUNT(*) FROM sys.objects), '/', (SELECT COUNT(*) FROM sys.columns AS c JOIN sys.tables AS t ON t.object_id = c.object_id))");
+        Check("Y 86", "sin error", Script(M86));
+        Check("Y 86 otra vez se niega", true, Script(M86).StartsWith("50000:Migracion 86: 2 de los 2"));
+        Check("Y 86R recien aplicada, y 86 de nuevo", "sin error/False/sin error/True", Script(R86) + "/" + SitioConEhub() + "/" + Script(M86) + "/" + SitioConEhub());
+        Check("Y sin tablas, columnas ni objetos nuevos; la regla sigue vedada a la cuenta del sitio", objetos + "/229",
+              Uno("SELECT CONCAT((SELECT COUNT(*) FROM sys.objects), '/', (SELECT COUNT(*) FROM sys.columns AS c JOIN sys.tables AS t ON t.object_id = c.object_id))") + "/" +
+              ComoSitio("DECLARE @n bit = (SELECT Aplica FROM inc.tvf_AplicacionModoAutonomo(N'Ehub'));"));
+        Check("Y solo Ehub y AGLSEHUBDB; las otras que lo contienen y las de antes, igual", "111100010011110", string.Join("", new[] { "Ehub", "ehub", "EHUB", " eHub ", "Job eHub", "Jobs de eHub", "Procesos eHub",
+              "AGLSEHUBDB", "servidor corpehubdbcons", "E-hub", "Modo Autónomo", "sucursal aislada", "Servidor TDA", "MODO AUTONOMO", "POS" }
+              .Select(a => Uno("SELECT CONVERT(int, Aplica) FROM inc.tvf_AplicacionModoAutonomo(N'" + a + "')"))));
+        Check("Y mismas causas, en su orden", C1 + ";" + C2 + ";" + C3, string.Join(";", IncidentesQueries.CausasModoAutonomo(Coord, out eh)));
+
+        // Alta y validacion
+        var id = AltaMA(Coord, "Ehub", C2);
+        Check("Y alta con Ehub: causa y linea de tiempo", C2 + "/True", CausaDe(id) + "/" + UltimoEvento(id).EndsWith("; causa de Modo Autónomo «" + C2 + "»"));
+        Check("Y alta con ehub, sin causa (opcional)", "NULL", CausaDe(AltaMA(Coord, "ehub", null)));
+        Check("Y alta: causa inexistente o inactiva se rechaza (51664 = 400)", "51664/400;51664/400", AltaMAError("Ehub", "Inventada") + ";" + AltaMAError("Ehub", CInactiva));
+        Check("Y alta con Jobs de eHub: NULL aunque llegue una causa", "NULL", CausaDe(AltaMA(Coord, "Jobs de eHub", C2)));
+
+        // Edicion
+        Check("Y editar: anterior, nueva, quien y cuando", "ok/" + C3 + "#ACTUALIZADO|" + Coord2 + "|ahora|Editado: causa de Modo Autónomo «" + C2 + "» → «" + C3 + "»",
+              Editar(Coord2, id, "CAUSA_MODO_AUTONOMO", C3) + "/" + CausaDe(id) + "#" + UltimoEvento(id));
+        Check("Y editar con causa inexistente o inactiva: no cambia nada", "51664/51664/" + C3, Editar(Coord, id, "CAUSA_MODO_AUTONOMO", "Inventada") + "/" + Editar(Coord, id, "CAUSA_MODO_AUTONOMO", CInactiva) + "/" + CausaDe(id));
+        Check("Y vaciar", "ok/NULL/True", Editar(Coord, id, "CAUSA_MODO_AUTONOMO", null) + "/" + CausaDe(id) + "/" + UltimoEvento(id).EndsWith("«" + C3 + "» → —"));
+        Check("Y Ehub a Modo Autonomo conserva la causa; a POS y a Jobs de eHub la borra", "ok/ok/" + C1 + "/ok/NULL/ok/ok/NULL",
+              Editar(Coord, id, "CAUSA_MODO_AUTONOMO", C1) + "/" + Editar(Coord, id, "APLICACION", "Modo Autónomo") + "/" + CausaDe(id) + "/" + Editar(Coord, id, "APLICACION", "POS") + "/" + CausaDe(id) + "/" +
+              Editar(Coord, id, "APLICACION", "Ehub", "CAUSA_MODO_AUTONOMO", C1) + "/" + Editar(Coord, id, "APLICACION", "Jobs de eHub") + "/" + CausaDe(id));
+        Check("Y de POS a Ehub con causa en el mismo guardado", "ok/ok/" + C2, Editar(Coord, id, "APLICACION", "POS") + "/" + Editar(Coord, id, "APLICACION", "Ehub", "CAUSA_MODO_AUTONOMO", C2) + "/" + CausaDe(id));
+
+        // AGLSEHUBDB: la misma regla en los tres procedimientos
+        Check("Y AGLSEHUBDB: alta, causa inexistente, edicion, y al pasar a Jobs de eHub se borra", C1 + "/51664/400/ok/" + C2 + "/ok/NULL", Agls());
+        Exec(Base, "UPDATE crit.Incidente SET Aplicacion = N'AGLSEHUBDB' WHERE IncidenteId = " + xj + ";");
+        Check("Y Excel AGLSEHUBDB: ruta se rechaza, causa de crit.Causa entra", "51664/ok/" + C1, EditarExcel(Coord, xj, "CATEGORIA", "/Otra/Ruta") + "/" + EditarExcel(Coord, xj, "CATEGORIA", C1) + "/" + CategoriaExcel(xj.ToString()));
+        Exec(Base, "UPDATE crit.Incidente SET Aplicacion = N'Jobs de eHub' WHERE IncidenteId = " + xj + ";");
+
+        // Excel
+        Check("Y Excel Ehub: ruta o causa inactiva se rechazan; editar otro campo conserva la ruta", "51664/51664/ok//Ehub/Ruta",
+              EditarExcel(Coord, xe, "CATEGORIA", "/Otra/Ruta") + "/" + EditarExcel(Coord, xe, "CATEGORIA", CInactiva) + "/" + EditarExcel(Coord, xe, "RESOLUTOR", "Mesa") + "/" + CategoriaExcel(xe.ToString()));
+        Check("Y Excel Ehub: causa de crit.Causa, con rastro", "ok/CATEGORIA|/Ehub/Ruta|" + C2 + "|" + Coord, EditarExcel(Coord, xe, "CATEGORIA", C2) + "/" +
+              Uno("SELECT TOP (1) CONCAT(Campo, '|', Antes, '|', Despues, '|', Actor) FROM inc.HistoricoCambio WHERE IncidenteId = " + xe + " ORDER BY IdCambio DESC"));
+        Check("Y Excel Jobs de eHub: categoria libre", "ok//Archivos/Otra", EditarExcel(Coord, xj, "CATEGORIA", "/Archivos/Otra") + "/" + CategoriaExcel(xj.ToString()));
+        Check("Y integridad: clasificacion, crit.TicketMA y crit.Causa intactos", antes, Protegido());
+
+        Check("Y 86R con causas en Ehub se niega", true, Script(R86).StartsWith("50000:Rollback 86: 1 incidentes de Ehub o AGLSEHUBDB tienen causa"));
+        Check("Y 86R sin ellas: vuelve a 76, y Modo Autonomo sigue", "ok/sin error/False/NULL/" + C1,
+              Editar(Coord, id, "CAUSA_MODO_AUTONOMO", null) + "/" + Script(R86) + "/" + SitioConEhub() + "/" + CausaDe(AltaMA(Coord, "Ehub", C2)) + "/" + CausaDe(AltaMA(Coord, "Modo Autónomo", C1)));
+        Exec(Base, "UPDATE inc.Incidente SET CausaModoAutonomo = NULL;");
+        Check("Y 86 y despues 76R: 76 se puede deshacer con 86 puesta", "sin error/sin error", Script(M86) + "/" + Script(R76));
+    }
+
+    static string Agls()
+    {
+        var id = AltaMA(Coord, "AGLSEHUBDB", C1);
+        return CausaDe(id) + "/" + AltaMAError("aglsehubdb", "Inventada") + "/" + Editar(Coord, id, "CAUSA_MODO_AUTONOMO", C2) + "/" + CausaDe(id) + "/" +
+               Editar(Coord, id, "APLICACION", "Jobs de eHub") + "/" + CausaDe(id);
+    }
+
+    // 76R exige que no haya causas capturadas.
+    static string R76Vacio() { Exec(Base, "UPDATE inc.Incidente SET CausaModoAutonomo = NULL;"); return R76; }
 
     static string Estado400(Action a)
     {

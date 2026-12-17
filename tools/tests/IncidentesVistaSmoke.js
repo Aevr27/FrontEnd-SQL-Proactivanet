@@ -83,7 +83,10 @@ check('lista Excel: categoria = catalogo (rotulo) + lo usado en el Excel', [['/P
 check('lista Excel: actual con otras mayusculas se queda tal cual, sin duplicar', ['pos ', 'SAP'], V.opcionesListaHistorico('APLICACION', 'pos ', F).map(o => o[0]));
 check('lista Excel: sin fuentes no falla', [], V.opcionesListaHistorico('RESOLUTOR', '', null));
 check('Modo Autonomo: aplicaciones sin distinguir acentos ni mayusculas', [true, true, true, true, true, true, false, false, false, false],
-  ['Modo Autónomo', 'MODO AUTONOMO', 'Sucursal Aislada', 'sucursal áislada', 'Servidor TDA', 'SERVIDOR tda 2', 'POS', 'Servidor', 'Autoservicio', null].map(V.aplicacionModoAutonomo));
+  ['Modo Autónomo', 'MODO AUTONOMO', 'Sucursal Aislada', 'sucursal áislada', 'Servidor TDA', 'SERVIDOR tda 2', 'POS', 'Servidor', 'Autoservicio', null].map(a => V.aplicacionModoAutonomo(a)));
+check('Ehub: y AGLSEHUBDB: solo si la base lo acepta (sql/86) y solo esos nombres', [false, false, true, true, true, false, true, false, false, true],
+  [V.aplicacionModoAutonomo('Ehub'), V.aplicacionModoAutonomo('AGLSEHUBDB'), V.aplicacionModoAutonomo('Ehub', true), V.aplicacionModoAutonomo('ehub', true), V.aplicacionModoAutonomo(' EHUB ', true),
+   V.aplicacionModoAutonomo('Jobs de eHub', true), V.aplicacionModoAutonomo('AGLSEHUBDB', true), V.aplicacionModoAutonomo('servidor corpehubdbcons', true), V.aplicacionModoAutonomo('POS', true), V.aplicacionModoAutonomo('Modo Autónomo', true)]);
 const FC = Object.assign({}, F, { causas: ['Red|B', 'Red|A', 'Otro|red'] });
 check('lista Excel: con Modo Autonomo la categoria es crit.Causa, en su orden y tal cual', [['Red|B', 'Red|B'], ['Red|A', 'Red|A'], ['Otro|red', 'Otro|red']], V.opcionesListaHistorico('CATEGORIA', 'Red|A', FC, 'Sucursal Aislada'));
 check('lista Excel: ... la ruta ya guardada sigue a la vista', ['/POS/Vieja', 'Red|B', 'Red|A', 'Otro|red'], V.opcionesListaHistorico('CATEGORIA', '/POS/Vieja', FC, 'modo autonomo').map(o => o[0]));

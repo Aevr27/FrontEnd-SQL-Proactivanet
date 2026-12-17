@@ -5,7 +5,8 @@
 //   GET ?severidad=SEV1,SEV2&estado=ABIERTO&categoria=RED&desde=aaaa-mm-dd&hasta=aaaa-mm-dd
 //       [&registro=INCIDENTES|SUPERVISOR] (sql/63; por omision el equipo)
 //       [&rutas=1] agrega categoriasRuta (hojas del catalogo de iniciativas) y
-//       causasModoAutonomo (crit.Causa activas; null = base sin sql/76)
+//       causasModoAutonomo (crit.Causa activas; null = base sin sql/76) con
+//       causaEnEhub (true = base con sql/86)
 //   -> { catalogos: { severidades, categorias },
 //        incidentes: [ ... hasta 500, activos primero, por severidad ... ],
 //        resumen: { Total, Activos, Criticos, Altos, Resueltos7, ResolucionMin,
@@ -51,7 +52,9 @@ public class IncidentesLista : IHttpHandler
             if (q["rutas"] == "1" && PermisosIncidentes.Puede(rol, AccionIncidentes.Actualizar))
             {
                 salida["categoriasRuta"] = IncidentesQueries.CategoriasRuta();
-                salida["causasModoAutonomo"] = IncidentesQueries.CausasModoAutonomo(actor);
+                bool ehub;
+                salida["causasModoAutonomo"] = IncidentesQueries.CausasModoAutonomo(actor, out ehub);
+                salida["causaEnEhub"] = ehub;
             }
             return salida;
         });
