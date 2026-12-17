@@ -64,6 +64,9 @@
 //       ofrece; con 86, solo Ehub y AGLSEHUBDB (no Jobs de eHub ni
 //       corpehubdbcons), con alta, edicion, validacion, historial y Excel como W;
 //       sin 76 se niega; 86R se niega con causas en Ehub.
+//   Z   sql/87: cada nombre repetido queda con el correcto, con rastro y sin
+//       tocar AplicacionMA; se puede repetir tras otra carga del Excel; 87R
+//       respeta lo editado despues.
 //
 // Compilar (C# 5) y correr con cwd = raiz del repo:
 //   csc /nologo /target:library /out:adm.dll /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
@@ -1056,6 +1059,84 @@ INSERT dbo.UsuariosAdmin (Usuario, CorreoUsuario, Acceso, NombreSolicitante) VAL
               Editar(Coord, id, "CAUSA_MODO_AUTONOMO", null) + "/" + Script(R86) + "/" + SitioConEhub() + "/" + CausaDe(AltaMA(Coord, "Ehub", C2)) + "/" + CausaDe(AltaMA(Coord, "Modo Autónomo", C1)));
         Exec(Base, "UPDATE inc.Incidente SET CausaModoAutonomo = NULL;");
         Check("Y 86 y despues 76R: 76 se puede deshacer con 86 puesta", "sin error/sin error", Script(M86) + "/" + Script(R76));
+
+        Repetidas();
+    }
+
+    // ---- Z sql/87: un solo nombre por aplicacion (solo datos)
+    const string M87 = "87_incidentes_aplicaciones_repetidas.sql", R87 = "87_incidentes_aplicaciones_repetidas_rollback.sql";
+    static string Aplicaciones()
+    {
+        return Uno("SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', CONVERT(nvarchar(max), CONCAT((SELECT IncidenteId, Aplicacion FROM crit.Incidente ORDER BY IncidenteId FOR XML RAW), " +
+                   "(SELECT IdIncidente, Aplicacion FROM inc.Incidente ORDER BY IdIncidente FOR XML RAW), (SELECT * FROM inc.HistoricoCambio ORDER BY IdCambio FOR XML RAW), " +
+                   "(SELECT * FROM inc.IncidenteEvento ORDER BY IdEvento FOR XML RAW)))), 2)");
+    }
+    static string AppExcel(int fila) { return Uno("SELECT Aplicacion FROM crit.Incidente WHERE Hoja = N'Z' AND Fila = " + fila); }
+    static string AppSitio(int id) { return Uno("SELECT Aplicacion FROM inc.Incidente WHERE IdIncidente = " + id); }
+    static string Rastro87() { return Uno("SELECT CONCAT((SELECT COUNT(*) FROM inc.HistoricoCambio WHERE Actor LIKE N'sql/87 %'), '+', (SELECT COUNT(*) FROM inc.IncidenteEvento WHERE Actor LIKE N'sql/87 %'))"); }
+
+    static string Diag87()
+    {
+        var salida = new List<string>();
+        using (var cn = Abrir(Base)) using (var c = new SqlCommand(File.ReadAllText(Path.Combine("sql", "diag", "diag_87_aplicaciones.sql")), cn) { CommandTimeout = 120 })
+        using (var r = c.ExecuteReader()) while (r.Read()) salida.Add((string)r["Resultado"]);
+        return string.Join(",", salida);
+    }
+
+    static void Repetidas()
+    {
+        var pares = Regex.Matches(File.ReadAllText(Path.Combine("sql", M87)), @"^    \(N'(.+)', N'(.+)'\)[,;]", RegexOptions.Multiline).Cast<Match>().ToList();
+        var pares87R = Regex.Matches(File.ReadAllText(Path.Combine("sql", R87)), @"^    \(N'(.+)', N'(.+)'\)[,;]", RegexOptions.Multiline).Cast<Match>().ToList();
+        Check("Z 145 nombres, la misma lista en 87 y 87R; ninguno correcto esta tambien como equivocado", "145/True/0", pares.Count + "/" + pares.Select(p => p.Value).SequenceEqual(pares87R.Select(p => p.Value)) + "/" +
+              pares.Select(p => p.Groups[2].Value).Intersect(pares.Select(p => p.Groups[1].Value)).Count());
+        var valores = new List<string>();
+        for (var f = 0; f < pares.Count; f++) valores.Add("('Excel', N'Z', " + (f + 1) + ", N'" + pares[f].Groups[1].Value + "', N'MA" + f + "', 0)");
+        // 201-206: lo que no se toca (correcto, por decidir, anulado, parecido)
+        valores.Add("('Excel', N'Z', 201, N'Modo Autónomo', N'MA', 0)"); valores.Add("('Excel', N'Z', 202, N'BY', NULL, 0)"); valores.Add("('Excel', N'Z', 203, N'RF', NULL, 0)");
+        valores.Add("('Excel', N'Z', 204, N'Modo autonomo', N'MA', 1)"); valores.Add("('Excel', N'Z', 205, N'Lina de cajas Modo autonomo', N'MA', 0)"); valores.Add("('Excel', N'Z', 206, NULL, NULL, 0)");
+        Exec(Base, "INSERT crit.Incidente (Fuente, Hoja, Fila, Aplicacion, AplicacionMA, Anulado, Anio, FechaInicio, Tipo, Severidad, Estado, CreadoEn, CreadoPor) " +
+                   "SELECT v.F, v.H, v.N, v.A, v.M, v.X, 2026, '2026-08-01', N'Puntual', N'S3', N'Resuelto', '2026-12-01', N'cargador' FROM (VALUES " + string.Join(", ", valores) + ") AS v (F, H, N, A, M, X);");
+        var s1 = AltaMA(Coord, "Linea de cajas", null); var s2 = AltaMA(Coord, "POS", null); var s3 = AltaMA(Coord, "Modo autonomo", null);
+        var protegido = Protegido(); var antes = Aplicaciones();
+        var otras = Uno("SELECT COUNT(*) FROM crit.Incidente WHERE Anulado = 0 AND Hoja <> N'Z'");
+        Check("Z 87R sin 87 no cambia nada", "sin error/True", Script(R87) + "/" + (Aplicaciones() == antes));
+
+        Check("Z 87", "sin error", Script(M87));
+        Check("Z los 145 quedan con su nombre correcto", "", string.Join(";", pares.Select((p, f) => AppExcel(f + 1) == p.Groups[2].Value ? null : p.Groups[1].Value).Where(v => v != null)));
+        Check("Z intactos: el correcto, los por decidir, el anulado, el parecido y el vacio", "Modo Autónomo/BY/RF/Modo autonomo/Lina de cajas Modo autonomo/NULL",
+              string.Join("/", new[] { 201, 202, 203, 204, 205 }.Select(AppExcel)) + "/" + Uno("SELECT ISNULL(Aplicacion, N'NULL') FROM crit.Incidente WHERE Hoja = N'Z' AND Fila = 206"));
+        Check("Z AplicacionMA, clasificacion, crit.TicketMA y crit.Causa intactos", protegido, Protegido());
+        Check("Z sitio: nombre, linea de tiempo y POS igual", "Línea de cajas/True/POS/Modo Autónomo", AppSitio(s1) + "/" + UltimoEvento(s1).EndsWith("|ahora|Editado: aplicación «Linea de cajas» → «Línea de cajas»") + "/" + AppSitio(s2) + "/" + AppSitio(s3));
+        Check("Z Excel: antes, despues, hoja, fila y quien", "APLICACION|" + pares[0].Groups[1].Value + "|" + pares[0].Groups[2].Value + "|Z|1|True",
+              Uno("SELECT CONCAT(Campo, '|', Antes, '|', Despues, '|', Hoja, '|', Fila, '|', IIF(Actor = N'sql/87 ' + ORIGINAL_LOGIN(), 'True', 'False')) FROM inc.HistoricoCambio WHERE Hoja = N'Z' AND Fila = 1"));
+        var lista = ((System.Collections.IEnumerable)IncidentesQueries.Sugerencias(Coord)["APLICACION"]).Cast<object>().Select(Convert.ToString).ToList();
+        Check("Z la lista del alta: un solo Modo Autonomo, sin equivocados", "Modo Autónomo/0", string.Join(",", lista.Where(v => v.StartsWith("Modo"))) + "/" +
+              lista.Count(v => pares.Any(p => p.Groups[1].Value == v)));
+        Check("Z los registros corregidos se siguen editando en el sitio", "ok/ok", EditarExcel(Coord, int.Parse(Uno("SELECT IncidenteId FROM crit.Incidente WHERE Hoja = N'Z' AND Fila = 2")), "RESOLUTOR", "Mesa") + "/" + Editar(Coord, s1, "TITULO", "Otro"));
+        var r = Rastro87(); var con = Aplicaciones();
+        Check("Z 87 otra vez: sin error y sin cambios", "sin error/" + r + "/True", Script(M87) + "/" + Rastro87() + "/" + (Aplicaciones() == con));
+
+        // El diagnostico: 6 sale por MODO AUTONOMO (hoja W), que 87 no lista
+        Check("Z diagnostico con 87 bien aplicada", "DATO,DATO,OK,OK,OK,REVISAR,OK,DATO,DATO", Diag87());
+        Exec(Base, "UPDATE crit.Incidente SET Aplicacion = N'Sevidor' WHERE Hoja = N'Z' AND Fila IN (5, 6); UPDATE inc.Incidente SET Aplicacion = N'Linea de cajas' WHERE IdIncidente = " + s1 + "; " +
+                   "UPDATE crit.Incidente SET Aplicacion = N'Modo Autónomo' WHERE Aplicacion COLLATE Latin1_General_BIN2 = N'MODO AUTONOMO';");
+        Check("Z diagnostico: avisa de nombres viejos que volvieron", "DATO,DATO,REVISAR,REVISAR,REVISAR,REVISAR,OK,DATO,DATO", Diag87());
+        Exec(Base, "UPDATE crit.Incidente SET Aplicacion = N'" + pares[4].Groups[2].Value + "' WHERE Hoja = N'Z' AND Fila = 5; UPDATE crit.Incidente SET Aplicacion = N'" + pares[5].Groups[2].Value + "' WHERE Hoja = N'Z' AND Fila = 6; " +
+                   "UPDATE inc.Incidente SET Aplicacion = N'Línea de cajas' WHERE IdIncidente = " + s1 + ";");
+        Check("Z diagnostico sin repetidos", "DATO,DATO,OK,OK,OK,OK,OK,DATO,DATO", Diag87());
+
+        // El cargador reinserta un nombre viejo: correrlo de nuevo lo corrige
+        Exec(Base, "DELETE crit.Incidente WHERE Hoja = N'Z' AND Fila = 3; INSERT crit.Incidente (Fuente, Hoja, Fila, Aplicacion, Anulado, Anio, FechaInicio, CreadoEn, CreadoPor) VALUES ('Excel', N'Z', 3, N'Sevidor', 0, 2026, '2026-08-01', '2026-12-01', N'cargador');");
+        Check("Z tras otra carga del Excel, 87 corrige lo que volvio", "sin error/Servidor", Script(M87) + "/" + AppExcel(3));
+
+        // Rollback: respeta lo editado despues
+        var e4 = int.Parse(Uno("SELECT IncidenteId FROM crit.Incidente WHERE Hoja = N'Z' AND Fila = 4"));
+        Check("Z ediciones despues de 87", "ok/ok", EditarExcel(Coord, e4, "APLICACION", "Elegida despues") + "/" + Editar(Coord, s3, "APLICACION", "Sucursal Aislada"));
+        Check("Z 87R", "sin error", Script(R87));
+        Check("Z 87R: cada quien con su nombre de antes; lo editado despues se respeta", "/Linea de cajas/Elegida despues/Sucursal Aislada/1+1",
+              string.Join(";", pares.Select((p, f) => f == 2 || f == 3 || AppExcel(f + 1) == p.Groups[1].Value ? null : p.Groups[1].Value).Where(v => v != null)) + "/" + AppSitio(s1) + "/" + AppExcel(4) + "/" + AppSitio(s3) + "/" +
+              Uno("SELECT CONCAT((SELECT COUNT(*) FROM inc.HistoricoCambio AS h JOIN crit.Incidente AS i ON i.IncidenteId = h.IncidenteId WHERE h.Actor LIKE N'sql/87 %'), '+', (SELECT COUNT(*) FROM inc.IncidenteEvento WHERE Actor LIKE N'sql/87 %'))"));
+        Check("Z 87 y 87R: clasificacion y AplicacionMA sin tocar", "sin error/sin error/True", Script(M87) + "/" + Script(R87) + "/" + (Uno("SELECT COUNT(*) FROM crit.Incidente WHERE Hoja = N'Z' AND Fila <> 3 AND AplicacionMA = CONCAT(N'MA', Fila - 1)") == "144"));
     }
 
     static string Agls()
