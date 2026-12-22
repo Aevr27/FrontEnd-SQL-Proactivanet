@@ -219,10 +219,15 @@ public static class AnalisisQueries
 
     public static bool ModoAutonomoEnLista(List<Dictionary<string, object>> servicios)
     {
+        return EnLista(servicios, SERVICIO_MODO_AUTONOMO);
+    }
+
+    public static bool EnLista(List<Dictionary<string, object>> servicios, string servicio)
+    {
         foreach (var s in servicios ?? new List<Dictionary<string, object>>())
         {
             object clave;
-            if (s.TryGetValue("Servicio", out clave) && SERVICIO_MODO_AUTONOMO.Equals(clave as string))
+            if (s.TryGetValue("Servicio", out clave) && servicio.Equals(clave as string))
                 return true;
         }
         return false;
@@ -334,6 +339,159 @@ public static class AnalisisQueries
     private static Dictionary<string, object> NoDisponible(string motivo)
     {
         return new Dictionary<string, object> { { "disponible", false }, { "motivo", motivo } };
+    }
+
+    // El eHUB (pasarela de pagos) tambien tiene su propia vista: los eventos que clasifica
+    // y guarda ehub.usp_Recalcular (pago_servicios_ehub/106_ehub.sql, una vez al dia).
+    public const string SERVICIO_EHUB = "ehub";
+
+    public static readonly string[] BLOQUES_EHUB = { "parametros", "eventos", "problems" };
+
+    // El lado (Soriana, banco o proveedor...) que no han capturado los Incident managers es
+    // una lectura del texto, y la pestaña la ven todos: no sale del servidor (decision del
+    // dueno, 2026-12-22). Con true se ven las causas tecnicas sin nombrar el lado y las que
+    // apuntan a un banco o proveedor salen "Por confirmar"; con false, ninguna causa se ve
+    // hasta que se captura la atribucion.
+    public const bool EHUB_CAUSAS_TECNICAS = true;
+    public const string EHUB_POR_CONFIRMAR = "Por confirmar";
+    public const string EHUB_LADO_SIN_CONFIRMAR = "Sin confirmar";
+
+    private static readonly string[] EHUB_PARAMETROS =
+        { "UltimoCalculo", "UltimoCalculoDesde", "UltimoIntento", "UltimoIntentoEstado" };
+
+    // Lo unico que viaja de cada evento. Lo que el 106 traiga de mas (indicio, tema, de donde
+    // sale el nivel, la categoria del IM...) delata el lado: no se agrega sin revisarlo.
+    private static readonly string[] EHUB_EVENTO =
+        { "Clave", "Fuente", "Inicio", "Minutos", "MinutosDe", "Mes", "Clase", "Parte", "Causa", "Detalle", "Lado", "LadoDe",
+          "QuePaso", "Severidad", "Aplicacion", "Emisor", "Tickets", "Tiendas", "TicketPadre", "Problem", "Capturado",
+          "Transacciones", "Sla", "Rca", "Doble" };
+
+    public static Dictionary<string, object> Ehub(DateTime desde, DateTime hastaExcluido)
+    {
+        return Ehub(DashboardDb.CadenaConexion(), desde, hastaExcluido);
+    }
+
+    public static Dictionary<string, object> Ehub(string cadena, DateTime desde, DateTime hastaExcluido)
+    {
+        if (!EnLista(Servicios(cadena), SERVICIO_EHUB))
+            throw new AnalisisSolicitudInvalida("El servicio \"" + SERVICIO_EHUB + "\" no existe o no esta activo.");
+        var bloques = new Dictionary<string, object>();
+        int k = 0;
+        using (var cn = new SqlConnection(cadena))
+        using (var cmd = new SqlCommand("dbo.usp_Analisis_Ehub", cn))
+        {
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.CommandTimeout = 60;
+            cmd.Parameters.Add("@Desde", SqlDbType.Date).Value = desde.Date;
+            cmd.Parameters.Add("@Hasta", SqlDbType.Date).Value = hastaExcluido.Date;
+            // Sin los textos de los IMs: son para el correo.
+            cmd.Parameters.Add("@Textos", SqlDbType.Bit).Value = false;
+            cn.Open();
+            using (var r = cmd.ExecuteReader())
+            {
+                do
+                {
+                    long caracteres;
+                    var bloque = Leer(r, out caracteres);
+                    if (k < BLOQUES_EHUB.Length) bloques[BLOQUES_EHUB[k]] = bloque;
+                    k++;
+                } while (r.NextResult());
+            }
+        }
+        if (k != BLOQUES_EHUB.Length)
+            throw new InvalidOperationException(
+                "usp_Analisis_Ehub devolvio " + k + " bloques y se esperaban " + BLOQUES_EHUB.Length +
+                ": la version de la base no es la del repositorio (106_ehub.sql).");
+        return EhubPublico(bloques);
+    }
+
+    // De lo que devuelve la base a lo que puede ver cualquiera del tablero.
+    public static Dictionary<string, object> EhubPublico(Dictionary<string, object> bloques)
+    {
+        var parametros = new List<object[]>();
+        foreach (var p in Filas(bloques["parametros"]))
+            if (Array.IndexOf(EHUB_PARAMETROS, p["Clave"]) >= 0) parametros.Add(new object[] { p["Clave"], p["Valor"] });
+
+        var eventos = new List<object[]>();
+        foreach (var e in Filas(bloques["eventos"]))
+        {
+            EventoEhubPublico(e);
+            var f = new object[EHUB_EVENTO.Length];
+            for (int i = 0; i < f.Length; i++) { string v; f[i] = e.TryGetValue(EHUB_EVENTO[i], out v) ? v : null; }
+            eventos.Add(f);
+        }
+        return new Dictionary<string, object>
+        {
+            { "parametros", Bloque(new[] { "Clave", "Valor" }, parametros) },
+            { "eventos", Bloque(EHUB_EVENTO, eventos) },
+            { "problems", bloques["problems"] },
+        };
+    }
+
+    private static void EventoEhubPublico(Dictionary<string, string> e)
+    {
+        string tema = De(e, "Tema"), lado = De(e, "Lado");
+        // Las dos que salen de inc.IncidenteCausa (106, LadoDe); lo demas es lectura del texto.
+        bool capturado = De(e, "LadoDe") == "Confirmada" || De(e, "LadoDe") == "Capturada";
+        bool causa;
+        switch (tema)
+        {
+            case "F5": case "MIG": case "CAM": case "INF": case "OTRA":
+                causa = capturado || EHUB_CAUSAS_TECNICAS; break;
+            case "PROV":
+                // Si lo capturado dice que fue Soriana, "banco o proveedor" era la lectura equivocada.
+                causa = capturado && lado != "Soriana"; break;
+            case "PICO": case "AVISO":
+                causa = true; break;
+            default:
+                causa = false; break;
+        }
+        // "Sin detalle" y banco o proveedor salen con el mismo nombre a proposito: con otro,
+        // lo que queda "por confirmar" diria que fue el proveedor.
+        e["Causa"] = causa ? SinLado(tema == "CAM" ? "Cambio o mantenimiento" : De(e, "Nivel2")) : EHUB_POR_CONFIRMAR;
+        e["Detalle"] = causa ? SinLado(De(e, "Nivel3")) : null;
+        if (!capturado)
+        {
+            e["Lado"] = EHUB_LADO_SIN_CONFIRMAR;
+            e["LadoDe"] = null;
+            e["QuePaso"] = null;
+            // El SLA y el RCA son del proveedor: traerlos ya dice de quien fue.
+            e["Sla"] = null;
+            e["Rca"] = null;
+        }
+        e["Capturado"] = De(e, "Capturado") == "True" ? "1" : "0";
+        e["Doble"] = string.IsNullOrEmpty(De(e, "PosibleDobleDe")) ? "0" : "1";
+    }
+
+    // El catalogo del 106 nombra a Soriana en "Otro cambio de Soriana".
+    private static string SinLado(string texto)
+    {
+        return texto == null ? null : texto.Replace(" de Soriana", "");
+    }
+
+    private static string De(Dictionary<string, string> f, string columna)
+    {
+        string v;
+        return f.TryGetValue(columna, out v) ? v : null;
+    }
+
+    private static List<Dictionary<string, string>> Filas(object bloque)
+    {
+        var b = (Dictionary<string, object>)bloque;
+        var columnas = (List<string>)b["columnas"];
+        var salida = new List<Dictionary<string, string>>();
+        foreach (object[] f in (List<object[]>)b["filas"])
+        {
+            var d = new Dictionary<string, string>();
+            for (int i = 0; i < columnas.Count; i++) d[columnas[i]] = (string)f[i];
+            salida.Add(d);
+        }
+        return salida;
+    }
+
+    private static Dictionary<string, object> Bloque(string[] columnas, List<object[]> filas)
+    {
+        return new Dictionary<string, object> { { "columnas", new List<string>(columnas) }, { "filas", filas } };
     }
 
     // caracteres: lo que suman los valores del bloque, para saber cual pesa en

@@ -26,6 +26,14 @@
 //       que usp_Analisis_Datos con un servicio inactivo. CausaIM y
 //       OrigenDetalle son texto libre: el navegador les tapa las contrasenas.
 //
+//   GET analisis.ashx?accion=ehub[&desde=aaaa-mm-dd][&hasta=aaaa-mm-dd]
+//       La vista propia del eHUB (dbo.usp_Analisis_Ehub, 106_ehub.sql). Mismo periodo
+//       y mismo 400 si el servicio ehub no esta activo.
+//       -> { "servicio": "ehub", "desde", "hasta",
+//            "bloques": { "parametros", "eventos", "problems" } }
+//       El lado que no han capturado los Incident managers no viaja, ni lo que lo
+//       delata (AnalisisQueries.EhubPublico).
+//
 //   GET analisis.ashx?servicio=<clave>[&desde=aaaa-mm-dd][&hasta=aaaa-mm-dd]
 //       hasta es el ULTIMO dia incluido (vacio = hoy, en Mexico); desde vacio
 //       = los ultimos seis meses. Como mucho 400 dias.
@@ -97,6 +105,24 @@ public class AnalisisHandler : IHttpHandler
                     { "hasta", Dia(hastaMa.AddDays(-1)) },
                     { "bloques", AnalisisQueries.ModoAutonomo(desdeMa, hastaMa) },
                     { "servidor", AnalisisQueries.ModoAutonomoServidor(desdeMa, hastaMa) },
+                }));
+                return;
+            }
+
+            if (context.Request.QueryString["accion"] == "ehub")
+            {
+                DateTime desdeEh, hastaEh;
+                AnalisisQueries.Periodo(
+                    context.Request.QueryString["desde"],
+                    context.Request.QueryString["hasta"],
+                    DashboardDataInfo.HoyEnPresentacion(),
+                    out desdeEh, out hastaEh);
+                context.Response.Write(json.Serialize(new Dictionary<string, object>
+                {
+                    { "servicio", AnalisisQueries.SERVICIO_EHUB },
+                    { "desde", Dia(desdeEh) },
+                    { "hasta", Dia(hastaEh.AddDays(-1)) },
+                    { "bloques", AnalisisQueries.Ehub(desdeEh, hastaEh) },
                 }));
                 return;
             }
