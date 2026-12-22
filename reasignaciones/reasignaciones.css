@@ -53,6 +53,14 @@ header.top #rea-estado:empty { display: none; }
 .rea-tabla-scroll td.num, .rea-tabla-scroll th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .rea-tabla-scroll td.fijo { white-space: nowrap; }
 .rea-tabla-scroll td.largo { min-width: 170px; overflow-wrap: anywhere; }
+.rea-orden {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none;
+  color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+}
+.rea-orden span { font-size: 10px; opacity: .4; }
+.rea-orden:hover, th:not([aria-sort="none"]) .rea-orden { color: var(--accent-ink); }
+th:not([aria-sort="none"]) .rea-orden span { opacity: 1; }
+.rea-orden:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 .rea-ticket {
   border: 0; padding: 0; background: none; font: inherit; font-weight: 700; white-space: nowrap;
   color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;

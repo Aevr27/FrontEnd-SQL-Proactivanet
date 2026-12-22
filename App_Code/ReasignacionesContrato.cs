@@ -68,7 +68,7 @@ public static class ReasignacionesContrato
     public const string SpTablero = "dbo.usp_TicketEscalamiento_QA";
     public const string SpDetalle = "dbo.usp_TicketEscalamiento_Detalle";
 
-    // Una categoria con 1 de 1 encabezaria el Top 10 con 100 %.
+    // Solo para el Top 10 del SP, que ordena por porcentaje (ver CategoriasDelSp).
     public const int MinimoTickets = 5;
     public const int TopeCategorias = 10;
 
@@ -147,7 +147,34 @@ public static class ReasignacionesContrato
         public int Reasignados;
     }
 
+    /* El Top 10 de la grafica: por NUMERO de tickets reasignados, no por
+       porcentaje como el SP. Con porcentaje llenaban la grafica categorias
+       chicas al 100 % (en 30 dias, 168 de los 3,457 reasignados). */
     public static List<Dictionary<string, object>> Categorias(List<Dictionary<string, object>> filas)
+    {
+        return Top(filas, c => c.Reasignados > 0, (a, b) =>
+        {
+            int r = b.Reasignados.CompareTo(a.Reasignados);
+            return r != 0 ? r : PorPorcentaje(a, b);
+        });
+    }
+
+    // El result set 2 tal como lo calcula el SP: solo para Verificar.
+    public static List<Dictionary<string, object>> CategoriasDelSp(List<Dictionary<string, object>> filas)
+    {
+        return Top(filas, c => c.Total >= MinimoTickets, PorPorcentaje);
+    }
+
+    // Porcentaje ya redondeado y volumen, como el SP, que no desempata mas: el
+    // nombre evita que las barras cambien de lugar en cada refresco.
+    private static int PorPorcentaje(Cuenta a, Cuenta b)
+    {
+        int r = Porcentaje(b.Reasignados, b.Total).Value.CompareTo(Porcentaje(a.Reasignados, a.Total).Value);
+        if (r == 0) r = b.Total.CompareTo(a.Total);
+        return r != 0 ? r : string.Compare(a.Categoria as string, b.Categoria as string, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static List<Dictionary<string, object>> Top(List<Dictionary<string, object>> filas, Predicate<Cuenta> entra, Comparison<Cuenta> orden)
     {
         var porClave = new Dictionary<string, Cuenta>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in filas)
@@ -161,15 +188,8 @@ public static class ReasignacionesContrato
         }
 
         var lista = new List<Cuenta>();
-        foreach (var c in porClave.Values) if (c.Total >= MinimoTickets) lista.Add(c);
-        // Porcentaje ya redondeado y volumen, como el SP, que no desempata mas:
-        // el nombre evita que las barras cambien de lugar en cada refresco.
-        lista.Sort((a, b) =>
-        {
-            int r = Porcentaje(b.Reasignados, b.Total).Value.CompareTo(Porcentaje(a.Reasignados, a.Total).Value);
-            if (r == 0) r = b.Total.CompareTo(a.Total);
-            return r != 0 ? r : string.Compare(a.Categoria as string, b.Categoria as string, StringComparison.OrdinalIgnoreCase);
-        });
+        foreach (var c in porClave.Values) if (entra(c)) lista.Add(c);
+        lista.Sort(orden);
 
         var salida = new List<Dictionary<string, object>>();
         for (int i = 0; i < lista.Count && i < TopeCategorias; i++)
@@ -215,7 +235,7 @@ public static class ReasignacionesContrato
             distintos.Add("KPI");
 
         // Sin comparar nombres: con empates el SP puede elegir otra categoria.
-        var cats = Categorias(filas);
+        var cats = CategoriasDelSp(filas);
         bool iguales = sets[1].Count == cats.Count;
         for (int i = 0; iguales && i < cats.Count; i++)
             iguales = Numero(sets[1][i], "TicketsResueltos") == Numero(cats[i], "TicketsResueltos") &&

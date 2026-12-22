@@ -140,6 +140,39 @@
     });
   }
 
+  // Por gravedad: en orden alfabetico, Crítica quedaria entre Baja y Media.
+  var GRAVEDAD = { baja: 1, media: 2, alta: 3, critica: 4 };
+  var ALFABETO = new Intl.Collator('es-MX', { numeric: true, sensitivity: 'base' });
+
+  function esTexto(columna) {
+    var c = COLUMNAS.filter(function (x) { return x[0] === columna; })[0];
+    return c[2] !== 'num' && columna !== 'FechaFirmaSolucion' && columna !== 'Prioridad';
+  }
+
+  // Texto de la A a la Z; numeros, fecha y prioridad, de mayor a menor. El
+  // segundo clic invierte y el tercero (null) vuelve al orden de la base.
+  function siguienteOrden(orden, columna) {
+    var primero = esTexto(columna) ? 1 : -1;
+    if (!orden || orden.columna !== columna) return { columna: columna, sentido: primero };
+    return orden.sentido === primero ? { columna: columna, sentido: -primero } : null;
+  }
+
+  // Sin dato va siempre al final. Los empates conservan el orden de la base.
+  function ordenar(filas, orden) {
+    if (!orden) return filas;
+    var col = orden.columna, alfabetico = esTexto(col);
+    function valor(f) {
+      if (col === 'Prioridad') return GRAVEDAD[normal(f[col])] || null;
+      if (alfabetico || col === 'FechaFirmaSolucion') return texto(f[col]).trim() || null;
+      return numero(f[col]);
+    }
+    return filas.map(function (f, i) { return { f: f, v: valor(f), i: i }; }).sort(function (a, b) {
+      if (a.v === null || b.v === null) return (a.v === null) - (b.v === null) || a.i - b.i;
+      var r = alfabetico ? ALFABETO.compare(a.v, b.v) : a.v < b.v ? -1 : a.v > b.v ? 1 : 0;
+      return r * orden.sentido || a.i - b.i;
+    }).map(function (x) { return x.f; });
+  }
+
   function paginar(filas, pagina, tamano) {
     var paginas = Math.max(1, Math.ceil(filas.length / tamano));
     pagina = Math.min(Math.max(1, pagina), paginas);
@@ -190,7 +223,7 @@
   raiz.ReasignacionesDatos = {
     NULO: NULO, entero: entero, pct: pct, fechaHora: fechaHora, minutos: minutos, rangoRapido: rangoRapido,
     validarRango: validarRango, consulta: consulta, tarjetaKpi: tarjetaKpi, rotuloCategoria: rotuloCategoria,
-    COLUMNAS: COLUMNAS, indice: indice, filtrarTabla: filtrarTabla, paginar: paginar, claseSla: claseSla,
+    COLUMNAS: COLUMNAS, indice: indice, filtrarTabla: filtrarTabla, siguienteOrden: siguienteOrden, ordenar: ordenar, paginar: paginar, claseSla: claseSla,
     resumenMovimientos: resumenMovimientos, vistaMovimiento: vistaMovimiento,
   };
 
@@ -216,7 +249,7 @@
 
   var graficas = { categorias: null, distribucion: null };
   // lista = hay filas de la consulta vigente (no esta cargando ni fallo).
-  var tabla = { lista: false, filas: [], textos: null, buscar: '', solo: false, pagina: 1, tamano: 25, visibles: [] };
+  var tabla = { lista: false, filas: [], textos: null, buscar: '', solo: false, orden: null, pagina: 1, tamano: 25, visibles: [] };
 
   function pedir(url) {
     return fetch(url, { headers: { 'Accept': 'application/json' }, cache: 'no-store' })
@@ -255,36 +288,37 @@
     mensaje(id, txt, esError);
   }
 
-  function pintarCategorias(filas, minimo) {
+  function pintarCategorias(filas) {
     if (!filas.length) {
-      sinGrafica('categorias', 'Ninguna categoría tiene al menos ' + entero(minimo) + ' tickets con estos filtros.');
+      sinGrafica('categorias', 'Sin tickets reasignados en esta selección.');
       return;
     }
     mensaje('categorias', null);
-    $('hint-categorias').textContent = '% de tickets reasignados · mínimo ' + entero(minimo) + ' tickets';
+    $('hint-categorias').textContent = 'número de tickets reasignados';
     graficas.categorias = new DashboardBarChart({
       canvas: $('chart-categorias'),
       etiquetas: filas.map(function (f) { return rotuloCategoria(f.Categoria); }),
-      datos: filas.map(function (f) { return numero(f.PorcentajeTicketsReasignados); }),
+      datos: filas.map(function (f) { return numero(f.TicketsReasignados); }),
       colores: AZUL_BARRA,
-      formato: pct,
+      formato: entero,
       opciones: {
         indexAxis: 'y',
         maintainAspectRatio: false,
-        layout: { padding: { right: 62 } },
+        layout: { padding: { right: 40 } },
         plugins: {
           legend: { display: false },
           tooltip: { callbacks: {
             title: function (items) { return items.length ? oGuion(filas[items[0].dataIndex].Categoria) : ''; },
             label: function (item) {
               var f = filas[item.dataIndex];
-              return pct(f.PorcentajeTicketsReasignados) + ' · ' + entero(f.TicketsReasignados) + ' de ' +
-                entero(f.TicketsResueltos) + ' tickets';
+              return entero(f.TicketsReasignados) + ' de ' + entero(f.TicketsResueltos) + ' tickets reasignados · ' +
+                pct(f.PorcentajeTicketsReasignados);
             },
           } },
         },
         scales: {
-          x: { min: 0, max: 100, ticks: { color: TINTA.eje, callback: function (v) { return v + ' %'; } }, grid: { color: TINTA.rejilla } },
+          x: { beginAtZero: true, ticks: { precision: 0, color: TINTA.eje }, grid: { color: TINTA.rejilla },
+               title: { display: true, text: 'Tickets reasignados', color: TINTA.eje } },
           y: { ticks: { color: TINTA.etiqueta, autoSkip: false, font: { size: 11 } }, grid: { display: false } },
         },
       },
@@ -337,7 +371,7 @@
 
   function pintarTabla() {
     if (tabla.buscar && !tabla.textos) tabla.textos = indice(tabla.filas);
-    var p = paginar(filtrarTabla(tabla.filas, tabla.textos, tabla.buscar, tabla.solo), tabla.pagina, tabla.tamano);
+    var p = paginar(ordenar(filtrarTabla(tabla.filas, tabla.textos, tabla.buscar, tabla.solo), tabla.orden), tabla.pagina, tabla.tamano);
     if (!p.total) {
       vaciarTabla(tabla.filas.length ? 'Ningún ticket coincide con la búsqueda.' : 'Sin tickets con historial completo en esta selección.');
       return;
@@ -350,7 +384,11 @@
     $('btn-next').disabled = p.pagina >= p.paginas;
 
     $('tabla').innerHTML = '<table><thead><tr>' + COLUMNAS.map(function (c) {
-      return '<th scope="col"' + (c[2] === 'num' ? ' class="num"' : '') + '>' + esc(c[1]) + '</th>';
+      var sentido = tabla.orden && tabla.orden.columna === c[0] ? tabla.orden.sentido : 0;
+      return '<th scope="col"' + (c[2] === 'num' ? ' class="num"' : '') + ' aria-sort="' +
+        (sentido ? (sentido > 0 ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="rea-orden" data-orden="' +
+        c[0] + '" title="Ordenar por ' + esc(c[1].toLowerCase()) + '">' + esc(c[1]) + '<span aria-hidden="true">' +
+        (sentido ? (sentido > 0 ? '▲' : '▼') : '↕') + '</span></button></th>';
     }).join('') + '</tr></thead><tbody>' + p.filas.map(function (f, i) {
       return '<tr>' + COLUMNAS.map(function (c) {
         var valor = valorCelda(f, c[0], c[2]), contenido = esc(valor);
@@ -360,6 +398,14 @@
         return '<td class="' + c[2] + '">' + contenido + '</td>';
       }).join('') + '</tr>';
     }).join('') + '</tbody></table>';
+  }
+
+  function ordenarPor(columna) {
+    tabla.orden = siguienteOrden(tabla.orden, columna);
+    repintarDesdeUno();
+    $('tabla').scrollTop = 0;
+    // El repintado recreo el encabezado: quien usa teclado sigue donde estaba.
+    $('tabla').querySelector('[data-orden="' + columna + '"]').focus({ preventScroll: true });
   }
 
   // ---------------------------------------------------------------- modal
@@ -483,7 +529,7 @@
   function pintar(d, consultado, fondo) {
     $('error').hidden = true;
     pintarKpi(d.kpi);
-    pintarCategorias(d.categorias || [], d.minimoTickets);
+    pintarCategorias(d.categorias || []);
     pintarDistribucion(d.distribucion || []);
     tabla.filas = d.tickets || [];
     tabla.textos = null;
@@ -618,6 +664,8 @@
     $('tabla').addEventListener('click', function (ev) {
       var b = ev.target.closest('.rea-ticket');
       if (b) abrirModal(tabla.visibles[Number(b.dataset.i)]);
+      var o = ev.target.closest('.rea-orden');
+      if (o) ordenarPor(o.dataset.orden);
     });
 
     // Escape lo cierra el <dialog> nativo y llega aqui como 'close'.

@@ -52,6 +52,23 @@ Check('la busqueda no cruza columnas', '', cods('mesa —', false));
 Check('sin buscar no hace falta el indice', 3, D.filtrarTabla(filas, null, '', false).length);
 Check('trece columnas', 13, D.COLUMNAS.length);
 
+// ---- ordenar ----
+function ord(col, sentido, valores) {
+  var fs = valores.map(function (v, i) { var f = { i: i }; f[col] = v; return f; });
+  return D.ordenar(fs, { columna: col, sentido: sentido }).map(function (f) { return f[col]; });
+}
+Check('prioridad por gravedad', ['Crítica', 'Alta', 'Media', 'Baja', null], ord('Prioridad', -1, ['Baja', null, 'Crítica', 'Media', 'Alta']));
+Check('texto sin acentos ni mayusculas; sin dato al final', ['Álvarez', 'bravo', 'Cruz', null], ord('LiderResolutor', 1, ['Cruz', null, 'bravo', 'Álvarez']));
+Check('invertido: sin dato sigue al final', ['Cruz', 'Álvarez', null], ord('LiderResolutor', -1, [null, 'Álvarez', 'Cruz']));
+Check('numeros como numeros', [10, 9, 0, null], ord('CambiosGrupo', -1, [9, null, 10, 0]));
+Check('fecha', ['2026-12-01T00:00:00', '2026-12-07T10:00:00'], ord('FechaFirmaSolucion', 1, ['2026-12-07T10:00:00', '2026-12-01T00:00:00']));
+Check('empates: orden de la base en los dos sentidos', ['0,1,2', '0,1,2'], [1, -1].map(function (s) {
+  return D.ordenar([{ i: 0, Estado: 'x' }, { i: 1, Estado: 'X' }, { i: 2, Estado: 'x' }], { columna: 'Estado', sentido: s }).map(function (f) { return f.i; }).join(); }));
+Check('sin orden: tal como llega', filas, D.ordenar(filas, null));
+function ciclo(col) { var o = null; return [1, 2, 3].map(function () { o = D.siguienteOrden(o, col); return o && o.sentido; }); }
+Check('clics: texto A-Z, Z-A, original; numero al reves', [[1, -1, null], [-1, 1, null]], [ciclo('Estado'), ciclo('Regresos')]);
+Check('otra columna empieza de cero', { columna: 'Estado', sentido: 1 }, D.siguienteOrden({ columna: 'Regresos', sentido: 1 }, 'Estado'));
+
 var cien = Array.from({ length: 60 }, function (_, i) { return i; });
 Check('pagina 3 de 3', [51, 60, 3], (function (p) { return [p.desde, p.hasta, p.paginas]; })(D.paginar(cien, 3, 25)));
 Check('pagina pasada del final se ajusta', 3, D.paginar(cien, 9, 25).pagina);

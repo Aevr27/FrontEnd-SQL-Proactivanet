@@ -114,10 +114,18 @@ public static class ReasignacionesContratoSmoke
             for (int n = 0; n < 5 + (c == 3 ? 5 : 0); n++)
                 muchas.Add(T("x", "/C" + c.ToString("00"), "G", "L", n < (c == 3 ? 4 : 2) ? 1 : 0));
         for (int n = 0; n < 4; n++) muchas.Add(T("x", "/Chica", "G", "L", 1));
-        var top = ReasignacionesContrato.Categorias(muchas);
-        Chk("Top 10: tope de diez", 10, top.Count);
-        Chk("Top 10: menos de 5 tickets fuera", false, top.Exists(x => (string)x["Categoria"] == "/Chica"));
-        Chk("Top 10: a igual %, mas volumen primero; luego nombre", "/C03,/C00,/C01",
+        muchas.Add(T("x", "/Sin", "G", "L", 0));
+        var grafica = ReasignacionesContrato.Categorias(muchas);
+        Chk("Top 10 de la grafica: por numero; a igual numero, mayor %", "/Chica 4,/C03 4,/C00 2",
+            string.Join(",", grafica.GetRange(0, 3).ConvertAll(x => x["Categoria"] + " " + x["TicketsReasignados"])));
+        Chk("Top 10 de la grafica: tope de diez", 10, grafica.Count);
+        Chk("categorias sin reasignados: no salen", 0,
+            ReasignacionesContrato.Categorias(new List<Dictionary<string, object>> { T("x", "/Sin", "G", "L", 0) }).Count);
+
+        var top = ReasignacionesContrato.CategoriasDelSp(muchas);
+        Chk("Top 10 del SP: tope de diez", 10, top.Count);
+        Chk("Top 10 del SP: menos de 5 tickets fuera", false, top.Exists(x => (string)x["Categoria"] == "/Chica"));
+        Chk("Top 10 del SP: a igual %, mas volumen primero; luego nombre", "/C03,/C00,/C01",
             top[0]["Categoria"] + "," + top[1]["Categoria"] + "," + top[2]["Categoria"]);
 
         // 1/160 = 0.625 -> 0.63 como DECIMAL(5,2); al par daria 0.62.
@@ -289,7 +297,7 @@ END";
         {
             var c = Obj(x);
             var suyas = filas.FindAll(f => Equals(f["Categoria"], c["Categoria"]));
-            if (suyas.Count < 5 || suyas.Count != (int)c["TicketsResueltos"] ||
+            if (suyas.Count != (int)c["TicketsResueltos"] ||
                 suyas.FindAll(f => (int)f["CambiosGrupo"] >= 1).Count != (int)c["TicketsReasignados"]) return "categoria " + c["Categoria"];
         }
         return "ok";
@@ -320,7 +328,6 @@ END";
         Chk("el calculo coincide con los result sets del SP (sin avisos)", 0, Lista(d["avisos"]).Length);
         Chk("bloques = filas de la tabla", "ok", Cuadra(d));
         Chk("trece columnas por ticket", 13, Obj(Lista(d["tickets"])[0]).Count);
-        Chk("minimo de categoria en la respuesta", 5, d["minimoTickets"]);
         Chk("diez categorias", 10, Lista(d["categorias"]).Length);
 
         const string baseSql = "SELECT COUNT(*) FROM dbo.vw_Dash_ProductividadBase p JOIN dbo.vw_TicketReasignaciones r ON r.CodigoTicket=p.CodigoTicket " +

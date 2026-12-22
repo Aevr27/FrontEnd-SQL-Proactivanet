@@ -23,7 +23,7 @@ for (var i = 1; i <= 60; i++) tickets.push({
 });
 tickets[59].Categoria = '<img src=x onerror="window.__xss=1">';
 var BASE = {
-  fechaInicio: '2026-12-08', fechaFin: '2026-12-22', minimoTickets: 5,
+  fechaInicio: '2026-12-08', fechaFin: '2026-12-22',
   kpi: { ResueltosConHistorialCompleto: 60, TicketsReasignados: 30, PorcentajeTicketsReasignados: 50 },
   categorias: [{ Categoria: '/Redes/WiFi 1', TicketsResueltos: 15, TicketsReasignados: 8, PorcentajeTicketsReasignados: 53.33 },
     { Categoria: '/Redes/WiFi 2', TicketsResueltos: 15, TicketsReasignados: 8, PorcentajeTicketsReasignados: 53.33 }],
@@ -81,7 +81,7 @@ function sonda() {
   async function abrir(n) { var b = boton('INC 2026-00000' + n); b.focus({ preventScroll: true }); b.click(); await hasta(function () { return document.querySelector('.rea-mov, #rea-m-cuerpo [role=alert]'); }); return b; }
   // Con temporizadores y no solo con el evento: sin ninguno pendiente, el reloj
   // virtual de Chrome salta al final y vuelca la pagina antes de que llegue.
-  function cerrado() { var ya = false; $('modal').addEventListener('close', function () { ya = true; }, { once: true }); return hasta(function () { return ya; }); }
+  function cerrado() { var ya = false; $('modal').addEventListener('close', function () { ya = true; }, { once: true }); return (async function () { for (var t = 0; !ya && t < 3000; t++) await espera(4); if (!ya) throw new Error('no llego el close del modal'); })(); }
   async function cerrar() { var c = cerrado(); $('modal').close(); await c; }
 
   (async function () {
@@ -108,6 +108,17 @@ function sonda() {
         cambiar($('f-buscar'), 'nada de nada', 'input'); await espera(260); R.sinCoincidencia = txt($('tabla'));
         cambiar($('f-buscar'), '', 'input'); await espera(260);
         cambiar($('f-tamano'), '50'); R.cincuenta = pag(); cambiar($('f-tamano'), '25');
+
+        // Ordenar: sobre todas las filas y no solo la pagina a la vista.
+        var enc = function (c) { return document.querySelector('[data-orden="' + c + '"]'); };
+        var primero = function () { return txt(document.querySelector('.rea-ticket')); };
+        $('btn-next').click(); enc('CodigoTicket').click(); enc('CodigoTicket').click();
+        R.orden = [primero(), pag(), enc('CodigoTicket').parentNode.getAttribute('aria-sort'), document.activeElement === enc('CodigoTicket'),
+          qa('#rea-tabla th[aria-sort="none"]').length, qa('.rea-orden').length];
+        await M.refrescar(); R.ordenTrasRefresco = primero();
+        document.querySelector('.rea-ticket').click(); await hasta(function () { return document.querySelector('.rea-mov'); });
+        R.ordenModal = txt(document.querySelector('#rea-m-cuerpo h3')).slice(0, 15); await cerrar();
+        enc('CodigoTicket').click(); R.ordenOriginal = [primero(), qa('#rea-tabla th[aria-sort="none"]').length];
 
         // Modal: contenido, un movimiento a la vez, estado conservado.
         $('btn-next').click(); $('btn-prev').click();
@@ -195,12 +206,15 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
 
   Check('KPI', ['50.00 %', '30 de 60 con historial completo'], o.kpi);
   Check('tabla: todos por omision, trece columnas', [P1, 13], [o.tabla[1], o.columnas]);
-  Check('graficas', ['y', [53.33, 53.33], '/Redes/WiFi 1', '53.33 % · 8 de 15 tickets', ['0', '1', '2', '3', '4', '5+'], [30, 0, 0, 30, 0, 0]], o.graficas);
+  Check('graficas', ['y', [8, 8], '/Redes/WiFi 1', '8 de 15 tickets reasignados · 53.33 %', ['0', '1', '2', '3', '4', '5+'], [30, 0, 0, 30, 0, 0]], o.graficas);
   Check('Solo reasignados cambia la tabla, no el KPI', ['1–25 de 30 tickets · página 1 de 2', '50.00 %'], o.solo);
   Check('busqueda; HTML de la categoria escapado', ['1–1 de 1 tickets · página 1 de 1', 0], o.buscar);
   Check('busqueda sin coincidencias', 'Ningún ticket coincide con la búsqueda.', o.sinCoincidencia);
   Check('50 por pagina', '1–50 de 60 tickets · página 1 de 2', o.cincuenta);
 
+  Check('ordenar: ultimo codigo primero, pagina 1, encabezado marcado y con foco', ['INC 2026-000060', P1, 'descending', true, 12, 13], o.orden);
+  Check('ordenar: el refresco lo conserva y el modal abre el ticket correcto', ['INC 2026-000060', 'INC 2026-000060'], [o.ordenTrasRefresco, o.ordenModal]);
+  Check('ordenar: tercer clic vuelve al orden original', ['INC 2026-000001', 13], o.ordenOriginal);
   Check('modal: encabezado', [true, 'Trazabilidad del ticket', 'INC 2026-000001 · INTERNET <b>lento</b>', ['Cerrada', 'Dentro SLA'],
     ['Categoría: /Redes', 'Grupo inicial → grupo final: Soporte AMS → Soporte RETO'], '5 movimientos · 3 cambios de grupo · 1 regreso'], o.modal);
   Check('modal: descripcion y solucion como texto', [0, '<script>window.__xss=1</script>\nlinea 2', true], o.escape);
@@ -228,7 +242,7 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
 
   Check('falla: aviso con el mensaje y n/d', [[false, 'Fallo de prueba.'], 'n/d'], [f.error, f.kpi[0]]);
   Check('falla: Reintentar recupera', P1, f.recuperado);
-  Check('vacio', ['—', 'Sin tickets con historial completo en esta selección.', 'Ninguna categoría tiene al menos 5 tickets con estos filtros.'],
+  Check('vacio', ['—', 'Sin tickets con historial completo en esta selección.', 'Sin tickets reasignados en esta selección.'],
     [v.kpi[0], v.tabla[0], v.mensajes[0]]);
   Check('embebida: grupo marcado, QA y Tecnicos sin montar', ['page', true, 0, 0], d.montaje);
   Check('embebida: modal con sus estilos y refresco en pausa', [true, 'flex', false], d.embebido);

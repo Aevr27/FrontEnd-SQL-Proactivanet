@@ -7,9 +7,10 @@
 //   Sin fechas, los 15 dias que terminan hoy. c1 / grupos / lideres son listas
 //   separadas por comas (vacia = todos).
 //
-//   200 { fechaInicio, fechaFin, minimoTickets,
+//   200 { fechaInicio, fechaFin,
 //         kpi:          { ResueltosConHistorialCompleto, TicketsReasignados, PorcentajeTicketsReasignados|null },
 //         categorias:   [ { Categoria, TicketsResueltos, TicketsReasignados, PorcentajeTicketsReasignados } ],
+//                       // hasta diez, por TicketsReasignados
 //         distribucion: [ { Rango: "0".."5+", Tickets } ],   // siempre seis
 //         tickets:      [ ...filas del result set 4... ],
 //         avisos: [ "..." ], dataInfo }
@@ -52,7 +53,6 @@ public class Reasignaciones : ManejadorConsulta
         {
             { "fechaInicio", Dia(inicio) },
             { "fechaFin", Dia(fin) },
-            { "minimoTickets", ReasignacionesContrato.MinimoTickets },
             { "kpi", r.Kpi },
             { "categorias", r.Categorias },
             { "distribucion", r.Distribucion },
