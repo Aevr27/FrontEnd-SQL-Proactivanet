@@ -1,4 +1,4 @@
-// Reasignaciones del Backlog: los KPI "Abiertos multiples cambios" y "Tickets
+// Reasignaciones del Backlog: los KPI "Reasignados" y "Tickets
 // con retorno de grupo" y la tabla de la pestaña "Reasignaciones" de
 // backlog/backlog.js. Solo lectura.
 //

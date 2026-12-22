@@ -49,7 +49,7 @@ function sonda() {
     var t = Array.prototype.filter.call(document.querySelectorAll('#kpis-bl .kpi'), function (x) { return x.querySelector('.lbl').textContent === r; })[0];
     return t ? t.querySelector('.val').textContent : null;
   }
-  function kpis() { return [kpi('Abiertos múltiples cambios'), kpi('Tickets con retorno de grupo')]; }
+  function kpis() { return [kpi('Reasignados'), kpi('Tickets con retorno de grupo')]; }
   var T = '#tabla-reasignaciones-bl';
   function filas() { return Array.prototype.map.call(document.querySelectorAll(T + ' tbody tr'), function (tr) { return tr.cells[0].textContent; }); }
   function resumen() { var f = filas(); return [f.length, f[0], f[f.length - 1]]; }

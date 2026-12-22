@@ -525,7 +525,7 @@ const TableroBacklog = (function () {
         k: KPI_CRITICOS, titulo: 'Filtrar el tablero por prioridad Critica' },
       { l: 'Dentro / Fuera SLA', v: htmlParKpi('Dentro SLA', sla.dentro, 'Fuera SLA', sla.fuera), f: pieSla, s: semSla },
       { l: '+30 dias', v: FMT(mayor30), f: `${PCT(mayor30, total)} del backlog` },
-      { l: 'Abiertos múltiples cambios', v: esc.cambios, f: esc.pie || 'cambiaron de grupo al menos una vez · en vivo' },
+      { l: 'Reasignados', v: esc.cambios, f: esc.pie || 'cambiaron de grupo al menos una vez · en vivo' },
       { l: 'Tickets con retorno de grupo', v: esc.retorno, f: esc.pie || 'regresaron a un grupo anterior · en vivo' },
       { l: 'Reabiertos', v: FMT(reabiertos), f: 'mas de un intento de solucion' },
     ];
