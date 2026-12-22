@@ -27,46 +27,16 @@ using System.Collections.Generic;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class EfectividadHandler : IHttpHandler
+// Ni la traza ni el mensaje crudo de SQL Server salen del servidor: el mismo
+// criterio que experiencia.ashx (ManejadorConsulta).
+public class EfectividadHandler : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "efectividad.ashx"; } }
+
+    protected override bool SoloGet { get { return true; } }
+
+    protected override void Atender(HttpContext context, JavaScriptSerializer json)
     {
-        context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
-
-        var json = new JavaScriptSerializer();
-        json.MaxJsonLength = int.MaxValue;
-
-        try
-        {
-            if (context.Request.HttpMethod != "GET")
-            {
-                context.Response.AppendHeader("Allow", "GET");
-                Error(context, json, 405, "Solo se acepta GET.", "MetodoNoPermitido");
-                return;
-            }
-
-            context.Response.Write(json.Serialize(EfectividadQueries.Construir()));
-        }
-        catch (Exception ex)
-        {
-            // Ni la traza ni el mensaje crudo de SQL Server salen del
-            // servidor: el mismo criterio que experiencia.ashx.
-            DashboardHandler.Registrar("efectividad.ashx", ex);
-            Error(context, json, 500, DashboardHandler.MensajeSeguro(ex), ex.GetType().Name);
-        }
+        context.Response.Write(json.Serialize(EfectividadQueries.Construir()));
     }
-
-    private static void Error(HttpContext context, JavaScriptSerializer json, int codigo, string mensaje, string tipo)
-    {
-        context.Response.StatusCode = codigo;
-        context.Response.TrySkipIisCustomErrors = true;
-        context.Response.Write(json.Serialize(new Dictionary<string, object>
-        {
-            { "error", mensaje },
-            { "tipo", tipo },
-        }));
-    }
-
-    public bool IsReusable { get { return false; } }
 }

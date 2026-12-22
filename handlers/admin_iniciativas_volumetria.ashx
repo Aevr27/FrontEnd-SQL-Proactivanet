@@ -44,13 +44,13 @@ using System.Globalization;
 using System.Web;
 using System.Web.Caching;
 
-public class AdminIniciativasVolumetria : IHttpHandler
+public class AdminIniciativasVolumetria : ManejadorAdmin
 {
     private const string CACHE_LLAVE = "admin_volumetria_slot0";
     private const int CACHE_MINUTOS = 10;
     private static readonly object Candado = new object();
 
-    public void ProcessRequest(HttpContext context)
+    public override void ProcessRequest(HttpContext context)
     {
         var alcance = context.Request.QueryString["alcance"];
         var total = string.Equals(alcance, VolumetriaTotalCategoria.ALCANCE, StringComparison.Ordinal);
@@ -136,13 +136,4 @@ public class AdminIniciativasVolumetria : IHttpHandler
             }
         }
     }
-
-    private static object Error(HttpContext context, int estado, string mensaje, string tipo)
-    {
-        context.Response.StatusCode = estado;
-        context.Response.TrySkipIisCustomErrors = true;
-        return new Dictionary<string, object> { { "error", mensaje }, { "tipo", tipo } };
-    }
-
-    public bool IsReusable { get { return false; } }
 }

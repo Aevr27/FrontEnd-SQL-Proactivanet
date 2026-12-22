@@ -83,59 +83,51 @@ using System.Linq;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class Concentracion : IHttpHandler
+// ~450 categorias con su ruta completa: sin el tope de 2 MB (ManejadorConsulta).
+public class Concentracion : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "concentracion.ashx"; } }
+
+    protected override string TipoSolicitudInvalida(Exception ex)
     {
-        context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
+        return ex is ConcentracionSolicitudInvalida ? "SolicitudInvalida" : null;
+    }
 
+    protected override string MensajeError(Exception ex) { return ConcentracionQueries.MensajeError(ex); }
+
+    protected override void Atender(HttpContext context, JavaScriptSerializer json)
+    {
         var medicion = new ConcentracionMedicion();
-        var json = new JavaScriptSerializer();
-        json.MaxJsonLength = int.MaxValue;   // ~450 categorias con su ruta completa
-
-        try
+        var q = context.Request.QueryString;
+        var hoy = ConcentracionContrato.HoyMexico(DateTime.UtcNow);
+        var f = new ConcentracionFiltros();
+        f.Modo = ConcentracionContrato.LeerModo(q["modo"]);
+        if (f.Modo == ConcentracionContrato.ModoMes)
         {
-            var q = context.Request.QueryString;
-            var hoy = ConcentracionContrato.HoyMexico(DateTime.UtcNow);
-            var f = new ConcentracionFiltros();
-            f.Modo = ConcentracionContrato.LeerModo(q["modo"]);
-            if (f.Modo == ConcentracionContrato.ModoMes)
-            {
-                f.Meses.AddRange(ConcentracionContrato.LeerMeses(q["mes"], hoy));
-                f.Mes = f.Meses[0];
-            }
-            else f.Slot = ConcentracionContrato.LeerSlot(q["slot"]);
-            f.ServiceOwners.AddRange(ConcentracionContrato.LeerLista(q["so"]));
-            f.Grupos.AddRange(ConcentracionContrato.LeerLista(q["grupo"]));
-            f.Servicios.AddRange(ConcentracionContrato.LeerServicios(q["servicios"]));
+            f.Meses.AddRange(ConcentracionContrato.LeerMeses(q["mes"], hoy));
+            f.Mes = f.Meses[0];
+        }
+        else f.Slot = ConcentracionContrato.LeerSlot(q["slot"]);
+        f.ServiceOwners.AddRange(ConcentracionContrato.LeerLista(q["so"]));
+        f.Grupos.AddRange(ConcentracionContrato.LeerLista(q["grupo"]));
+        f.Servicios.AddRange(ConcentracionContrato.LeerServicios(q["servicios"]));
 
-            var r = ConcentracionQueries.Consultar(f, hoy, medicion);
-            if (r.FalloDirectorio != null)
-                DashboardHandler.Registrar("concentracion.ashx directorio", r.FalloDirectorio);
-            var cambios = ConcentracionQueries.Cambios(f, r, medicion);
-            if (r.FalloCambios != null)
-                DashboardHandler.Registrar("concentracion.ashx cambios", r.FalloCambios);
-            var tendencia = ConcentracionQueries.TendenciaDesdeSp(f, r, medicion);
-            if (r.FalloTendencia != null)
-                DashboardHandler.Registrar("concentracion.ashx tendencia", r.FalloTendencia);
+        var r = ConcentracionQueries.Consultar(f, hoy, medicion);
+        if (r.FalloDirectorio != null)
+            DashboardHandler.Registrar("concentracion.ashx directorio", r.FalloDirectorio);
+        var cambios = ConcentracionQueries.Cambios(f, r, medicion);
+        if (r.FalloCambios != null)
+            DashboardHandler.Registrar("concentracion.ashx cambios", r.FalloCambios);
+        var tendencia = ConcentracionQueries.TendenciaDesdeSp(f, r, medicion);
+        if (r.FalloTendencia != null)
+            DashboardHandler.Registrar("concentracion.ashx tendencia", r.FalloTendencia);
 
-            var salida = Salida(r, cambios, tendencia, medicion);
-            var reloj = Stopwatch.StartNew();
-            var cuerpo = json.Serialize(salida);
-            medicion.Anotar("json", reloj.Elapsed, null);
-            context.Response.AppendHeader("Server-Timing", medicion.ServerTiming());
-            context.Response.Write(cuerpo);
-        }
-        catch (ConcentracionSolicitudInvalida ex)
-        {
-            Error(context, json, 400, ex.Message, "SolicitudInvalida");
-        }
-        catch (Exception ex)
-        {
-            DashboardHandler.Registrar("concentracion.ashx", ex);
-            Error(context, json, 500, ConcentracionQueries.MensajeError(ex), ex.GetType().Name);
-        }
+        var salida = Salida(r, cambios, tendencia, medicion);
+        var reloj = Stopwatch.StartNew();
+        var cuerpo = json.Serialize(salida);
+        medicion.Anotar("json", reloj.Elapsed, null);
+        context.Response.AppendHeader("Server-Timing", medicion.ServerTiming());
+        context.Response.Write(cuerpo);
     }
 
     private static Dictionary<string, object> Salida(ConcentracionResultado r, Dictionary<string, object> cambios,
@@ -206,18 +198,4 @@ public class Concentracion : IHttpHandler
             "dbo.EtlLog (Proactivanet tickets) sobre dbo.vw_ServicioTickets").AJson();
         return salida;
     }
-
-    private static void Error(HttpContext context, JavaScriptSerializer json, int codigo,
-                              string mensaje, string tipo)
-    {
-        context.Response.StatusCode = codigo;
-        context.Response.TrySkipIisCustomErrors = true;
-        context.Response.Write(json.Serialize(new Dictionary<string, object>
-        {
-            { "error", mensaje },
-            { "tipo", tipo },
-        }));
-    }
-
-    public bool IsReusable { get { return false; } }
 }

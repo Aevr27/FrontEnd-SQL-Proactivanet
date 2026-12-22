@@ -54,9 +54,9 @@ using System;
 using System.Collections.Generic;
 using System.Web;
 
-public class AdminIniciativasSolicitudesNuevasRevision : IHttpHandler
+public class AdminIniciativasSolicitudesNuevasRevision : ManejadorAdmin
 {
-    public void ProcessRequest(HttpContext context)
+    public override void ProcessRequest(HttpContext context)
     {
         if (!AccesoAdmin.ExigirAdm(context, RevisionSolicitudesIniciativa.MensajeSoloAdm)) return;
 
@@ -306,13 +306,4 @@ public class AdminIniciativasSolicitudesNuevasRevision : IHttpHandler
     {
         return fecha.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + "Z";
     }
-
-    private static object Error(HttpContext context, int estado, string mensaje, string tipo)
-    {
-        context.Response.StatusCode = estado;
-        context.Response.TrySkipIisCustomErrors = true;
-        return new Dictionary<string, object> { { "error", mensaje }, { "tipo", tipo } };
-    }
-
-    public bool IsReusable { get { return false; } }
 }

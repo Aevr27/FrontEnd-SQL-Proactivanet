@@ -188,6 +188,18 @@
          (como elemento XML) y pedir con ?diag=1. Sin las dos cosas no se
          mide nada. Quitarla al terminar. -->
 
+    <!-- Bitacora de errores del servidor (App_Code/RegistroErrores.cs; ver
+         DASHBOARD.md, seccion 7): una linea JSON por error en
+         errores-aaaa-mm-dd.jsonl, tope 10 MB por dia. Solo archivo.
+         Por omision ~/App_Data, que IIS no sirve; la cuenta del App Pool
+         necesita escribir en ella. Opcionales, dentro de appSettings, como
+         elementos XML:
+             add key="ErroresDirDatos" value="D:\Logs\Tablero"
+                 otra carpeta (no una que IIS sirva)
+             add key="ErroresDiasRetencion" value="30"
+                 dias que se conservan, hoy incluido; 0 = no borrar nunca;
+                 vacia o invalida = 30; maximo 3650 -->
+
     <!-- Minutos que vive en memoria el volumen de Experiencia (SLOT, mes y
          TI a TI; App_Code/ExperienciaCache.cs). Sin la clave: 10. 0 la apaga.
          Una carga del ETL cambia la llave sola; esto acota lo que no detecta. -->

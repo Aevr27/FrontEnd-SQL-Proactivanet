@@ -64,9 +64,13 @@ using System.Data.SqlClient;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class AdminIniciativasCatalogos : IHttpHandler
+public class AdminIniciativasCatalogos : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "admin_iniciativas_catalogos.ashx"; } }
+
+    // La autorizacion va ANTES de la base: sin permiso, ni siquiera el
+    // Content-Type de JSON.
+    public override void ProcessRequest(HttpContext context)
     {
         // ?duenos=1 es la pantalla de gestion de duenos (Administracion):
         // solo ADM. Sin ?rutas es la Cobertura del registro (de todos, como
@@ -81,55 +85,38 @@ public class AdminIniciativasCatalogos : IHttpHandler
         }
         else if (!AccesoIniciativas.ExigirSolicitud(context)) return;
 
-        context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
-
-        var serializador = new JavaScriptSerializer();
-        serializador.MaxJsonLength = int.MaxValue;
-
-        try
-        {
-            using (var cn = new SqlConnection(DashboardDb.CadenaConexion()))
-            {
-                cn.Open();
-                // Lo mismo que DirectorioOrganizacional.Cargar, pero con las
-                // filas a mano: ?duenos=1 las devuelve tal como quedaron.
-                var filas = DirectorioOrganizacional.LeerDuenos(cn);
-                var dir = new DirectorioOrganizacional(filas, DirectorioOrganizacional.LeerPersonas(cn));
-                var salida = dir.AsignacionesVigentes();
-                var tipos = DashboardCatalogos.PrefijosIniciativa(cn);
-                salida["tipos"] = tipos;
-                salida["tipo_problem"] = TiposSolicitud.ValorProblem(DashboardCatalogos.Llaves(tipos));
-                if (context.Request.QueryString["rutas"] == "1")
-                {
-                    var activas = CatalogoRutasIniciativa.LeerRutasActivas(cn);
-                    foreach (var kv in CatalogoRutasIniciativa.Asignaciones(activas, dir)) salida[kv.Key] = kv.Value;
-                    // Solo ADM: todas las rutas activas, aunque les falten
-                    // duenos (Crear / Modificar). MOD no las recibe.
-                    if (AccesoAdmin.Rol(context) == RolAdmin.Adm)
-                        foreach (var kv in CatalogoRutasIniciativa.ElegiblesAdm(activas, dir)) salida[kv.Key] = kv.Value;
-                }
-                if (context.Request.QueryString["duenos"] == "1")
-                {
-                    var duenos = CatalogoDuenosCategoria.Armar(filas, dir, CatalogoDuenosCategoria.LeerPersonas(cn));
-                    foreach (var kv in duenos) salida[kv.Key] = kv.Value;
-                }
-                // gzip si el navegador lo acepta (App_Code/CompresionRespuesta.cs).
-                CompresionRespuesta.EscribirJson(context, serializador.Serialize(salida));
-            }
-        }
-        catch (Exception ex)
-        {
-            context.Response.StatusCode = 500;
-            context.Response.TrySkipIisCustomErrors = true;
-            DashboardHandler.Registrar("admin_iniciativas_catalogos.ashx", ex);
-            context.Response.Write(serializador.Serialize(new Dictionary<string, object>
-            {
-                { "error", DashboardHandler.MensajeSeguro(ex) },
-                { "tipo", ex.GetType().Name },
-            }));
-        }
+        base.ProcessRequest(context);
     }
 
-    public bool IsReusable { get { return false; } }
+    protected override void Atender(HttpContext context, JavaScriptSerializer serializador)
+    {
+        using (var cn = new SqlConnection(DashboardDb.CadenaConexion()))
+        {
+            cn.Open();
+            // Lo mismo que DirectorioOrganizacional.Cargar, pero con las
+            // filas a mano: ?duenos=1 las devuelve tal como quedaron.
+            var filas = DirectorioOrganizacional.LeerDuenos(cn);
+            var dir = new DirectorioOrganizacional(filas, DirectorioOrganizacional.LeerPersonas(cn));
+            var salida = dir.AsignacionesVigentes();
+            var tipos = DashboardCatalogos.PrefijosIniciativa(cn);
+            salida["tipos"] = tipos;
+            salida["tipo_problem"] = TiposSolicitud.ValorProblem(DashboardCatalogos.Llaves(tipos));
+            if (context.Request.QueryString["rutas"] == "1")
+            {
+                var activas = CatalogoRutasIniciativa.LeerRutasActivas(cn);
+                foreach (var kv in CatalogoRutasIniciativa.Asignaciones(activas, dir)) salida[kv.Key] = kv.Value;
+                // Solo ADM: todas las rutas activas, aunque les falten
+                // duenos (Crear / Modificar). MOD no las recibe.
+                if (AccesoAdmin.Rol(context) == RolAdmin.Adm)
+                    foreach (var kv in CatalogoRutasIniciativa.ElegiblesAdm(activas, dir)) salida[kv.Key] = kv.Value;
+            }
+            if (context.Request.QueryString["duenos"] == "1")
+            {
+                var duenos = CatalogoDuenosCategoria.Armar(filas, dir, CatalogoDuenosCategoria.LeerPersonas(cn));
+                foreach (var kv in duenos) salida[kv.Key] = kv.Value;
+            }
+            // gzip si el navegador lo acepta (App_Code/CompresionRespuesta.cs).
+            CompresionRespuesta.EscribirJson(context, serializador.Serialize(salida));
+        }
+    }
 }

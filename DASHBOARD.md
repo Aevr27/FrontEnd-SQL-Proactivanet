@@ -37,6 +37,14 @@ La entrada **Iniciativas** es un enlace a `admin/iniciativas.html`, no una pesta
 
 Cada carpeta de módulo sigue funcionando también como página suelta (`backlog/backlog.html`, `experiencia/experiencia.html`, ...).
 
+### Agregar un handler o una pestaña
+
+- **Handler de consulta JSON:** una clase que hereda `ManejadorConsulta` (`App_Code/ManejadoresJson.cs`) y define `Origen` (la categoría en la bitácora) y `Atender`. `SoloGet` si solo lee; `TipoSolicitudInvalida` para que una excepción propia salga como 400. Cualquier otra falla sale como 500 `{error, tipo}` con el mensaje saneado y el detalle en la bitácora (§7). Si exige rol, sobrescribe `ProcessRequest` con la compuerta primero y luego `base.ProcessRequest`.
+- **Handler de administración:** hereda `ManejadorAdmin` (`Error(context, estado, mensaje, tipo)`). La primera línea de `ProcessRequest` es la compuerta (`AccesoAdmin.Exigir*` / `AccesoIniciativas.Exigir*`); para todo lo que no es GET/HEAD esa compuerta también exige mismo origen.
+- **Incidentes y Productividad** tienen su propio contrato (`IncidentesHttp`, `ProductividadHttp`): un handler nuevo de esos módulos sigue el del módulo.
+- **Pestaña:** carpeta `<modulo>/` con su html, css y js; `moduloEmbebido({ nombre, base, id, pagina, hoja, guion, alVolver, refresco })` en `dashboard.js`, su entrada en `MODULOS` y su botón en la barra de `dashboard.html`. El script publica `window.Tablero<Modulo>Modulo`. `tools/tests/BarraLateralSmoke.js` cuenta las entradas de la barra.
+- **Restricciones:** `App_Code` se compila en el servidor con C# 5, todo en un solo ensamblado: un error de compilación en cualquier archivo tumba todo el sitio. Los literales no ASCII van como `\uXXXX` (`tools/tests/LiteralesAsciiSmoke.cs`).
+
 ### Componentes
 
 - **`handlers/*.ashx` + `App_Code/`** — API ASP.NET/C# consumida por los tableros (`dashboard.js` pide a `handlers/`).
@@ -364,6 +372,8 @@ Interruptores y ajustes de `appSettings` (valores por omisión de `Web.config.ej
 | `Experiencia.CacheMinutos` | `10` | caché del volumen de Experiencia; `0` la apaga |
 | `Experiencia.LecturaCombinada`, `Experiencia.TiUnaPasada` | `1` | lecturas rápidas; `0` vuelve a las anteriores |
 | `Experiencia.Resumen` | `0` | usa el resumen de `sql/50`, que no está aplicado |
+| `ErroresDirDatos` | `~/App_Data` | carpeta de la bitácora de errores (sección 7) |
+| `ErroresDiasRetencion` | `30` | días de bitácora que se conservan, hoy incluido; `0` = no borrar |
 
 `AdminAllowedUsers` sigue en la plantilla pero se ignora: la entrada a Administración la decide el rol en la base.
 
@@ -444,7 +454,7 @@ Pruebas automáticas (sin red ni IIS; no prueban la entrega real): `tools/tests/
     - REQUEST_APPROVED (mensaje privado): `<5>` = Código de la iniciativa.
     - REQUEST_REJECTED (mensaje privado): `<5>` = comentario del revisor.
   - `json`: `{ evento, tipo, solicitanteEmail, solicitanteNombre, requestNumber, estado, codigo, comentario }` (las ocho llaves siempre, `null` si no aplica). Antes de usarlo hay que cambiar el flujo: el trigger con el esquema de esas ocho llaves (o *Parse JSON*), y las expresiones que hoy hacen `split(..., '|')[n]` pasan a `triggerBody()?['solicitanteEmail']`, etc.
-- **Envío:** síncrono, 5 s de timeout, sin seguir redirecciones; nunca lanza. Los fallos van a la traza de ASP.NET (categoría `AvisoTeams`) sin URL ni datos personales. Requiere salida HTTPS desde el servidor hacia Power Automate (no verificado en la VM).
+- **Envío:** síncrono, 5 s de timeout, sin seguir redirecciones; nunca lanza. Los fallos van a la bitácora de errores del servidor (sección 7; también a la traza de ASP.NET si está encendida), categoría `AvisoTeams`, sin URL ni datos personales. Requiere salida HTTPS desde el servidor hacia Power Automate (no verificado en la VM).
 
 **NEW_REQUEST real** (`App_Code/AvisoNuevaSolicitud.cs`): al chat de revisores, una vez por solicitud nueva, después del `COMMIT`.
 
@@ -487,7 +497,7 @@ Pruebas automáticas (sin red ni IIS; no prueban la entrega real): `tools/tests/
 - **Power Automate:** la rama de aprobación recibe en `p[5]` un Código en los dos tipos; si su texto dice que se *creó* una iniciativa, debe distinguir `p[1]` (`Initiative` / `Change request`). No verificado en el flujo guardado.
 - **Probarlo a mano (QA):** enviar con la cuenta A, aprobar o rechazar con la cuenta B (ADM) y confirmar que el mensaje privado llega a A, no a B, con el Código o el comentario en `p[5]`; repetir con una solicitud de cambio.
 
-**Diagnóstico `aviso_teams`.** Las respuestas exitosas de los cuatro flujos reales (`admin_iniciativas_validar`, `enviar` / `reemplazar` / `aplicar` / `rechazar` de `admin_iniciativas_solicitudes`, `aprobar` / `rechazar` de `admin_iniciativas_solicitudes_nuevas_revision`) traen `aviso_teams`: `Enviado` (2xx del webhook), `Fallido` (red, timeout o no 2xx), `Invalido` (sin correo válido del solicitante o configuración inválida), `Desactivado` (sin `TeamsWebhookUrl`) o `NoAplica` (la regla no avisa: reintento, modificar / reemplazar, aprobación repetida, la releída no quedó en el estado final). La traza de ASP.NET está apagada en la VM, así que esto es lo que se mira (pestaña Red del navegador) cuando un aviso real no llega. Sin la llave, el servidor tiene una versión anterior del handler.
+**Diagnóstico `aviso_teams`.** Las respuestas exitosas de los cuatro flujos reales (`admin_iniciativas_validar`, `enviar` / `reemplazar` / `aplicar` / `rechazar` de `admin_iniciativas_solicitudes`, `aprobar` / `rechazar` de `admin_iniciativas_solicitudes_nuevas_revision`) traen `aviso_teams`: `Enviado` (2xx del webhook), `Fallido` (red, timeout o no 2xx), `Invalido` (sin correo válido del solicitante o configuración inválida), `Desactivado` (sin `TeamsWebhookUrl`) o `NoAplica` (la regla no avisa: reintento, modificar / reemplazar, aprobación repetida, la releída no quedó en el estado final). Esto (pestaña Red del navegador) y la bitácora de errores del servidor (sección 7) es lo que se mira cuando un aviso real no llega. Sin la llave, el servidor tiene una versión anterior del handler.
 
 **Prueba manual de avisos (VM, solo ADM).** `admin/prueba-aviso-teams.html` (enlace en `admin/admin.html`, sección *Aviso de Teams*, visible solo si el handler responde 200 a un ADM): el administrador escribe los seis campos (`evento`, `tipo` INICIATIVA / CAMBIO, `correo`, `nombre`, `numero`, `dato` = fecha / Código / comentario según el evento) y pulsa *Enviar notificación de prueba*; el servidor rechaza (400 `NumeroSinPrueba`) un `numero` que no empiece con `PRUEBA`, para que todo aviso se reconozca como prueba; nada se envía al cargar y no se toca ninguna solicitud. Código: `handlers/admin_prueba_aviso_teams.ashx`, `App_Code/PruebaAvisoTeams.cs`, `admin/prueba-aviso-teams.js`.
 
@@ -567,6 +577,20 @@ Revisa primero:
 6. Que los scripts SQL requeridos se hayan ejecutado.
 
 Si la pestaña Experiencia muestra «Datos de respaldo, no en vivo», `handlers/experiencia.ashx` no respondió: lo que se ve es el corte guardado, no la base.
+
+### Bitácora de errores del servidor
+
+La traza de ASP.NET está apagada en la VM, así que el detalle de los errores va a un archivo: `App_Data/errores-aaaa-mm-dd.jsonl`, uno por día (`App_Code/RegistroErrores.cs`, llamado desde `DashboardHandler.Registrar`). Funciona con la traza apagada; si está encendida, el error también va ahí. El navegador recibe solo un mensaje saneado que termina en «El detalle quedo en la bitacora de errores del servidor.», sin ruta ni detalle.
+
+- **Una línea JSON por error:** fecha, categoría (el handler o la clase), método, ruta del handler, cuenta Windows, parámetros de la URL y la cadena de excepciones (hasta 8) con tipo, mensaje, pila y, si es de SQL Server, número, procedimiento y línea.
+- **Dónde:** `App_Data` del sitio, que IIS no sirve (se crea sola si falta), u otra carpeta con `ErroresDirDatos`; esa no debe estar dentro de una carpeta que IIS sirva.
+- **Solo archivo.** No hay respaldo en el visor de eventos: escribir ahí exige un origen registrado por un administrador y, sin él, fallaba en silencio. Si el archivo no se puede escribir (permiso, disco), el error se pierde, la respuesta al usuario no cambia y la siguiente línea que sí se escriba empieza con un aviso «N error(es) anterior(es) no se pudieron escribir (ultima falla: …)». Si el sitio se recicla antes, ese conteo se pierde.
+- **Tope:** 10 MB por día; al llegar, una línea de aviso y nada más ese día.
+- **Retención:** `ErroresDiasRetencion` (omisión 30, hoy incluido; `0` = no borrar; vacía o inválida = 30; máximo 3650). Se purga con el primer error de cada día, una vez por proceso: si no hay errores, no se borra nada. Solo se borran archivos de esa carpeta (sin subcarpetas) cuyo nombre es exactamente `errores-aaaa-mm-dd.jsonl`, por la fecha del nombre; hoy y fechas futuras nunca. Un archivo que no se pueda borrar se salta. Disco máximo: unos 10 MB × días de retención (300 MB con 30).
+- **Lo que no se escribe:** formularios, cookies y cabeceras. De la URL, solo los valores de filtros conocidos (fechas, `accion`, `folio`…); de los demás, solo el nombre. Se reemplazan por `***`: los valores de las cadenas de conexión y de las claves de `appSettings` con token, password, secret, clave o webhookurl; contraseñas, usuarios y tokens con su etiqueta; la firma `sig=`; los valores de fila que copia SQL Server (clave duplicada, valor truncado, valor que no se pudo convertir, cuenta de un inicio de sesión fallido); el texto que ASP.NET rechazó por peligroso, y la parte local de los correos (el dominio se queda).
+- **Privacidad, lo que sí queda:** la cuenta Windows de quien hizo la petición (IIS también la anota en su log por omisión), los valores de los filtros conocidos (`folio`, `id`) y el texto de mensajes de error propios de procedimientos o de la aplicación, que podría incluir nombres. El archivo es para quien administra el servidor; no se debe compartir completo.
+- **Permisos:** la cuenta del Application Pool necesita crear y escribir en `App_Data` (o en la carpeta de `ErroresDirDatos`), y borrar en ella para la retención. Que la cuenta de la VM pueda hacerlo: no verificado.
+- **Leerla:** `Get-Content App_Data\errores-2026-12-17.jsonl | ConvertFrom-Json`.
 
 ### Probar un endpoint directamente
 

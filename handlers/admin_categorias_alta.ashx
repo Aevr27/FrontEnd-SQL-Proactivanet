@@ -23,9 +23,9 @@ using System.Collections.Generic;
 using System.Data.SqlClient;
 using System.Web;
 
-public class AdminCategoriasAlta : IHttpHandler
+public class AdminCategoriasAlta : ManejadorAdmin
 {
-    public void ProcessRequest(HttpContext context)
+    public override void ProcessRequest(HttpContext context)
     {
         if (!AccesoAdmin.ExigirAdm(context, "Solo un administrador (ADM) puede preparar el alta de categor\u00edas.")) return;
 
@@ -96,13 +96,4 @@ WHERE RutaCompleta IS NOT NULL;";
         salida["tipo"] = "ValidacionFallida";
         return salida;
     }
-
-    private static object Error(HttpContext context, int estado, string mensaje, string tipo)
-    {
-        context.Response.StatusCode = estado;
-        context.Response.TrySkipIisCustomErrors = true;
-        return new Dictionary<string, object> { { "error", mensaje }, { "tipo", tipo } };
-    }
-
-    public bool IsReusable { get { return false; } }
 }

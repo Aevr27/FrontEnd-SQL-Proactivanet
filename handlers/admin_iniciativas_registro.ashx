@@ -58,122 +58,101 @@ using System.Collections.Generic;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class AdminIniciativasRegistro : IHttpHandler
+public class AdminIniciativasRegistro : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "admin_iniciativas_registro.ashx"; } }
+
+    // La autorizacion va ANTES de la base: sin permiso, ni siquiera el
+    // Content-Type de JSON.
+    public override void ProcessRequest(HttpContext context)
     {
         if (!AccesoIniciativas.ExigirRegistro(context)) return;
+        base.ProcessRequest(context);
+    }
 
-        context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
-
-        var serializador = new JavaScriptSerializer();
-        serializador.MaxJsonLength = int.MaxValue;
-
-        try
+    protected override void Atender(HttpContext context, JavaScriptSerializer serializador)
+    {
+        // ?export=1: SOLO las columnas extra de "Descargar iniciativas"
+        // (ExperienciaQueries.RegistroExportExtra, dos SELECT), detras
+        // del mismo ExigirRegistro. Sin el parametro, el registro de
+        // siempre, que no las lee. Otro valor: 400.
+        var export = context.Request.QueryString["export"];
+        if (export != null)
         {
-            // ?export=1: SOLO las columnas extra de "Descargar iniciativas"
-            // (ExperienciaQueries.RegistroExportExtra, dos SELECT), detras
-            // del mismo ExigirRegistro. Sin el parametro, el registro de
-            // siempre, que no las lee. Otro valor: 400.
-            var export = context.Request.QueryString["export"];
-            if (export != null)
+            if (export != "1")
             {
-                if (export != "1")
-                {
-                    context.Response.StatusCode = 400;
-                    context.Response.TrySkipIisCustomErrors = true;
-                    var malo = new Dictionary<string, object>
-                    {
-                        { "error", "Parametro export invalido: solo se acepta export=1." },
-                        { "tipo", "ParametroInvalido" },
-                    };
-                    context.Response.Write(serializador.Serialize(malo));
-                    return;
-                }
-                CompresionRespuesta.EscribirJson(context, serializador.Serialize(ExperienciaQueries.RegistroExportExtra()));
+                EscribirError(context, serializador, 400, "Parametro export invalido: solo se acepta export=1.", "ParametroInvalido");
                 return;
             }
-
-            var registro = ExperienciaQueries.RegistroIniciativas();
-            // Subestado: solo ADM lo ve (ExperienciaQueries.OcultarSubestado).
-            // Ocultarlo en la pagina no basta: sin ADM no sale del servidor.
-            if (AccesoAdmin.Rol(context) != RolAdmin.Adm) ExperienciaQueries.OcultarSubestado(registro);
-            // "Quien" del historial de fechas, como se muestra (App_Code/NombreSolicitante.cs;
-            // usuario no cambia). Un lote para todo el registro.
-            NombreSolicitante.AgregarRegistro(registro);
-            // Si "Crear iniciativa" / "Modificar" guardan o solo validan
-            // (PersistenciaGestionAdmin, const): la pagina rotula sus botones
-            // con esto y nunca promete un guardado que no ocurre.
-            registro["persistencia_admin"] = PersistenciaGestionAdmin.Activa();
-            // Lo mismo para "Solicitar cambios" (sql/22): con false la
-            // solicitud se prepara pero no se envia, y la pagina lo dice.
-            // Se revisa en la base (DeteccionSolicitudesCambio, tambien
-            // sql/25); si no se puede, apagado.
-            try { DeteccionSolicitudesCambio.Revisar(); }
-            catch (Exception ex) { DashboardHandler.Registrar("admin_iniciativas_registro.ashx", ex); }
-            registro["persistencia_solicitudes"] = PersistenciaSolicitudesCambio.Activa();
-            // Solicitar cambios de Titulo / PO / SO (tipo datos, sql/25).
-            registro["solicitudes_datos"] = PersistenciaSolicitudesCambio.SolicitaDatosActiva();
-            // Varios cambios en UNA solicitud (tipo varios, sql/34).
-            registro["solicitudes_varios"] = PersistenciaSolicitudesCambio.SolicitaVariosActiva();
-            // Reactivar una categoria que estuvo ligada (sql/83): solo con esto
-            // la pagina pide la lista de historicas (accion=historicas). No da
-            // permisos: el servidor y la base deciden al enviar y al aplicar.
-            registro["reactivacion_categorias"] = PersistenciaSolicitudesCambio.ReactivacionActiva();
-            // Modificar con PO / SO capturados y quitar categoria (sql/24):
-            // sin esto la pagina no los ofrece (el servidor los rechazaria).
-            // Se revisa en la base (DeteccionSql24); si no se puede, apagado.
-            bool duenosYQuitar;
-            try { duenosYQuitar = DeteccionSql24.Revisar(); }
-            catch (Exception ex)
-            {
-                DashboardHandler.Registrar("admin_iniciativas_registro.ashx", ex);
-                duenosYQuitar = false;
-            }
-            registro["edicion_duenos_quitar"] = duenosYQuitar;
-            // Crear con Volumetria fijada por ADM (sql/26, DeteccionSql26):
-            // sin esto la pagina no ofrece el campo (el servidor lo rechazaria).
-            bool volumetriaManual;
-            try { volumetriaManual = DeteccionSql26.Revisar(); }
-            catch (Exception ex)
-            {
-                DashboardHandler.Registrar("admin_iniciativas_registro.ashx", ex);
-                volumetriaManual = false;
-            }
-            registro["volumetria_manual"] = volumetriaManual;
-            // Crear con Subestado inicial (sql/27, DeteccionSql27): igual.
-            bool subestadoAlta;
-            try { subestadoAlta = DeteccionSql27.Revisar(); }
-            catch (Exception ex)
-            {
-                DashboardHandler.Registrar("admin_iniciativas_registro.ashx", ex);
-                subestadoAlta = false;
-            }
-            registro["subestado_alta"] = subestadoAlta;
-            // "¿Cuenta con RCA?" de los Problem (sql/66): sin esto la pagina no
-            // lo pide en Crear ni ofrece editarlo (el servidor lo rechazaria).
-            registro["rca_problem"] = RcaProblem.DisponibleSeguro("admin_iniciativas_registro.ashx");
-            // "Solicitar cambios" del PO / SO (sql/37): los folios a los que
-            // esta cuenta SIN rol de Admin puede pedir cambios (los suyos).
-            // Solo pinta el boton; el envio vuelve a decidir (SolicitudCambioPso).
-            registro["cambios_pso"] = FoliosPso(context, registro);
-            // gzip si el navegador lo acepta (App_Code/CompresionRespuesta.cs).
-            CompresionRespuesta.EscribirJson(context, serializador.Serialize(registro));
+            CompresionRespuesta.EscribirJson(context, serializador.Serialize(ExperienciaQueries.RegistroExportExtra()));
+            return;
         }
+
+        var registro = ExperienciaQueries.RegistroIniciativas();
+        // Subestado: solo ADM lo ve (ExperienciaQueries.OcultarSubestado).
+        // Ocultarlo en la pagina no basta: sin ADM no sale del servidor.
+        if (AccesoAdmin.Rol(context) != RolAdmin.Adm) ExperienciaQueries.OcultarSubestado(registro);
+        // "Quien" del historial de fechas, como se muestra (App_Code/NombreSolicitante.cs;
+        // usuario no cambia). Un lote para todo el registro.
+        NombreSolicitante.AgregarRegistro(registro);
+        // Si "Crear iniciativa" / "Modificar" guardan o solo validan
+        // (PersistenciaGestionAdmin, const): la pagina rotula sus botones
+        // con esto y nunca promete un guardado que no ocurre.
+        registro["persistencia_admin"] = PersistenciaGestionAdmin.Activa();
+        // Lo mismo para "Solicitar cambios" (sql/22): con false la
+        // solicitud se prepara pero no se envia, y la pagina lo dice.
+        // Se revisa en la base (DeteccionSolicitudesCambio, tambien
+        // sql/25); si no se puede, apagado.
+        try { DeteccionSolicitudesCambio.Revisar(); }
+        catch (Exception ex) { DashboardHandler.Registrar("admin_iniciativas_registro.ashx", ex); }
+        registro["persistencia_solicitudes"] = PersistenciaSolicitudesCambio.Activa();
+        // Solicitar cambios de Titulo / PO / SO (tipo datos, sql/25).
+        registro["solicitudes_datos"] = PersistenciaSolicitudesCambio.SolicitaDatosActiva();
+        // Varios cambios en UNA solicitud (tipo varios, sql/34).
+        registro["solicitudes_varios"] = PersistenciaSolicitudesCambio.SolicitaVariosActiva();
+        // Reactivar una categoria que estuvo ligada (sql/83): solo con esto
+        // la pagina pide la lista de historicas (accion=historicas). No da
+        // permisos: el servidor y la base deciden al enviar y al aplicar.
+        registro["reactivacion_categorias"] = PersistenciaSolicitudesCambio.ReactivacionActiva();
+        // Modificar con PO / SO capturados y quitar categoria (sql/24):
+        // sin esto la pagina no los ofrece (el servidor los rechazaria).
+        // Se revisa en la base (DeteccionSql24); si no se puede, apagado.
+        bool duenosYQuitar;
+        try { duenosYQuitar = DeteccionSql24.Revisar(); }
         catch (Exception ex)
         {
-            context.Response.StatusCode = 500;
-            context.Response.TrySkipIisCustomErrors = true;
             DashboardHandler.Registrar("admin_iniciativas_registro.ashx", ex);
-
-            var error = new Dictionary<string, object>
-            {
-                { "error", DashboardHandler.MensajeSeguro(ex) },
-                { "tipo", ex.GetType().Name },
-            };
-            context.Response.Write(serializador.Serialize(error));
+            duenosYQuitar = false;
         }
+        registro["edicion_duenos_quitar"] = duenosYQuitar;
+        // Crear con Volumetria fijada por ADM (sql/26, DeteccionSql26):
+        // sin esto la pagina no ofrece el campo (el servidor lo rechazaria).
+        bool volumetriaManual;
+        try { volumetriaManual = DeteccionSql26.Revisar(); }
+        catch (Exception ex)
+        {
+            DashboardHandler.Registrar("admin_iniciativas_registro.ashx", ex);
+            volumetriaManual = false;
+        }
+        registro["volumetria_manual"] = volumetriaManual;
+        // Crear con Subestado inicial (sql/27, DeteccionSql27): igual.
+        bool subestadoAlta;
+        try { subestadoAlta = DeteccionSql27.Revisar(); }
+        catch (Exception ex)
+        {
+            DashboardHandler.Registrar("admin_iniciativas_registro.ashx", ex);
+            subestadoAlta = false;
+        }
+        registro["subestado_alta"] = subestadoAlta;
+        // "¿Cuenta con RCA?" de los Problem (sql/66): sin esto la pagina no
+        // lo pide en Crear ni ofrece editarlo (el servidor lo rechazaria).
+        registro["rca_problem"] = RcaProblem.DisponibleSeguro("admin_iniciativas_registro.ashx");
+        // "Solicitar cambios" del PO / SO (sql/37): los folios a los que
+        // esta cuenta SIN rol de Admin puede pedir cambios (los suyos).
+        // Solo pinta el boton; el envio vuelve a decidir (SolicitudCambioPso).
+        registro["cambios_pso"] = FoliosPso(context, registro);
+        // gzip si el navegador lo acepta (App_Code/CompresionRespuesta.cs).
+        CompresionRespuesta.EscribirJson(context, serializador.Serialize(registro));
     }
 
     // ADM / MOD: vacio (usan su rol). Sin sql/37, sin ser PO/SO vigente o
@@ -197,6 +176,4 @@ public class AdminIniciativasRegistro : IHttpHandler
             return new List<string>();
         }
     }
-
-    public bool IsReusable { get { return false; } }
 }

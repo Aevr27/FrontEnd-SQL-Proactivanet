@@ -112,9 +112,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Web;
 
-public class AdminIniciativasSolicitudes : IHttpHandler
+public class AdminIniciativasSolicitudes : ManejadorAdmin
 {
-    public void ProcessRequest(HttpContext context)
+    public override void ProcessRequest(HttpContext context)
     {
         // Primero quien es, antes de leer el cuerpo. La accion va en la URL
         // (?accion=): se decide el permiso sin leer el cuerpo. ADM o MOD; o,
@@ -575,13 +575,4 @@ public class AdminIniciativasSolicitudes : IHttpHandler
         foreach (var e in errores) l.Add(new Dictionary<string, object> { { "campo", e.Campo }, { "mensaje", e.Mensaje } });
         return l;
     }
-
-    private static object Error(HttpContext context, int estado, string mensaje, string tipo)
-    {
-        context.Response.StatusCode = estado;
-        context.Response.TrySkipIisCustomErrors = true;
-        return new Dictionary<string, object> { { "error", mensaje }, { "tipo", tipo } };
-    }
-
-    public bool IsReusable { get { return false; } }
 }

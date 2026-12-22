@@ -33,55 +33,26 @@ using System.Collections.Generic;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class Experiencia : IHttpHandler
+/* Un error sale como {error, tipo} con el texto saneado de
+   DashboardHandler.MensajeSeguro (ManejadorConsulta): ni la traza, ni la
+   cadena de conexion, ni el mensaje crudo de SQL Server salen del servidor.
+   experiencia.js lee "error" para caer al mock. */
+public class Experiencia : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "experiencia.ashx"; } }
+
+    protected override void Atender(HttpContext context, JavaScriptSerializer serializador)
     {
-        context.Response.ContentType = "application/json; charset=utf-8";
-        // El tablero se refresca a mano; nunca conviene servirlo de cache.
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
-
-        var serializador = new JavaScriptSerializer();
-        serializador.MaxJsonLength = int.MaxValue;
-
         // Tiempos por paso en Server-Timing, solo con la llave de Web.config
         // Y ?diag=1 (DiagnosticoTiempos). Apagado, el cuerpo y los
         // encabezados son los de siempre; encendido, el cuerpo tambien.
         var diag = DiagnosticoTiempos.Desde(context.Request, ExperienciaQueries.LLAVE_DIAGNOSTICO);
 
-        try
-        {
-            var anio = DashboardParams.Entero(context.Request, "anio", DashboardDataInfo.HoyEnPresentacion().Year);
+        var anio = DashboardParams.Entero(context.Request, "anio", DashboardDataInfo.HoyEnPresentacion().Year);
 
-            var salida = ExperienciaQueries.Construir(anio, diag);
-            var cuerpo = diag.Serializar(serializador, salida);
-            diag.Poner(context.Response);
-            context.Response.Write(cuerpo);
-        }
-        catch (Exception ex)
-        {
-            context.Response.StatusCode = 500;
-            context.Response.TrySkipIisCustomErrors = true;
-
-            /* Ni la traza, ni la cadena de conexion, ni el mensaje crudo de
-               SQL Server -que lleva servidor, base y procedimiento- salen del
-               servidor: el navegador recibe el texto saneado que arma
-               DashboardHandler.MensajeSeguro, el mismo criterio que usan la
-               envoltura comun y qa.ashx.
-
-               El detalle completo va a la traza de ASP.NET. El contrato JSON
-               no cambia: siguen siendo las mismas dos llaves, y
-               experiencia.js sigue leyendo "error" para caer al mock. */
-            DashboardHandler.Registrar("experiencia.ashx", ex);
-
-            var error = new Dictionary<string, object>
-            {
-                { "error", DashboardHandler.MensajeSeguro(ex) },
-                { "tipo", ex.GetType().Name },
-            };
-            context.Response.Write(serializador.Serialize(error));
-        }
+        var salida = ExperienciaQueries.Construir(anio, diag);
+        var cuerpo = diag.Serializar(serializador, salida);
+        diag.Poner(context.Response);
+        context.Response.Write(cuerpo);
     }
-
-    public bool IsReusable { get { return false; } }
 }

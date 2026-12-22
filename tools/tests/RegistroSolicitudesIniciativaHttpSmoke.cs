@@ -314,7 +314,7 @@ public static class RegistroSolicitudesIniciativaHttpSmoke
 
         // ---------------- R: solo lectura y compatibilidad ----------------
         var hnd = File.ReadAllText(Path.Combine("handlers", "admin_iniciativas_solicitudes_nuevas.ashx"));
-        var proceso = hnd.Substring(hnd.IndexOf("public void ProcessRequest", StringComparison.Ordinal));
+        var proceso = hnd.Substring(hnd.IndexOf("void ProcessRequest(", StringComparison.Ordinal));
         var lec = File.ReadAllText(Path.Combine("App_Code", "RegistroSolicitudesIniciativa.cs"));
         var codigo = lec.Substring(lec.IndexOf("using System;", StringComparison.Ordinal));
         Check("R1 ExigirAdm es lo primero del handler", true,

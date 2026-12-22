@@ -183,7 +183,7 @@ ORDER BY s.FechaCorte DESC;";
         {
             // El sello es informacion de cabecera: que falle no puede tumbar
             // la respuesta de datos que lo acompana. La nota se PINTA en el
-            // tablero, asi que va saneada; el detalle, a la traza.
+            // tablero, asi que va saneada; el detalle, a la bitacora.
             DashboardHandler.Registrar("DashboardDataInfo", ex);
             error = DashboardHandler.MensajeSeguro(ex);
         }
@@ -233,8 +233,8 @@ public static class DashboardHandler
        a quien mira el tablero y todo eso le sirve a quien lo esta sondeando,
        asi que se queda del lado del servidor.
 
-       El diagnostico NO se pierde: el detalle completo va a la traza de
-       ASP.NET (Registrar, abajo) y ahi lo lee quien administra el sitio.
+       El diagnostico NO se pierde: el detalle completo va a la bitacora del
+       servidor (Registrar, abajo) y ahi lo lee quien administra el sitio.
 
        El criterio es el mismo que qa.ashx ya usaba, y por eso este helper
        reproduce su reparto en vez de inventar otro:
@@ -246,6 +246,10 @@ public static class DashboardHandler
                                       archivo falta copiar, sin servidor,
                                       usuario ni contraseña;
          - lo demas                -> texto generico. */
+    // Para quien administra el sitio, sin ruta fisica: donde esta la bitacora
+    // lo dice DASHBOARD.md.
+    public const string DetalleEnBitacora = "El detalle quedo en la bitacora de errores del servidor.";
+
     public static string MensajeSeguro(Exception ex)
     {
         if (ex == null) return "Error desconocido en el servidor.";
@@ -257,14 +261,15 @@ public static class DashboardHandler
         {
             return "El servidor de SQL rechazo la consulta (error " +
                    sql.Number.ToString(CultureInfo.InvariantCulture) +
-                   "). Revisa la traza del servidor para el detalle.";
+                   "). " + DetalleEnBitacora;
         }
 
-        return "Ocurrio un error en el servidor al preparar la respuesta. " +
-               "Revisa la traza del servidor para el detalle.";
+        return "Ocurrio un error en el servidor al preparar la respuesta. " + DetalleEnBitacora;
     }
 
-    /* El detalle completo, a la traza de ASP.NET (trace.axd).
+    /* El detalle completo, a la bitacora de errores (RegistroErrores, que
+       funciona con la traza apagada y sin HttpContext) y, ademas, a la traza
+       de ASP.NET (trace.axd) cuando esta encendida. Nunca lanza.
 
        Se usa HttpContext.Trace y no System.Diagnostics.Trace porque los
        metodos de ese ultimo son [Conditional("TRACE")] y ASP.NET no define
@@ -273,9 +278,18 @@ public static class DashboardHandler
        en backlog_antiguos.ashx. */
     public static void Registrar(string categoria, Exception ex)
     {
+        if (ex == null) return;
         var ctx = HttpContext.Current;
-        if (ctx == null || ex == null) return;
-        ctx.Trace.Warn(categoria, ex.GetType().Name + ": " + ex.Message, ex);
+        RegistroErrores.Registrar(categoria, ex, ctx);
+        if (ctx == null) return;
+        try { ctx.Trace.Warn(categoria, ex.GetType().Name + ": " + ex.Message, ex); }
+        catch (Exception) { }
+    }
+
+    // El contrato de error de los handlers: solo estas dos llaves.
+    public static Dictionary<string, object> CuerpoError(string mensaje, string tipo)
+    {
+        return new Dictionary<string, object> { { "error", mensaje }, { "tipo", tipo } };
     }
 
     public static void Responder(HttpContext context, Func<object> trabajo)
@@ -294,17 +308,12 @@ public static class DashboardHandler
             context.Response.StatusCode = 500;
             context.Response.TrySkipIisCustomErrors = true;
 
-            // El detalle se queda en la traza del servidor; al navegador solo
+            // El detalle se queda en la bitacora del servidor; al navegador solo
             // va el mensaje saneado. El contrato JSON no cambia: mismas dos
             // llaves, "error" y "tipo".
             Registrar("DashboardHandler", ex);
 
-            var error = new Dictionary<string, object>
-            {
-                { "error", MensajeSeguro(ex) },
-                { "tipo", ex.GetType().Name },
-            };
-            context.Response.Write(new JavaScriptSerializer().Serialize(error));
+            context.Response.Write(new JavaScriptSerializer().Serialize(CuerpoError(MensajeSeguro(ex), ex.GetType().Name)));
         }
     }
 }

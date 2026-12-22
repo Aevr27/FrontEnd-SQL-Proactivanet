@@ -27,9 +27,9 @@ using System;
 using System.Collections.Generic;
 using System.Web;
 
-public class AdminIniciativasSolicitudesNuevas : IHttpHandler
+public class AdminIniciativasSolicitudesNuevas : ManejadorAdmin
 {
-    public void ProcessRequest(HttpContext context)
+    public override void ProcessRequest(HttpContext context)
     {
         if (!AccesoAdmin.ExigirAdm(context, RegistroSolicitudesIniciativa.MensajeSoloAdm)) return;
 
@@ -112,13 +112,4 @@ public class AdminIniciativasSolicitudesNuevas : IHttpHandler
             return d;
         });
     }
-
-    private static object Error(HttpContext context, int estado, string mensaje, string tipo)
-    {
-        context.Response.StatusCode = estado;
-        context.Response.TrySkipIisCustomErrors = true;
-        return new Dictionary<string, object> { { "error", mensaje }, { "tipo", tipo } };
-    }
-
-    public bool IsReusable { get { return false; } }
 }

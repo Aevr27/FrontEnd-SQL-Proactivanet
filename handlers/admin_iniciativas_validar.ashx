@@ -76,9 +76,9 @@ using System;
 using System.Collections.Generic;
 using System.Web;
 
-public class AdminIniciativasValidar : IHttpHandler
+public class AdminIniciativasValidar : ManejadorAdmin
 {
-    public void ProcessRequest(HttpContext context)
+    public override void ProcessRequest(HttpContext context)
     {
         if (!AccesoIniciativas.ExigirSolicitud(context)) return;
 
@@ -254,13 +254,4 @@ public class AdminIniciativasValidar : IHttpHandler
         }
         return salida;
     }
-
-    private static object Error(HttpContext context, int estado, string mensaje, string tipo)
-    {
-        context.Response.StatusCode = estado;
-        context.Response.TrySkipIisCustomErrors = true;
-        return new Dictionary<string, object> { { "error", mensaje }, { "tipo", tipo } };
-    }
-
-    public bool IsReusable { get { return false; } }
 }
