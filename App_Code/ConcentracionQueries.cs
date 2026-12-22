@@ -800,7 +800,7 @@ WHERE ";
             case -2:
                 return "La consulta del periodo tardo demasiado y se cancelo (error -2).";
             default:
-                return "No se pudo consultar el periodo (error " + numero + "). Revisa la traza del servidor para el detalle.";
+                return "No se pudo consultar el periodo (error " + numero + "). " + DashboardHandler.DetalleEnBitacora;
         }
     }
 }

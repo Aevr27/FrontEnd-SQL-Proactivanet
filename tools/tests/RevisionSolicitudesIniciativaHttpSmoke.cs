@@ -583,7 +583,7 @@ public static class RevisionSolicitudesIniciativaHttpSmoke
                         "GET", "accion=aprobar&numero=1", ADM, null, out st);
         Check("S1 ... y GET accion=aprobar: 400", 400, st);
         var hnd = File.ReadAllText(Path.Combine("handlers", "admin_iniciativas_solicitudes_nuevas_revision.ashx"));
-        var proceso = hnd.Substring(hnd.IndexOf("public void ProcessRequest", StringComparison.Ordinal));
+        var proceso = hnd.Substring(hnd.IndexOf("void ProcessRequest(", StringComparison.Ordinal));
         var cls = File.ReadAllText(Path.Combine("App_Code", "RevisionSolicitudesIniciativa.cs"));
         var codigoCls = cls.Substring(cls.IndexOf("using System;", StringComparison.Ordinal));
         Check("S2 ExigirAdm es lo primero del handler", true,

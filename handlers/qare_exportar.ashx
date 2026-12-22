@@ -35,70 +35,41 @@ using System.Globalization;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class QareExportarHandler : IHttpHandler
+// Un rango largo pasa con facilidad de los 2 MB por omision: va sin tope
+// (el de ManejadorConsulta).
+public class QareExportarHandler : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "qare_exportar.ashx"; } }
+
+    protected override bool SoloGet { get { return true; } }
+
+    protected override string TipoSolicitudInvalida(Exception ex)
     {
-        context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
+        return ex is QareSolicitudInvalida ? "SolicitudInvalida" : null;
+    }
 
-        // Un rango largo pasa con facilidad de los 2 MB por omision.
-        var json = new JavaScriptSerializer();
-        json.MaxJsonLength = int.MaxValue;
+    protected override void Atender(HttpContext context, JavaScriptSerializer json)
+    {
+        DateTime inicio, fin;
+        QareContrato.Rango(
+            context.Request.QueryString["fecha_inicio"],
+            context.Request.QueryString["fecha_fin"],
+            DashboardDataInfo.HoyEnPresentacion(),
+            out inicio, out fin);
 
-        try
+        var tickets = QareExportar.Tickets(inicio, fin, BacklogUtil.Filtros(context.Request));
+
+        context.Response.Write(json.Serialize(new Dictionary<string, object>
         {
-            if (context.Request.HttpMethod != "GET")
-            {
-                context.Response.AppendHeader("Allow", "GET");
-                Error(context, json, 405, "Solo se acepta GET.", "MetodoNoPermitido");
-                return;
-            }
-
-            DateTime inicio, fin;
-            QareContrato.Rango(
-                context.Request.QueryString["fecha_inicio"],
-                context.Request.QueryString["fecha_fin"],
-                DashboardDataInfo.HoyEnPresentacion(),
-                out inicio, out fin);
-
-            var tickets = QareExportar.Tickets(inicio, fin, BacklogUtil.Filtros(context.Request));
-
-            context.Response.Write(json.Serialize(new Dictionary<string, object>
-            {
-                { "fechaInicio", Dia(inicio) },
-                { "fechaFin", Dia(fin) },
-                { "total", tickets.Count },
-                { "tickets", tickets },
-            }));
-        }
-        catch (QareSolicitudInvalida ex)
-        {
-            Error(context, json, 400, ex.Message, "SolicitudInvalida");
-        }
-        catch (Exception ex)
-        {
-            DashboardHandler.Registrar("qare_exportar.ashx", ex);
-            Error(context, json, 500, DashboardHandler.MensajeSeguro(ex), ex.GetType().Name);
-        }
+            { "fechaInicio", Dia(inicio) },
+            { "fechaFin", Dia(fin) },
+            { "total", tickets.Count },
+            { "tickets", tickets },
+        }));
     }
 
     private static string Dia(DateTime d)
     {
         return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
-
-    private static void Error(HttpContext context, JavaScriptSerializer json, int codigo,
-                              string mensaje, string tipo)
-    {
-        context.Response.StatusCode = codigo;
-        context.Response.TrySkipIisCustomErrors = true;
-        context.Response.Write(json.Serialize(new Dictionary<string, object>
-        {
-            { "error", mensaje },
-            { "tipo", tipo },
-        }));
-    }
-
-    public bool IsReusable { get { return false; } }
 }

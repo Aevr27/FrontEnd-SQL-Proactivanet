@@ -426,7 +426,7 @@ public static class SolicitudIniciativaSmoke
                       : h == "registro" ? "if (!AccesoIniciativas.ExigirRegistro(context)) return;"
                       : "if (!AccesoAdmin.Exigir(context)) return;";
             var exigir = texto.IndexOf(linea, StringComparison.Ordinal);
-            var cuerpo = texto.IndexOf("public void ProcessRequest(HttpContext context)", StringComparison.Ordinal);
+            var cuerpo = texto.IndexOf("void ProcessRequest(HttpContext context)", StringComparison.Ordinal);
             var siguiente = texto.IndexOf(';', cuerpo);   // primera sentencia del metodo
             if (h == "catalogos")
             {

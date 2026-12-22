@@ -17,6 +17,7 @@ Una sola página, `dashboard.html`, con una barra lateral de pestañas (registro
 | Calidad de información › QA | `qa/` | `moduloEmbebido()` |
 | Calidad de información › QARE | `qare/` | `moduloEmbebido()` |
 | Calidad de información › Técnicos | `tecnicos/` | `moduloEmbebido()`; independiente de QARE: lee `handlers/tecnicos.ashx` (los cuatro `usp_QARE_*` del prototipo de Daniela; contrato en `App_Code/TecnicosContrato.cs`). Mismos filtros que QARE (fechas, Servicio / C1, Grupos, Líderes); los cuatro SP los aplican con `sql/48_tecnicos_filtros_org.sql` (propuesta, sin aplicar: hasta entonces, elegir un filtro deja cada bloque con el aviso de que falta) |
+| Calidad de información › Reasignaciones | `reasignaciones/` | `moduloEmbebido()`; lee `handlers/reasignaciones.ashx` (`usp_TicketEscalamiento_QA`, una llamada por periodo) y, al abrir un ticket, `handlers/reasignaciones_detalle.ashx` (`usp_TicketEscalamiento_Detalle`). Servicio / C1, Grupos y Líderes se aplican en C# sobre las filas del procedimiento, y de esas mismas filas salen KPI, Top 10 (por número de tickets reasignados) y distribución (`App_Code/ReasignacionesContrato.cs`). Solo cuentan tickets con historial completo; los que no lo tienen no son «0 cambios» |
 | Servicios › Vista general de servicios | `concentracion/` | `moduloEmbebido()`, independiente de Análisis de servicios (ver §2bis) |
 | Servicios › Análisis de servicios | `analisis/` | `moduloEmbebido()` |
 | Observabilidad › Observabilidad | `assets/Tablero_Experiencia.html` | `<iframe>` (ver §2.4) |
@@ -27,7 +28,7 @@ Una sola página, `dashboard.html`, con una barra lateral de pestañas (registro
 
 Incidentes y Productividad arrancan ocultas: la entrada aparece cuando `handlers/incidentes_sesion.ashx` o `handlers/productividad_sesion.ashx` confirma un rol. Ocultarla es solo comodidad visual; cada handler exige su rol.
 
-**Observabilidad**, **Calidad de información** y **Servicios** (Vista general de servicios + Análisis de servicios) son entradas de grupo (`GRUPOS` en `dashboard.js`): la barra muestra una sola entrada y un selector interno (`.subnav`) cambia entre sus módulos (dos, o tres en Calidad: QA, QARE y Técnicos), que siguen siendo los mismos de `MODULOS`. Los hashes de siempre siguen valiendo (`#tablero`, `#orquestacion`, `#qa`, `#qare`, `#tecnicos`, `#analisis`, `#concentracion`); `#observabilidad`, `#calidad` y `#servicios` abren el último módulo visto del grupo (el primero, la primera vez).
+**Observabilidad**, **Calidad de información** y **Servicios** (Vista general de servicios + Análisis de servicios) son entradas de grupo (`GRUPOS` en `dashboard.js`): la barra muestra una sola entrada y un selector interno (`.subnav`) cambia entre sus módulos (dos, o cuatro en Calidad: QA, QARE, Técnicos y Reasignaciones), que siguen siendo los mismos de `MODULOS`. Los hashes de siempre siguen valiendo (`#tablero`, `#orquestacion`, `#qa`, `#qare`, `#tecnicos`, `#reasignaciones`, `#analisis`, `#concentracion`); `#observabilidad`, `#calidad` y `#servicios` abren el último módulo visto del grupo (el primero, la primera vez).
 
 La entrada **Iniciativas** es un enlace a `admin/iniciativas.html`, no una pestaña; se ve para toda cuenta Windows autenticada (`handlers/admin_sesion.ashx` dice `"registro": true`). Dentro, el registro es de todos; **Solicitar una iniciativa** y **Solicitudes** (las propias) son de ADM, MOD y de los Product Owner / Service Owner vigentes (dueño de una fila vigente de `dbo.CatCategoriaDueno` **o** `dbo.CatPersona.Rol` = Product Owner / Service Owner, con la cuenta resuelta a una sola persona vigente por correo; Director no califica por rol; regla aditiva, ADM/MOD igual); **Administración** sigue siendo de ADM/MOD. La autorización real está en el servidor (`App_Code/AccesoIniciativas.cs` y `App_Code/AccesoAdmin.cs`); el interruptor `INICIATIVAS_ABIERTAS` ya no decide el acceso.
 
@@ -36,6 +37,14 @@ La entrada **Iniciativas** es un enlace a `admin/iniciativas.html`, no una pesta
 **Cargador de GLPI** (`glpi/index.html`, sin enlace en la barra): herramienta **de prueba** para subir catálogos a una instancia de GLPI (`handlers/glpi_catalogos.ashx`, `App_Code/GlpiCarga.cs`, `App_Code/GlpiApi.cs`). Entra el ADM global o quien tenga `GLPI.OPERADOR`; con `GlpiApiUrl` vacía todas sus rutas responden 404. Simula antes de cargar y solo admite una operación a la vez.
 
 Cada carpeta de módulo sigue funcionando también como página suelta (`backlog/backlog.html`, `experiencia/experiencia.html`, ...).
+
+### Agregar un handler o una pestaña
+
+- **Handler de consulta JSON:** una clase que hereda `ManejadorConsulta` (`App_Code/ManejadoresJson.cs`) y define `Origen` (la categoría en la bitácora) y `Atender`. `SoloGet` si solo lee; `TipoSolicitudInvalida` para que una excepción propia salga como 400. Cualquier otra falla sale como 500 `{error, tipo}` con el mensaje saneado y el detalle en la bitácora (§7). Si exige rol, sobrescribe `ProcessRequest` con la compuerta primero y luego `base.ProcessRequest`.
+- **Handler de administración:** hereda `ManejadorAdmin` (`Error(context, estado, mensaje, tipo)`). La primera línea de `ProcessRequest` es la compuerta (`AccesoAdmin.Exigir*` / `AccesoIniciativas.Exigir*`); para todo lo que no es GET/HEAD esa compuerta también exige mismo origen.
+- **Incidentes y Productividad** tienen su propio contrato (`IncidentesHttp`, `ProductividadHttp`): un handler nuevo de esos módulos sigue el del módulo.
+- **Pestaña:** carpeta `<modulo>/` con su html, css y js; `moduloEmbebido({ nombre, base, id, pagina, hoja, guion, alVolver, refresco })` en `dashboard.js`, su entrada en `MODULOS` y su botón en la barra de `dashboard.html`. El script publica `window.Tablero<Modulo>Modulo`. `tools/tests/BarraLateralSmoke.js` cuenta las entradas de la barra.
+- **Restricciones:** `App_Code` se compila en el servidor con C# 5, todo en un solo ensamblado: un error de compilación en cualquier archivo tumba todo el sitio. Los literales no ASCII van como `\uXXXX` (`tools/tests/LiteralesAsciiSmoke.cs`).
 
 ### Componentes
 
@@ -99,7 +108,7 @@ Lo que hace el código; si un handler responde o no, y la fecha que muestra, dep
 | Backlog | `handlers/backlog_*.ashx` | «Última actualización»: la fecha de corte con la que respondió el servidor (un corte, sin periodo) |
 | Experiencia | `handlers/experiencia.ashx`; **si no responde**, `experiencia/data/experiencia.mock.json` (corte guardado a mano) | En vivo: sello y periodo del servidor. Respaldo: aviso «Datos de respaldo, no en vivo» arriba y la pastilla dice «Datos de respaldo, no en vivo · Corte: dd/mm/aaaa» con la fecha guardada en el propio archivo |
 | Efectividad | `handlers/efectividad.ashx`: el último cálculo por lotes (`dbo.ExpEfectividadCorrida`) | la fecha de ese cálculo, no la del ETL |
-| QA, QARE, Técnicos | `handlers/qa.ashx`, `handlers/qare.ashx`, `handlers/tecnicos.ashx` | sello (y periodo) de `dataInfo` |
+| QA, QARE, Técnicos, Reasignaciones | `handlers/qa.ashx`, `handlers/qare.ashx`, `handlers/tecnicos.ashx`, `handlers/reasignaciones.ashx` | sello (y periodo) de `dataInfo` |
 | Incidentes | `handlers/incidentes_*.ashx`: lo capturado (`inc.*`) y el Excel (`crit.Incidente`), sin caché | no muestra sello del ETL: no sale de él |
 | Productividad | `handlers/productividad_kpis.ashx`, calculado al consultar | el periodo consultado |
 | Análisis de servicios | `handlers/analisis.ashx` | no muestra sello de frescura |
@@ -116,7 +125,7 @@ Además:
 #### Refresco automático
 
 - **Intervalo:** `RefrescoAuto.INTERVALO_DATOS` en `assets/js/refresco-auto.js` (5 min). Es el único sitio donde se cambia. Las listas de Solicitudes en Admin siguen con `RefrescoAuto.INTERVALO` (2 min).
-- **Qué se refresca:** solo la pestaña a la vista. En el tablero: SLA y Call Center (una sola carga), Backlog, QARE, QA, Técnicos, Experiencia, Efectividad, Orquestación, Vista general de servicios e Incidentes, con un único temporizador (`dashboard.js`, sección 4ter; cada módulo publica su `refrescar()` y el router lo conoce por `refrescoDe()`). En Admin: el registro de Iniciativas (`VistaRegistro.refrescarFondo`), solo con la lista a la vista y sin detalle abierto. No se refrescan Análisis (se calcula con el botón Analizar sobre el servicio elegido, con una descarga grande que procesa un Worker, y su hoja «Reglas» tiene cambios de prueba sin guardar) ni Observabilidad (instantánea generada, no consulta SQL) ni Productividad (sus KPIs pueden tardar hasta 120 s: solo se piden a mano).
+- **Qué se refresca:** solo la pestaña a la vista. En el tablero: SLA y Call Center (una sola carga), Backlog, QARE, QA, Técnicos, Reasignaciones (en pausa con el detalle de un ticket abierto), Experiencia, Efectividad, Orquestación, Vista general de servicios e Incidentes, con un único temporizador (`dashboard.js`, sección 4ter; cada módulo publica su `refrescar()` y el router lo conoce por `refrescoDe()`). En Admin: el registro de Iniciativas (`VistaRegistro.refrescarFondo`), solo con la lista a la vista y sin detalle abierto. No se refrescan Análisis (se calcula con el botón Analizar sobre el servicio elegido, con una descarga grande que procesa un Worker, y su hoja «Reglas» tiene cambios de prueba sin guardar) ni Observabilidad (instantánea generada, no consulta SQL) ni Productividad (sus KPIs pueden tardar hasta 120 s: solo se piden a mano).
 - **Montaje:** cada pestaña se sigue montando la primera vez que se abre, no al cargar la página. Montarlas todas al arrancar no habilitaba el refresco (lo que faltaba era la carga en modo «fondo» de cada módulo) y sumaría al inicio el HTML, el script y la consulta de cada una —Experiencia y la segunda fase de QA son las más pesadas— además de gráficas medidas en cero dentro de un contenedor oculto. Una pestaña ya montada que no se está viendo no pide nada; al volver a ella, si sus datos ya pasaron el intervalo, se refresca en ese momento y sin volver a montarse.
 - **Cómo:** la misma carga del botón, en modo «fondo». Se conservan los filtros, la selección por clic y lo que se está escribiendo. No se refresca con la pestaña del navegador oculta (al volver, si ya pasó el intervalo, refresca una vez), con un campo con el foco ni con un desplegable abierto. Nunca hay dos peticiones encimadas.
 - **Por módulo:**
@@ -321,6 +330,7 @@ efectividad/
 qa/
 qare/
 tecnicos/
+reasignaciones/
 concentracion/
 analisis/        (su vendor/ también lo usa Incidentes)
 orquestacion/
@@ -364,6 +374,8 @@ Interruptores y ajustes de `appSettings` (valores por omisión de `Web.config.ej
 | `Experiencia.CacheMinutos` | `10` | caché del volumen de Experiencia; `0` la apaga |
 | `Experiencia.LecturaCombinada`, `Experiencia.TiUnaPasada` | `1` | lecturas rápidas; `0` vuelve a las anteriores |
 | `Experiencia.Resumen` | `0` | usa el resumen de `sql/50`, que no está aplicado |
+| `ErroresDirDatos` | `~/App_Data` | carpeta de la bitácora de errores (sección 7) |
+| `ErroresDiasRetencion` | `30` | días de bitácora que se conservan, hoy incluido; `0` = no borrar |
 
 `AdminAllowedUsers` sigue en la plantilla pero se ignora: la entrada a Administración la decide el rol en la base.
 
@@ -444,7 +456,7 @@ Pruebas automáticas (sin red ni IIS; no prueban la entrega real): `tools/tests/
     - REQUEST_APPROVED (mensaje privado): `<5>` = Código de la iniciativa.
     - REQUEST_REJECTED (mensaje privado): `<5>` = comentario del revisor.
   - `json`: `{ evento, tipo, solicitanteEmail, solicitanteNombre, requestNumber, estado, codigo, comentario }` (las ocho llaves siempre, `null` si no aplica). Antes de usarlo hay que cambiar el flujo: el trigger con el esquema de esas ocho llaves (o *Parse JSON*), y las expresiones que hoy hacen `split(..., '|')[n]` pasan a `triggerBody()?['solicitanteEmail']`, etc.
-- **Envío:** síncrono, 5 s de timeout, sin seguir redirecciones; nunca lanza. Los fallos van a la traza de ASP.NET (categoría `AvisoTeams`) sin URL ni datos personales. Requiere salida HTTPS desde el servidor hacia Power Automate (no verificado en la VM).
+- **Envío:** síncrono, 5 s de timeout, sin seguir redirecciones; nunca lanza. Los fallos van a la bitácora de errores del servidor (sección 7; también a la traza de ASP.NET si está encendida), categoría `AvisoTeams`, sin URL ni datos personales. Requiere salida HTTPS desde el servidor hacia Power Automate (no verificado en la VM).
 
 **NEW_REQUEST real** (`App_Code/AvisoNuevaSolicitud.cs`): al chat de revisores, una vez por solicitud nueva, después del `COMMIT`.
 
@@ -487,7 +499,7 @@ Pruebas automáticas (sin red ni IIS; no prueban la entrega real): `tools/tests/
 - **Power Automate:** la rama de aprobación recibe en `p[5]` un Código en los dos tipos; si su texto dice que se *creó* una iniciativa, debe distinguir `p[1]` (`Initiative` / `Change request`). No verificado en el flujo guardado.
 - **Probarlo a mano (QA):** enviar con la cuenta A, aprobar o rechazar con la cuenta B (ADM) y confirmar que el mensaje privado llega a A, no a B, con el Código o el comentario en `p[5]`; repetir con una solicitud de cambio.
 
-**Diagnóstico `aviso_teams`.** Las respuestas exitosas de los cuatro flujos reales (`admin_iniciativas_validar`, `enviar` / `reemplazar` / `aplicar` / `rechazar` de `admin_iniciativas_solicitudes`, `aprobar` / `rechazar` de `admin_iniciativas_solicitudes_nuevas_revision`) traen `aviso_teams`: `Enviado` (2xx del webhook), `Fallido` (red, timeout o no 2xx), `Invalido` (sin correo válido del solicitante o configuración inválida), `Desactivado` (sin `TeamsWebhookUrl`) o `NoAplica` (la regla no avisa: reintento, modificar / reemplazar, aprobación repetida, la releída no quedó en el estado final). La traza de ASP.NET está apagada en la VM, así que esto es lo que se mira (pestaña Red del navegador) cuando un aviso real no llega. Sin la llave, el servidor tiene una versión anterior del handler.
+**Diagnóstico `aviso_teams`.** Las respuestas exitosas de los cuatro flujos reales (`admin_iniciativas_validar`, `enviar` / `reemplazar` / `aplicar` / `rechazar` de `admin_iniciativas_solicitudes`, `aprobar` / `rechazar` de `admin_iniciativas_solicitudes_nuevas_revision`) traen `aviso_teams`: `Enviado` (2xx del webhook), `Fallido` (red, timeout o no 2xx), `Invalido` (sin correo válido del solicitante o configuración inválida), `Desactivado` (sin `TeamsWebhookUrl`) o `NoAplica` (la regla no avisa: reintento, modificar / reemplazar, aprobación repetida, la releída no quedó en el estado final). Esto (pestaña Red del navegador) y la bitácora de errores del servidor (sección 7) es lo que se mira cuando un aviso real no llega. Sin la llave, el servidor tiene una versión anterior del handler.
 
 **Prueba manual de avisos (VM, solo ADM).** `admin/prueba-aviso-teams.html` (enlace en `admin/admin.html`, sección *Aviso de Teams*, visible solo si el handler responde 200 a un ADM): el administrador escribe los seis campos (`evento`, `tipo` INICIATIVA / CAMBIO, `correo`, `nombre`, `numero`, `dato` = fecha / Código / comentario según el evento) y pulsa *Enviar notificación de prueba*; el servidor rechaza (400 `NumeroSinPrueba`) un `numero` que no empiece con `PRUEBA`, para que todo aviso se reconozca como prueba; nada se envía al cargar y no se toca ninguna solicitud. Código: `handlers/admin_prueba_aviso_teams.ashx`, `App_Code/PruebaAvisoTeams.cs`, `admin/prueba-aviso-teams.js`.
 
@@ -522,7 +534,7 @@ La opción recomendada es otorgar `EXECUTE` sobre el esquema `dbo`:
 GRANT EXECUTE ON SCHEMA::dbo TO [Principal];
 ```
 
-También pueden otorgarse permisos únicamente sobre los procedimientos necesarios. La lista de abajo cubre SLA y Backlog; **no es completa**: Call Center, Experiencia, QA, QARE, Técnicos, Análisis, Incidentes, Productividad y Administración usan más procedimientos, varios fuera de `dbo` (`adm`, `inc`, `prod`) (ver los handlers y `App_Code/`).
+También pueden otorgarse permisos únicamente sobre los procedimientos necesarios. La lista de abajo cubre SLA y Backlog; **no es completa**: Call Center, Experiencia, QA, QARE, Técnicos, Reasignaciones (`usp_TicketEscalamiento_QA` y `usp_TicketEscalamiento_Detalle`), Análisis, Incidentes, Productividad y Administración usan más procedimientos, varios fuera de `dbo` (`adm`, `inc`, `prod`) (ver los handlers y `App_Code/`).
 
 ```sql
 GRANT EXECUTE ON dbo.usp_Dash_Catalogos                  TO [Principal];
@@ -567,6 +579,20 @@ Revisa primero:
 6. Que los scripts SQL requeridos se hayan ejecutado.
 
 Si la pestaña Experiencia muestra «Datos de respaldo, no en vivo», `handlers/experiencia.ashx` no respondió: lo que se ve es el corte guardado, no la base.
+
+### Bitácora de errores del servidor
+
+La traza de ASP.NET está apagada en la VM, así que el detalle de los errores va a un archivo: `App_Data/errores-aaaa-mm-dd.jsonl`, uno por día (`App_Code/RegistroErrores.cs`, llamado desde `DashboardHandler.Registrar`). Funciona con la traza apagada; si está encendida, el error también va ahí. El navegador recibe solo un mensaje saneado que termina en «El detalle quedo en la bitacora de errores del servidor.», sin ruta ni detalle.
+
+- **Una línea JSON por error:** fecha, categoría (el handler o la clase), método, ruta del handler, cuenta Windows, parámetros de la URL y la cadena de excepciones (hasta 8) con tipo, mensaje, pila y, si es de SQL Server, número, procedimiento y línea.
+- **Dónde:** `App_Data` del sitio, que IIS no sirve (se crea sola si falta), u otra carpeta con `ErroresDirDatos`; esa no debe estar dentro de una carpeta que IIS sirva.
+- **Solo archivo.** No hay respaldo en el visor de eventos: escribir ahí exige un origen registrado por un administrador y, sin él, fallaba en silencio. Si el archivo no se puede escribir (permiso, disco), el error se pierde, la respuesta al usuario no cambia y la siguiente línea que sí se escriba empieza con un aviso «N error(es) anterior(es) no se pudieron escribir (ultima falla: …)». Si el sitio se recicla antes, ese conteo se pierde.
+- **Tope:** 10 MB por día; al llegar, una línea de aviso y nada más ese día.
+- **Retención:** `ErroresDiasRetencion` (omisión 30, hoy incluido; `0` = no borrar; vacía o inválida = 30; máximo 3650). Se purga con el primer error de cada día, una vez por proceso: si no hay errores, no se borra nada. Solo se borran archivos de esa carpeta (sin subcarpetas) cuyo nombre es exactamente `errores-aaaa-mm-dd.jsonl`, por la fecha del nombre; hoy y fechas futuras nunca. Un archivo que no se pueda borrar se salta. Disco máximo: unos 10 MB × días de retención (300 MB con 30).
+- **Lo que no se escribe:** formularios, cookies y cabeceras. De la URL, solo los valores de filtros conocidos (fechas, `accion`, `folio`…); de los demás, solo el nombre. Se reemplazan por `***`: los valores de las cadenas de conexión y de las claves de `appSettings` con token, password, secret, clave o webhookurl; contraseñas, usuarios y tokens con su etiqueta; la firma `sig=`; los valores de fila que copia SQL Server (clave duplicada, valor truncado, valor que no se pudo convertir, cuenta de un inicio de sesión fallido); el texto que ASP.NET rechazó por peligroso, y la parte local de los correos (el dominio se queda).
+- **Privacidad, lo que sí queda:** la cuenta Windows de quien hizo la petición (IIS también la anota en su log por omisión), los valores de los filtros conocidos (`folio`, `id`) y el texto de mensajes de error propios de procedimientos o de la aplicación, que podría incluir nombres. El archivo es para quien administra el servidor; no se debe compartir completo.
+- **Permisos:** la cuenta del Application Pool necesita crear y escribir en `App_Data` (o en la carpeta de `ErroresDirDatos`), y borrar en ella para la retención. Que la cuenta de la VM pueda hacerlo: no verificado.
+- **Leerla:** `Get-Content App_Data\errores-2026-12-17.jsonl | ConvertFrom-Json`.
 
 ### Probar un endpoint directamente
 

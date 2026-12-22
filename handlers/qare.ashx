@@ -47,43 +47,36 @@ using System.Globalization;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class Qare : IHttpHandler
+public class Qare : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "qare.ashx"; } }
+
+    // Sin el detalle por ticket: el tope por omision del serializador (2 MB)
+    // es el de siempre.
+    protected override JavaScriptSerializer Serializador() { return new JavaScriptSerializer(); }
+
+    protected override string TipoSolicitudInvalida(Exception ex)
     {
-        context.Response.ContentType = "application/json; charset=utf-8";
-        // El tablero se refresca a mano; nunca conviene servirlo de cache.
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
+        return ex is QareSolicitudInvalida ? "SolicitudInvalida" : null;
+    }
 
-        var json = new JavaScriptSerializer();
+    protected override void Atender(HttpContext context, JavaScriptSerializer json)
+    {
+        DateTime inicio, fin;
+        QareContrato.Rango(
+            context.Request.QueryString["fecha_inicio"],
+            context.Request.QueryString["fecha_fin"],
+            DashboardDataInfo.HoyEnPresentacion(),
+            out inicio, out fin);
 
-        try
-        {
-            DateTime inicio, fin;
-            QareContrato.Rango(
-                context.Request.QueryString["fecha_inicio"],
-                context.Request.QueryString["fecha_fin"],
-                DashboardDataInfo.HoyEnPresentacion(),
-                out inicio, out fin);
+        var r = QareQueries.Consultar(inicio, fin, BacklogUtil.Filtros(context.Request));
 
-            var r = QareQueries.Consultar(inicio, fin, BacklogUtil.Filtros(context.Request));
+        // Los bloques que fallaron: el navegador ya recibe su mensaje en
+        // "errores"; el detalle completo, a la bitacora del servidor.
+        foreach (var fallo in r.Fallos)
+            DashboardHandler.Registrar("qare.ashx " + fallo.Key, fallo.Value);
 
-            // Los bloques que fallaron: el navegador ya recibe su mensaje en
-            // "errores"; el detalle completo, a la traza.
-            foreach (var fallo in r.Fallos)
-                DashboardHandler.Registrar("qare.ashx " + fallo.Key, fallo.Value);
-
-            context.Response.Write(json.Serialize(Salida(r)));
-        }
-        catch (QareSolicitudInvalida ex)
-        {
-            Error(context, json, 400, ex.Message, "SolicitudInvalida");
-        }
-        catch (Exception ex)
-        {
-            DashboardHandler.Registrar("qare.ashx", ex);
-            Error(context, json, 500, DashboardHandler.MensajeSeguro(ex), ex.GetType().Name);
-        }
+        context.Response.Write(json.Serialize(Salida(r)));
     }
 
     private static Dictionary<string, object> Salida(QareResultado r)
@@ -122,18 +115,4 @@ public class Qare : IHttpHandler
     {
         return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
-
-    private static void Error(HttpContext context, JavaScriptSerializer json, int codigo,
-                              string mensaje, string tipo)
-    {
-        context.Response.StatusCode = codigo;
-        context.Response.TrySkipIisCustomErrors = true;
-        context.Response.Write(json.Serialize(new Dictionary<string, object>
-        {
-            { "error", mensaje },
-            { "tipo", tipo },
-        }));
-    }
-
-    public bool IsReusable { get { return false; } }
 }

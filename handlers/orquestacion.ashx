@@ -29,49 +29,19 @@ using System.Collections.Generic;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class OrquestacionHandler : IHttpHandler
+// Ni la traza ni el mensaje crudo de SQL Server salen del servidor: el mismo
+// criterio que efectividad.ashx (ManejadorConsulta).
+public class OrquestacionHandler : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "orquestacion.ashx"; } }
+
+    protected override bool SoloGet { get { return true; } }
+
+    protected override void Atender(HttpContext context, JavaScriptSerializer json)
     {
-        context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
-
-        var json = new JavaScriptSerializer();
-        json.MaxJsonLength = int.MaxValue;
-
-        try
-        {
-            if (context.Request.HttpMethod != "GET")
-            {
-                context.Response.AppendHeader("Allow", "GET");
-                Error(context, json, 405, "Solo se acepta GET.", "MetodoNoPermitido");
-                return;
-            }
-
-            var detalle = context.Request.QueryString["detalle"] == "1";
-            context.Response.Write(json.Serialize(detalle
-                ? OrquestacionQueries.Detalle()
-                : OrquestacionQueries.Construir()));
-        }
-        catch (Exception ex)
-        {
-            // Ni la traza ni el mensaje crudo de SQL Server salen del
-            // servidor: el mismo criterio que efectividad.ashx.
-            DashboardHandler.Registrar("orquestacion.ashx", ex);
-            Error(context, json, 500, DashboardHandler.MensajeSeguro(ex), ex.GetType().Name);
-        }
+        var detalle = context.Request.QueryString["detalle"] == "1";
+        context.Response.Write(json.Serialize(detalle
+            ? OrquestacionQueries.Detalle()
+            : OrquestacionQueries.Construir()));
     }
-
-    private static void Error(HttpContext context, JavaScriptSerializer json, int codigo, string mensaje, string tipo)
-    {
-        context.Response.StatusCode = codigo;
-        context.Response.TrySkipIisCustomErrors = true;
-        context.Response.Write(json.Serialize(new Dictionary<string, object>
-        {
-            { "error", mensaje },
-            { "tipo", tipo },
-        }));
-    }
-
-    public bool IsReusable { get { return false; } }
 }

@@ -68,9 +68,9 @@ using System;
 using System.Collections.Generic;
 using System.Web;
 
-public class AdminIniciativasGestion : IHttpHandler
+public class AdminIniciativasGestion : ManejadorAdmin
 {
-    public void ProcessRequest(HttpContext context)
+    public override void ProcessRequest(HttpContext context)
     {
         if (!AccesoAdmin.ExigirAdm(context, "Solo un administrador (ADM) puede crear o modificar iniciativas directamente.")) return;
 
@@ -263,13 +263,4 @@ public class AdminIniciativasGestion : IHttpHandler
         salida["tipo"] = "ValidacionFallida";
         return salida;
     }
-
-    private static object Error(HttpContext context, int estado, string mensaje, string tipo)
-    {
-        context.Response.StatusCode = estado;
-        context.Response.TrySkipIisCustomErrors = true;
-        return new Dictionary<string, object> { { "error", mensaje }, { "tipo", tipo } };
-    }
-
-    public bool IsReusable { get { return false; } }
 }

@@ -54,22 +54,9 @@ public static class BacklogTicketIds
         }
         catch (Exception ex)
         {
-            // Solo el tipo y el mensaje de la excepcion: ni cadena de conexion
-            // ni configuracion. Va a la traza de ASP.NET (trace.axd), no al
-            // navegador, que sigue recibiendo el backlog completo.
-            //
-            // Se usa HttpContext.Trace y no System.Diagnostics.Trace porque
-            // los metodos de ese ultimo son [Conditional("TRACE")] y ASP.NET
-            // no define ese simbolo al compilar App_Code y los .ashx: las
-            // llamadas desaparecerian sin dejar rastro.
-            var ctx = HttpContext.Current;
-            if (ctx != null)
-            {
-                ctx.Trace.Warn(origen,
-                    "No se pudo leer el mapeo de Id de Proactivanet (" +
-                    ex.GetType().Name + ": " + ex.Message + "). Los tickets se " +
-                    "devuelven sin enlace.");
-            }
+            // A la bitacora del servidor, no al navegador, que sigue recibiendo
+            // el backlog completo, sin enlace a Proactivanet.
+            DashboardHandler.Registrar(origen + " (mapeo de Id de Proactivanet)", ex);
             return;
         }
 

@@ -165,7 +165,7 @@ public static class QareQueries
                 return bloque.Procedimiento + " tardo demasiado y se cancelo (error -2).";
             default:
                 return "No se pudo consultar " + bloque.Procedimiento + " (error " + numero +
-                       "). Revisa la traza del servidor para el detalle.";
+                       "). " + DashboardHandler.DetalleEnBitacora;
         }
     }
 }

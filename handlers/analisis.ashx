@@ -59,124 +59,100 @@ using System.Globalization;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class AnalisisHandler : IHttpHandler
+// Un servicio grande con sus textos pasa con mucho de los 2 MB por omision
+// (ManejadorConsulta va sin tope), y puede tardar mas que los 110 s que
+// ASP.NET le da a una peticion.
+public class AnalisisHandler : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "analisis.ashx"; } }
+
+    protected override bool SoloGet { get { return true; } }
+
+    protected override string TipoSolicitudInvalida(Exception ex)
     {
-        context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
+        return ex is AnalisisSolicitudInvalida ? "SolicitudInvalida" : null;
+    }
 
-        // Un servicio grande con sus textos pasa con mucho de los 2 MB por omision,
-        // y puede tardar mas que los 110 s que ASP.NET le da a una peticion.
-        var json = new JavaScriptSerializer();
-        json.MaxJsonLength = int.MaxValue;
+    public override void ProcessRequest(HttpContext context)
+    {
         context.Server.ScriptTimeout = AnalisisQueries.TIMEOUT_SEGUNDOS + 30;
+        base.ProcessRequest(context);
+    }
 
-        try
+    protected override void Atender(HttpContext context, JavaScriptSerializer json)
+    {
+        if (context.Request.QueryString["accion"] == "servicios")
         {
-            if (context.Request.HttpMethod != "GET")
+            context.Response.Write(json.Serialize(new Dictionary<string, object>
             {
-                context.Response.AppendHeader("Allow", "GET");
-                Error(context, json, 405, "Solo se acepta GET.", "MetodoNoPermitido");
-                return;
-            }
+                { "servicios", AnalisisQueries.Servicios() },
+            }));
+            return;
+        }
 
-            if (context.Request.QueryString["accion"] == "servicios")
-            {
-                context.Response.Write(json.Serialize(new Dictionary<string, object>
-                {
-                    { "servicios", AnalisisQueries.Servicios() },
-                }));
-                return;
-            }
-
-            if (context.Request.QueryString["accion"] == "modo_autonomo")
-            {
-                DateTime desdeMa, hastaMa;
-                AnalisisQueries.Periodo(
-                    context.Request.QueryString["desde"],
-                    context.Request.QueryString["hasta"],
-                    DashboardDataInfo.HoyEnPresentacion(),
-                    out desdeMa, out hastaMa);
-                context.Response.Write(json.Serialize(new Dictionary<string, object>
-                {
-                    { "servicio", AnalisisQueries.SERVICIO_MODO_AUTONOMO },
-                    { "desde", Dia(desdeMa) },
-                    { "hasta", Dia(hastaMa.AddDays(-1)) },
-                    { "bloques", AnalisisQueries.ModoAutonomo(desdeMa, hastaMa) },
-                    { "servidor", AnalisisQueries.ModoAutonomoServidor(desdeMa, hastaMa) },
-                }));
-                return;
-            }
-
-            if (context.Request.QueryString["accion"] == "ehub")
-            {
-                DateTime desdeEh, hastaEh;
-                AnalisisQueries.Periodo(
-                    context.Request.QueryString["desde"],
-                    context.Request.QueryString["hasta"],
-                    DashboardDataInfo.HoyEnPresentacion(),
-                    out desdeEh, out hastaEh);
-                context.Response.Write(json.Serialize(new Dictionary<string, object>
-                {
-                    { "servicio", AnalisisQueries.SERVICIO_EHUB },
-                    { "desde", Dia(desdeEh) },
-                    { "hasta", Dia(hastaEh.AddDays(-1)) },
-                    { "bloques", AnalisisQueries.Ehub(desdeEh, hastaEh) },
-                }));
-                return;
-            }
-
-            string servicio = AnalisisQueries.Servicio(context.Request.QueryString["servicio"]);
-            DateTime desde, hastaExcluido;
+        if (context.Request.QueryString["accion"] == "modo_autonomo")
+        {
+            DateTime desdeMa, hastaMa;
             AnalisisQueries.Periodo(
                 context.Request.QueryString["desde"],
                 context.Request.QueryString["hasta"],
                 DashboardDataInfo.HoyEnPresentacion(),
-                out desde, out hastaExcluido);
-
-            var medicion = new AnalisisMedicion();
-            var bloques = AnalisisQueries.Datos(servicio, desde, hastaExcluido, medicion);
-
-            var reloj = Stopwatch.StartNew();
-            string cuerpo = json.Serialize(new Dictionary<string, object>
+                out desdeMa, out hastaMa);
+            context.Response.Write(json.Serialize(new Dictionary<string, object>
             {
-                { "servicio", servicio },
-                { "desde", Dia(desde) },
-                { "hasta", Dia(hastaExcluido.AddDays(-1)) },
-                { "bloques", bloques },
-            });
-            medicion.Anotar("json", reloj.Elapsed);
-            context.Response.AppendHeader("Server-Timing", medicion.ServerTiming());
-            CompresionRespuesta.EscribirJson(context, cuerpo);
+                { "servicio", AnalisisQueries.SERVICIO_MODO_AUTONOMO },
+                { "desde", Dia(desdeMa) },
+                { "hasta", Dia(hastaMa.AddDays(-1)) },
+                { "bloques", AnalisisQueries.ModoAutonomo(desdeMa, hastaMa) },
+                { "servidor", AnalisisQueries.ModoAutonomoServidor(desdeMa, hastaMa) },
+            }));
+            return;
         }
-        catch (AnalisisSolicitudInvalida ex)
+
+        if (context.Request.QueryString["accion"] == "ehub")
         {
-            Error(context, json, 400, ex.Message, "SolicitudInvalida");
+            DateTime desdeEh, hastaEh;
+            AnalisisQueries.Periodo(
+                context.Request.QueryString["desde"],
+                context.Request.QueryString["hasta"],
+                DashboardDataInfo.HoyEnPresentacion(),
+                out desdeEh, out hastaEh);
+            context.Response.Write(json.Serialize(new Dictionary<string, object>
+            {
+                { "servicio", AnalisisQueries.SERVICIO_EHUB },
+                { "desde", Dia(desdeEh) },
+                { "hasta", Dia(hastaEh.AddDays(-1)) },
+                { "bloques", AnalisisQueries.Ehub(desdeEh, hastaEh) },
+            }));
+            return;
         }
-        catch (Exception ex)
+
+        string servicio = AnalisisQueries.Servicio(context.Request.QueryString["servicio"]);
+        DateTime desde, hastaExcluido;
+        AnalisisQueries.Periodo(
+            context.Request.QueryString["desde"],
+            context.Request.QueryString["hasta"],
+            DashboardDataInfo.HoyEnPresentacion(),
+            out desde, out hastaExcluido);
+
+        var medicion = new AnalisisMedicion();
+        var bloques = AnalisisQueries.Datos(servicio, desde, hastaExcluido, medicion);
+
+        var reloj = Stopwatch.StartNew();
+        string cuerpo = json.Serialize(new Dictionary<string, object>
         {
-            DashboardHandler.Registrar("analisis.ashx", ex);
-            Error(context, json, 500, DashboardHandler.MensajeSeguro(ex), ex.GetType().Name);
-        }
+            { "servicio", servicio },
+            { "desde", Dia(desde) },
+            { "hasta", Dia(hastaExcluido.AddDays(-1)) },
+            { "bloques", bloques },
+        });
+        medicion.Anotar("json", reloj.Elapsed);
+        context.Response.AppendHeader("Server-Timing", medicion.ServerTiming());
+        CompresionRespuesta.EscribirJson(context, cuerpo);
     }
 
     private static string Dia(DateTime d)
     {
         return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
-
-    private static void Error(HttpContext context, JavaScriptSerializer json, int codigo,
-                              string mensaje, string tipo)
-    {
-        context.Response.StatusCode = codigo;
-        context.Response.TrySkipIisCustomErrors = true;
-        context.Response.Write(json.Serialize(new Dictionary<string, object>
-        {
-            { "error", mensaje },
-            { "tipo", tipo },
-        }));
-    }
-
-    public bool IsReusable { get { return false; } }
 }

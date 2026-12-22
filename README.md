@@ -56,12 +56,13 @@ incremental mantiene actualizados los tickets modificados durante los últimos
 
 - `dashboard.html` / `dashboard.js` / `dashboard.css` — la página única con la
   barra lateral: SLA y productividad, Backlog, Experiencia, Efectividad,
-  Calidad de información (QA, QARE y Técnicos), Servicios (Vista general de
+  Calidad de información (QA, QARE, Técnicos y Reasignaciones), Servicios (Vista general de
   servicios y Análisis de servicios), Observabilidad (Orquestación y
   Observabilidad), Call Center, Incidentes, Productividad y el enlace a
   Iniciativas. Incidentes y Productividad solo aparecen si su módulo está
   encendido en `Web.config` y la cuenta tiene un rol en él.
 - `backlog/`, `experiencia/`, `efectividad/`, `qa/`, `qare/`, `tecnicos/`,
+  `reasignaciones/`,
   `concentracion/` (Vista general de servicios), `analisis/`, `orquestacion/`,
   `incidentes/`, `productividad/` — cada pestaña embebida; también abren como
   página suelta.
@@ -212,7 +213,7 @@ Para desplegar el tablero se necesitan, entre otros (lista completa en
 
 ```text
 dashboard.html, dashboard.css, dashboard.js
-assets/  backlog/  experiencia/  efectividad/  qa/  qare/  tecnicos/
+assets/  backlog/  experiencia/  efectividad/  qa/  qare/  tecnicos/  reasignaciones/
 concentracion/  analisis/  orquestacion/  incidentes/  productividad/
 admin/  glpi/
 handlers/
@@ -305,6 +306,7 @@ Los archivos locales y configuraciones sensibles están excluidos mediante
 ├── qa/
 ├── qare/
 ├── tecnicos/              (lee handlers/tecnicos.ashx)
+├── reasignaciones/        (lee handlers/reasignaciones*.ashx)
 ├── handlers/              (*.ashx)
 ├── App_Code/              (C#: contrato, consultas, acceso y escritura)
 ├── sql/                   (migraciones numeradas NN_*.sql y sus _rollback)

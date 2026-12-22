@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<!--
+  reasignaciones/reasignaciones.html - Pestaña Reasignaciones de Calidad de
+  información. Pagina suelta y, a la vez, el marcado que TableroReasignaciones
+  (dashboard.js) monta en #tab-reasignaciones. Ids con prefijo "rea-".
+
+  Datos: handlers/reasignaciones.ashx (tablero) y
+  handlers/reasignaciones_detalle.ashx (modal). La busqueda, "Solo reasignados"
+  y la paginacion trabajan sobre las filas que ya llegaron.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tickets Proactivanet — Reasignaciones</title>
+  <!-- Solo para la pagina suelta: embebida, cada <script>/<link> se quita y
+       manda la copia del tablero. -->
+  <script src="../assets/vendor/chart.umd.min.js"></script>
+  <script src="../assets/js/escape.js"></script>
+  <script src="../assets/js/catalogos.js"></script>
+  <script src="../assets/js/desplegable.js"></script>
+  <link rel="stylesheet" href="../assets/css/desplegable.css">
+  <script src="../assets/js/paleta.js"></script>
+  <script src="../assets/js/barras.js"></script>
+  <script src="../assets/js/grafica.js"></script>
+  <link rel="stylesheet" href="../assets/css/kpi.css">
+  <link rel="stylesheet" href="../assets/css/datos-info.css">
+  <script src="../assets/js/datos-info.js"></script>
+  <script src="../assets/js/refresco-auto.js"></script>
+  <link rel="stylesheet" href="../assets/css/kpis-fijos.css">
+  <script src="../assets/js/kpis-fijos.js"></script>
+  <link rel="stylesheet" href="../assets/css/boton.css">
+  <link rel="stylesheet" href="../dashboard.css">
+  <link rel="stylesheet" href="reasignaciones.css">
+</head>
+<body>
+<div class="wrap">
+  <div id="tab-reasignaciones" class="maintab-content active">
+
+    <header class="top">
+      <div>
+        <h1>Tickets Proactivanet — Reasignaciones</h1>
+        <p class="rea-sub">Tickets resueltos que cambiaron de grupo antes de su solución.</p>
+      </div>
+      <div class="acciones-top">
+        <button type="button" class="btn linea chico kpis-fijar" data-kpis-fijar="rea-kpis" aria-pressed="false" title="Mantener los KPIs de esta pestaña a la vista al bajar">Fijar KPIs</button>
+        <button type="button" class="btn linea chico" id="rea-btn-actualizar" title="Volver a consultar los datos con los mismos filtros">Actualizar</button>
+        <div class="estado" id="rea-estado"></div>
+      </div>
+    </header>
+
+    <section class="filtros" id="rea-filtros">
+      <div class="campo">
+        <label for="rea-f-inicio">Fecha inicio</label>
+        <input type="date" id="rea-f-inicio">
+      </div>
+      <div class="campo">
+        <label for="rea-f-fin">Fecha fin</label>
+        <input type="date" id="rea-f-fin">
+      </div>
+      <div class="campo">
+        <label>Rango rápido</label>
+        <div class="rango-rapido">
+          <button class="btn linea chico" type="button" data-dias="15">15 días</button>
+          <button class="btn linea chico" type="button" data-dias="30">30 días</button>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="rea-f-c1">Servicio / C1 (elige varios)</label>
+        <select id="rea-f-c1" multiple></select>
+      </div>
+      <div class="campo">
+        <label for="rea-f-grupos">Grupos (elige varios)</label>
+        <select id="rea-f-grupos" multiple></select>
+      </div>
+      <div class="campo">
+        <label for="rea-f-lideres">Líderes (elige varios)</label>
+        <select id="rea-f-lideres" multiple></select>
+      </div>
+      <div class="campo acciones">
+        <button class="btn gris" id="rea-btn-limpiar" type="button">Limpiar</button>
+      </div>
+      <p class="rea-nota-filtros">
+        Las fechas son de firma de solución. Grupo y líder son los que resolvieron el ticket.
+        Solo entran tickets con su historial de movimientos completo.
+      </p>
+    </section>
+
+    <div class="rea-aviso rea-aviso-error" id="rea-error" role="alert" hidden>
+      <strong>No se pudieron cargar los datos de Reasignaciones.</strong>
+      <span id="rea-error-msg"></span>
+      <button type="button" class="btn linea chico" id="rea-reintentar">Reintentar</button>
+    </div>
+    <div class="rea-aviso" id="rea-avisos" hidden></div>
+
+    <section class="kpis" id="rea-kpis"></section>
+
+    <section class="grid2x2">
+      <div class="card">
+        <h3>Top 10 categorías con más tickets reasignados<span class="hint" id="rea-hint-categorias"></span></h3>
+        <div class="lienzo rea-lienzo" id="rea-lienzo-categorias">
+          <canvas id="rea-chart-categorias" role="img" aria-label="Tickets reasignados por categoría"></canvas>
+          <p class="rea-msg" id="rea-msg-categorias">Calculando…</p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Tickets por número de cambios de grupo<span class="hint" id="rea-hint-distribucion"></span></h3>
+        <div class="lienzo rea-lienzo">
+          <canvas id="rea-chart-distribucion" role="img" aria-label="Tickets por número de cambios de grupo"></canvas>
+          <p class="rea-msg" id="rea-msg-distribucion">Calculando…</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card rea-seccion">
+      <h3>Detalle de tickets<span class="hint">clic en un encabezado para ordenar · clic en el código para ver su trazabilidad</span></h3>
+      <div class="rea-controles">
+        <label class="rea-campo">
+          <span>Buscar</span>
+          <input type="search" id="rea-f-buscar" placeholder="Código, categoría, grupo, líder…" autocomplete="off">
+        </label>
+        <label class="rea-campo">
+          <span>Filas por página</span>
+          <select id="rea-f-tamano">
+            <option value="25" selected>25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </label>
+        <label class="rea-switch" title="Solo cambia esta tabla; los indicadores siguen contando todos los tickets">
+          <input type="checkbox" role="switch" id="rea-f-solo">
+          <span>Solo reasignados</span>
+        </label>
+      </div>
+      <div class="rea-tabla-scroll" id="rea-tabla"><div class="vacio">Calculando…</div></div>
+      <div class="paginador rea-paginador">
+        <button type="button" class="btn linea chico" id="rea-btn-prev">Anterior</button>
+        <span id="rea-paginacion-txt" class="paginacion-txt" aria-live="polite"></span>
+        <button type="button" class="btn linea chico" id="rea-btn-next">Siguiente</button>
+      </div>
+    </section>
+
+    <dialog class="rea-modal" id="rea-modal" aria-labelledby="rea-m-titulo">
+      <div class="rea-m-cab">
+        <h2 id="rea-m-titulo">Trazabilidad del ticket</h2>
+        <button type="button" class="rea-m-cerrar" id="rea-m-cerrar" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="rea-m-cuerpo" id="rea-m-cuerpo" tabindex="-1" aria-live="polite"></div>
+    </dialog>
+  </div>
+</div>
+
+<script src="reasignaciones.js"></script>
+</body>
+</html>

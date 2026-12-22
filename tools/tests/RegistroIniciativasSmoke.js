@@ -3497,7 +3497,7 @@ pruebas.push(function () {
   Check('XD16 ?export=1 va DESPUES de ExigirRegistro y solo acepta 1', [true, true, true],
     [ashx.indexOf('if (!AccesoIniciativas.ExigirRegistro(context)) return;') >= 0 &&
        ashx.indexOf('if (!AccesoIniciativas.ExigirRegistro(context)) return;') < ashx.indexOf('QueryString["export"]'),
-     /if \(export != "1"\)\s*\{\s*context\.Response\.StatusCode = 400;/.test(ashx),
+     /if \(export != "1"\)\s*\{\s*(context\.Response\.StatusCode = 400;|EscribirError\(context, serializador, 400,)/.test(ashx),
      /RegistroExportExtra\(\)/.test(ashx)]);
   var cs = leer('App_Code/ExperienciaRegistro.cs');
   var sqlExtra = cs.slice(cs.indexOf('SQL_EXPORT_EXTRA ='), cs.indexOf('public static Dictionary<string, object> RegistroExportExtra()'));

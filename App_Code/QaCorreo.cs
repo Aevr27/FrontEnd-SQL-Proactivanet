@@ -621,13 +621,8 @@ public static class QaCorreo
         try { mapa = QaFiltroOrg.MapaLideres(); }
         catch (Exception ex)
         {
-            var ctx = HttpContext.Current;
-            if (ctx != null)
-            {
-                ctx.Trace.Warn("qa",
-                    "No se pudo leer dbo.CatLiderGrupo (" + ex.GetType().Name + ": " +
-                    ex.Message + "). El detalle sale sin Lider.");
-            }
+            // El detalle sale sin Lider.
+            DashboardHandler.Registrar("qa (dbo.CatLiderGrupo)", ex);
         }
 
         foreach (var fila in filas)
@@ -686,16 +681,9 @@ public static class QaCorreo
         }
         catch (Exception ex)
         {
-            // Como en backlog_antiguos.ashx: solo tipo y mensaje, a la traza de
-            // ASP.NET (trace.axd), nunca al navegador.
-            var ctx = HttpContext.Current;
-            if (ctx != null)
-            {
-                ctx.Trace.Warn("qa",
-                    "No se pudo leer el mapeo de Id de Proactivanet (" +
-                    ex.GetType().Name + ": " + ex.Message + "). Los tickets se " +
-                    "devuelven sin enlace.");
-            }
+            // A la bitacora del servidor, nunca al navegador: los tickets
+            // salen sin enlace a Proactivanet.
+            DashboardHandler.Registrar("qa (mapeo de Id de Proactivanet)", ex);
             return salida;
         }
 

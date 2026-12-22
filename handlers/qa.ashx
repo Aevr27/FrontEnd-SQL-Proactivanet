@@ -183,6 +183,7 @@ public class Qa : IHttpHandler
         {
             // Falta Web.config o la cadena de conexion. El mensaje explica que
             // archivo copiar; no contiene servidor, usuario ni contraseña.
+            DashboardHandler.Registrar("qa.ashx", ex);
             Error(context, 500, ex.Message);
         }
         catch (SqlException ex)
@@ -244,10 +245,12 @@ public class Qa : IHttpHandler
                     break;
             }
 
+            DashboardHandler.Registrar("qa.ashx", ex);
             Error(context, codigo, mensaje, ex.Number);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            DashboardHandler.Registrar("qa.ashx", ex);
             Error(context, 500, "Error interno al procesar la solicitud de QA.");
         }
     }

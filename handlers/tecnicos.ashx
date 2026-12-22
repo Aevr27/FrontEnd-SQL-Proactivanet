@@ -41,42 +41,32 @@ using System.Globalization;
 using System.Web;
 using System.Web.Script.Serialization;
 
-public class Tecnicos : IHttpHandler
+// El Detalle trae una fila por ticket con sus textos: va sin el tope de 2 MB
+// del serializador (el de ManejadorConsulta).
+public class Tecnicos : ManejadorConsulta
 {
-    public void ProcessRequest(HttpContext context)
+    protected override string Origen { get { return "tecnicos.ashx"; } }
+
+    protected override string TipoSolicitudInvalida(Exception ex)
     {
-        context.Response.ContentType = "application/json; charset=utf-8";
-        context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
+        return ex is TecnicosSolicitudInvalida ? "SolicitudInvalida" : null;
+    }
 
-        // El Detalle trae una fila por ticket con sus textos: el tope por
-        // omision del serializador (2 MB) se queda corto con un mes de datos.
-        var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+    protected override void Atender(HttpContext context, JavaScriptSerializer json)
+    {
+        DateTime inicio, fin;
+        TecnicosContrato.Rango(
+            context.Request.QueryString["fecha_inicio"],
+            context.Request.QueryString["fecha_fin"],
+            DashboardDataInfo.HoyEnPresentacion(),
+            out inicio, out fin);
 
-        try
-        {
-            DateTime inicio, fin;
-            TecnicosContrato.Rango(
-                context.Request.QueryString["fecha_inicio"],
-                context.Request.QueryString["fecha_fin"],
-                DashboardDataInfo.HoyEnPresentacion(),
-                out inicio, out fin);
+        var r = TecnicosQueries.Consultar(inicio, fin, BacklogUtil.Filtros(context.Request));
 
-            var r = TecnicosQueries.Consultar(inicio, fin, BacklogUtil.Filtros(context.Request));
+        foreach (var fallo in r.Fallos)
+            DashboardHandler.Registrar("tecnicos.ashx " + fallo.Key, fallo.Value);
 
-            foreach (var fallo in r.Fallos)
-                DashboardHandler.Registrar("tecnicos.ashx " + fallo.Key, fallo.Value);
-
-            context.Response.Write(json.Serialize(Salida(r)));
-        }
-        catch (TecnicosSolicitudInvalida ex)
-        {
-            Error(context, json, 400, ex.Message, "SolicitudInvalida");
-        }
-        catch (Exception ex)
-        {
-            DashboardHandler.Registrar("tecnicos.ashx", ex);
-            Error(context, json, 500, DashboardHandler.MensajeSeguro(ex), ex.GetType().Name);
-        }
+        context.Response.Write(json.Serialize(Salida(r)));
     }
 
     private static Dictionary<string, object> Salida(TecnicosResultado r)
@@ -102,18 +92,4 @@ public class Tecnicos : IHttpHandler
     {
         return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
-
-    private static void Error(HttpContext context, JavaScriptSerializer json, int codigo,
-                              string mensaje, string tipo)
-    {
-        context.Response.StatusCode = codigo;
-        context.Response.TrySkipIisCustomErrors = true;
-        context.Response.Write(json.Serialize(new Dictionary<string, object>
-        {
-            { "error", mensaje },
-            { "tipo", tipo },
-        }));
-    }
-
-    public bool IsReusable { get { return false; } }
 }

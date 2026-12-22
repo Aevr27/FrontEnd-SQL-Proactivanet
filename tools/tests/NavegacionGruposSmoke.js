@@ -194,6 +194,16 @@ function contenedorActivo() { return activos('.maintab-content'); }
   comprobar('Tecnicos montado una sola vez', cuenta.tecnicos.init, 1);
   comprobar('Tecnicos solo se remide al volver', cuenta.tecnicos.redimensionar, 3);
   comprobar('QARE no se remonta al ir y volver desde Tecnicos', cuenta.qare.init, 1);
+
+  comprobar('Reasignaciones: no se monta hasta su clic', cuenta.reasignaciones.init, 0);
+  boton('.subnav-btn', 'reasignaciones').click(); await esperar();
+  comprobar('Reasignaciones: contenedor', contenedorActivo(), 'tab-reasignaciones');
+  comprobar('Reasignaciones: barra sigue en el grupo', activos('.mnav'), 'calidad');
+  comprobar('Reasignaciones: hash del modulo', hash.valor, '#reasignaciones');
+  boton('.subnav-btn', 'tecnicos').click(); await esperar();
+  boton('.subnav-btn', 'reasignaciones').click(); await esperar();
+  comprobar('Reasignaciones montado una sola vez', cuenta.reasignaciones.init, 1);
+  comprobar('Reasignaciones se remide al volver', cuenta.reasignaciones.redimensionar, 1);
   boton('.subnav-btn', 'qare').click(); await esperar();
 
   // --- Observabilidad -------------------------------------------------------
@@ -290,7 +300,7 @@ function contenedorActivo() { return activos('.maintab-content'); }
   comprobar('ningun init() repetido', claves.filter(function (n) { return cuenta[n].init > 1; }).join(','), '');
   comprobar('solo se montaron los que se abrieron',
     claves.filter(function (n) { return cuenta[n].init === 1; }).sort().join(','),
-    'analisis,backlog,concentracion,orquestacion,qa,qare,sla,tablero,tecnicos');
+    'analisis,backlog,concentracion,orquestacion,qa,qare,reasignaciones,sla,tablero,tecnicos');
 
   console.log('');
   if (fallos) {
