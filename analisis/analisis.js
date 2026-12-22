@@ -22,7 +22,9 @@
      - Modo Autonomo (clave modo_autonomo, 97_analisis_modo_autonomo.sql) no
        se analiza con el motor: sus datos ya vienen clasificados de la base y
        los cuenta y pinta analisis/modo_autonomo.js, con su zoom de causas.
-       Del motor solo usa ocultarClaves para sus textos libres.
+       Del motor solo usa ocultarClaves para sus textos libres;
+     - el eHUB (clave ehub, 106_ehub.sql) igual, con analisis/ehub.js. Los
+       servicios con vista propia estan en PROPIAS.
 
    Las reglas de motivo son las del servicio en la base. El editor de la hoja
    "Reglas" deja probar cambios SIN guardarlos: reclasifica aqui mismo, y
@@ -48,7 +50,7 @@
   var TRABAJO_URL = junto('trabajo.js', 'analisis/trabajo.js');
   var MA_URL = junto('modo_autonomo.js', 'analisis/modo_autonomo.js');
   var MAPA_URL = junto('mapa_mexico.js', 'analisis/mapa_mexico.js');
-  var MODO_AUTONOMO = 'modo_autonomo';
+  var EH_URL = junto('ehub.js', 'analisis/ehub.js');
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -67,10 +69,37 @@
   }
   var motorListo = null;
   function motor() { return motorListo || (motorListo = cargarScript(MOTOR_URL, 'Motor').then(function () { return window.Motor; })); }
-  var maListo = null;
-  function modoAutonomo() {
-    return maListo || (maListo = cargarScript(MA_URL, 'AnalisisModoAutonomo').then(function () { return window.AnalisisModoAutonomo; })
-      .catch(function (e) { maListo = null; throw e; }));
+  // Los servicios con vista propia: su modulo (HOJAS, modelo, kpis, panel, armarLibro,
+  // rutaInicial), la accion de analisis.ashx y lo que cambia al pintarlos. La clave es la
+  // de dbo.AnalisisServicio.
+  var PROPIAS = {
+    modo_autonomo: {
+      global: 'AnalisisModoAutonomo', url: MA_URL, accion: 'modo_autonomo', nombre: 'Modo Autónomo', mapa: true,
+      leyenda: 'Eventos de los IMs y tickets que no les llegan, con zoom de causas',
+      graficas: ['Causas', 'NoLlegan', 'Mes'], falta: '97_analisis_modo_autonomo.sql', archivo: 'Analisis_modo_autonomo_',
+      ruta: function (antes) { return { Causas: [], NoLlegan: [], Mapa: { capa: antes.Mapa && antes.Mapa.capa } }; },
+      sub: function (m) {
+        var p = m.parametros;
+        return 'Excel de críticos cargado el ' + (p.UltimaCargaExcel || '—') + ' · tickets clasificados el ' + (p.CargaTickets || '—') +
+               (p.ReglasVersion ? ' · reglas del ' + p.ReglasVersion : '');
+      },
+      listo: function (m) { return m.cifras.eventos.toLocaleString('es-MX') + ' eventos y ' + m.cifras.incidentes.toLocaleString('es-MX') + ' incidentes'; }
+    },
+    ehub: {
+      global: 'AnalisisEhub', url: EH_URL, accion: 'ehub', nombre: 'eHUB',
+      leyenda: 'Fallas de la pasarela de pagos, con zoom de causas, y avisos de rechazos',
+      graficas: ['Partes', 'Causas', 'Mes', 'Avisos'], falta: 'pago_servicios_ehub/106_ehub.sql', archivo: 'Analisis_ehub_',
+      ruta: function () { return { Causas: [] }; },
+      sub: function (m) { return 'calculado el ' + (m.parametros.UltimoCalculo || '—').slice(0, 16); },
+      listo: function (m) { return m.cifras.fallas.toLocaleString('es-MX') + ' fallas y ' + m.cifras.avisos.toLocaleString('es-MX') + ' avisos de rechazos'; }
+    }
+  };
+  function esPropia(servicio) { return Object.prototype.hasOwnProperty.call(PROPIAS, servicio); }
+  var modulos = {};
+  function moduloPropio(clave) {
+    var c = PROPIAS[clave];
+    return modulos[clave] || (modulos[clave] = cargarScript(c.url, c.global).then(function () { return window[c.global]; })
+      .catch(function (e) { modulos[clave] = null; throw e; }));
   }
   // El dibujo de los estados (hoja Mapa de Modo Autonomo). Si no carga, la hoja lo dice y
   // trae la tabla; Modo Autonomo no se detiene por eso.
@@ -152,9 +181,11 @@
   var pestana = 'Resumen';
   var enCurso = null;            // {url, nombre, control} de la carga que se esta haciendo
   var mostrado = null;           // {nombre, desde, hasta} de lo que se ve en pantalla
-  var vista = null;              // 'motor' o 'ma': de quien es lo que esta en pantalla
-  var ma = null;                 // AnalisisModoAutonomo.modelo(...) de lo que se ve
-  var maRuta = { Causas: [], NoLlegan: [], Mapa: {} };   // el nivel del zoom de cada hoja; en Mapa, capa, causa y estado
+  var vista = null;              // 'motor' o la clave de PROPIAS: de quien es lo que esta en pantalla
+  var ma = null;                 // el modelo(...) de la vista propia que se ve (Modo Autonomo o eHUB)
+  var maRuta = {};               // el nivel del zoom de cada hoja; en Mapa, capa, causa y estado
+  function enPropia() { return esPropia(vista); }
+  function modulo() { return window[PROPIAS[vista].global]; }
 
   function estado(txt, clase) { var e = $('estado'); e.textContent = txt || ''; e.className = 'estado' + (clase ? ' ' + clase : ''); }
   // reintentar: lo que hace el boton "Reintentar" del aviso; sin el, no sale.
@@ -240,10 +271,10 @@
     document.querySelectorAll('#' + PREFIJO + 'filtros [data-meses]').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
     ponerMeses.auto = false;
   };
-  // Modo Autonomo abre con el ano (pedido del dueno, 2026-11-23); los demas, con 6 meses.
-  // Si el ano lo puso Modo Autonomo y se cambia a otro servicio, regresa a los 6 meses.
+  // Las vistas propias abren con el ano (pedido del dueno, 2026-11-23); los demas, con 6 meses.
+  // Si el ano lo puso una de ellas y se cambia a otro servicio, regresa a los 6 meses.
   function periodoDe(servicio) {
-    if (servicio === MODO_AUTONOMO) { ponerMeses('anio'); ponerMeses.auto = true; }
+    if (esPropia(servicio)) { ponerMeses('anio'); ponerMeses.auto = true; }
     else if (ponerMeses.auto) ponerMeses(6);
   }
 
@@ -258,20 +289,20 @@
         sel.innerHTML = servicios.length ? '' : '<option value="">(no hay servicios dados de alta)</option>';
         servicios.forEach(function (s) {
           var o = document.createElement('option');
-          o.value = s.Servicio; o.textContent = s.Nombre + (s.Reglas || s.Servicio === MODO_AUTONOMO ? '' : ' (sin reglas)');
+          o.value = s.Servicio; o.textContent = s.Nombre + (s.Reglas || esPropia(s.Servicio) ? '' : ' (sin reglas)');
           sel.appendChild(o);
         });
         $('lista').innerHTML = servicios.map(function (s) {
           return '<button type="button" class="an-servicio" data-servicio="' + esc(s.Servicio) + '"><b>' + esc(s.Nombre) + '</b>' +
                  '<span>' + esc(s.Descripcion || '') + '</span><span>' +
-                 (s.Servicio === MODO_AUTONOMO ? 'Eventos de los IMs y tickets que no les llegan, con zoom de causas'
-                                               : (s.Reglas || 0) + ' reglas de motivo · versión ' + esc(s.ReglasVersion)) + '</span></button>';
+                 (esPropia(s.Servicio) ? PROPIAS[s.Servicio].leyenda
+                                       : (s.Reglas || 0) + ' reglas de motivo · versión ' + esc(s.ReglasVersion)) + '</span></button>';
         }).join('');
         estado(servicios.length ? '' : 'Sin servicios: falta correr 47 y el script de algún servicio.');
         // ?servicio=<clave> en la direccion (la liga del correo de Modo Autonomo) lo abre de una vez.
         // El periodo: &meses=N (los ultimos N meses, como los botones; hasta 13 por el
         // tope de 400 dias), &meses=anio, o &desde=aaaa-mm-dd[&hasta=aaaa-mm-dd]; sin ellos,
-        // Modo Autonomo va con el ano (del 1 de enero a hoy) y los demas, con 6 meses.
+        // las vistas propias van con el ano (del 1 de enero a hoy) y los demas, con 6 meses.
         var q = null;
         try { q = new URLSearchParams(location.search); } catch (x) { q = null; }
         var pedido = q && q.get('servicio');
@@ -301,7 +332,7 @@
   function analizar(pedido) {
     var p = pedido && pedido.clave ? pedido : { clave: $('servicio').value, desde: $('desde').value, hasta: $('hasta').value };
     if (!p.clave) return;
-    if (p.clave === MODO_AUTONOMO) return analizarModoAutonomo(p);
+    if (esPropia(p.clave)) return analizarPropia(p);
     var url = API + '?servicio=' + encodeURIComponent(p.clave) + '&desde=' + encodeURIComponent(p.desde) + '&hasta=' + encodeURIComponent(p.hasta);
     if (enCurso && enCurso.url === url) return;
     if (enCurso && enCurso.control) enCurso.control.abort();
@@ -407,11 +438,11 @@
     }).join('');
     if (!HOJAS.some(function (h) { return h[0] === pestana; })) pestana = HOJAS[0][0];
   }
-  // Modo Autonomo tiene sus propias hojas; al volver a otro servicio regresan las del motor.
+  // Una vista propia tiene sus hojas; al volver a otro servicio regresan las del motor.
   function ponerVista(v) {
     if (vista === v) return;
     vista = v;
-    ponerPestanas(v === 'ma' ? window.AnalisisModoAutonomo.HOJAS : HOJAS_MOTOR);
+    ponerPestanas(enPropia() ? modulo().HOJAS : HOJAS_MOTOR);
   }
   ponerPestanas(HOJAS_MOTOR);
 
@@ -619,9 +650,9 @@
       var b = $('tab-' + h[0]); b.setAttribute('aria-selected', String(h[0] === pestana)); b.tabIndex = h[0] === pestana ? 0 : -1;
     });
     $('panel').setAttribute('aria-labelledby', PREFIJO + 'tab-' + pestana);
-    if (vista === 'ma') {
+    if (enPropia()) {
       anchoPintado = ancho();
-      $('panel').innerHTML = window.AnalisisModoAutonomo.panel(ma, pestana, maRuta,
+      $('panel').innerHTML = modulo().panel(ma, pestana, maRuta,
         { esc: esc, horizontales: horizontales, columnas: columnas, ancho: ancho, mapa: window.MapaMexico || null });
       return;
     }
@@ -718,15 +749,16 @@
     e.textContent = ok ? 'Copiado.' : 'Quedó seleccionado: cópialo con Ctrl+C.';
   }
 
-  /* ------------------------------------------------------------ Modo Autonomo */
-  // Sus datos ya vienen clasificados de la base (97_analisis_modo_autonomo.sql) y
-  // pesan poco: no pasan por el Worker ni por Motor.analizar. El motor se espera
-  // igual porque su ocultarClaves tapa las contraseñas de CausaIM y OrigenDetalle.
-  function analizarModoAutonomo(p) {
-    var url = API + '?accion=modo_autonomo&desde=' + encodeURIComponent(p.desde) + '&hasta=' + encodeURIComponent(p.hasta);
+  /* ------------------------------------------------------------ vistas propias */
+  // Sus datos ya vienen clasificados de la base y pesan poco: no pasan por el
+  // Worker ni por Motor.analizar. El motor se espera igual porque su
+  // ocultarClaves tapa las contraseñas de los textos libres.
+  function analizarPropia(p) {
+    var c = PROPIAS[p.clave];
+    var url = API + '?accion=' + c.accion + '&desde=' + encodeURIComponent(p.desde) + '&hasta=' + encodeURIComponent(p.hasta);
     if (enCurso && enCurso.url === url) return;
     if (enCurso && enCurso.control) enCurso.control.abort();
-    var nombre = (servicios.filter(function (s) { return s.Servicio === p.clave; })[0] || {}).Nombre || 'Modo Autónomo';
+    var nombre = (servicios.filter(function (s) { return s.Servicio === p.clave; })[0] || {}).Nombre || c.nombre;
     var control = typeof AbortController === 'function' ? new AbortController() : null;
     var t0 = Date.now(), mio = ++turno;
     enCurso = { url: url, nombre: nombre, control: control };
@@ -737,18 +769,17 @@
     var cuerpo = fetch(url, { cache: 'no-store', signal: control ? control.signal : undefined }).then(function (r) {
       return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; });
     });
-    Promise.all([modoAutonomo(), cuerpo, motor(), mapaMexico()]).then(function (x) {
+    Promise.all([moduloPropio(p.clave), cuerpo, motor(), c.mapa ? mapaMexico() : null]).then(function (x) {
       if (mio !== turno) return;
       var nuevo = x[0].modelo(x[1], x[2].ocultarClaves);
-      if (!ma || ma.desde !== nuevo.desde || ma.hasta !== nuevo.hasta) maRuta = { Causas: [], NoLlegan: [], Mapa: { capa: maRuta.Mapa.capa } };
+      if (!ma || ma.servicio !== nuevo.servicio || ma.desde !== nuevo.desde || ma.hasta !== nuevo.hasta) maRuta = c.ruta(maRuta);
       ma = nuevo;
       enCurso = null;
-      ponerVista('ma');
+      ponerVista(p.clave);
       mostrado = { nombre: nombre, desde: ma.desde, hasta: ma.hasta };
       marcarPrevio(null);
-      pintarModoAutonomo(nombre);
-      estado(ma.cifras.eventos.toLocaleString('es-MX') + ' eventos y ' + ma.cifras.incidentes.toLocaleString('es-MX') +
-             ' incidentes en ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s.', 'ok');
+      pintarPropia(nombre);
+      estado(c.listo(ma) + ' en ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s.', 'ok');
       $('excel').disabled = false;
       $('intro').hidden = true; $('resultado').hidden = false;
     }).catch(function (e) {
@@ -757,17 +788,15 @@
       estado('');
       marcarPrevio(mostrado ? nombre : null);
       if (mostrado) $('excel').disabled = false;
-      error(e.message + (/HTTP 5/.test(e.message) ? ' Revisa que 97_analisis_modo_autonomo.sql este corrido.' : ''),
+      error(e.message + (/HTTP 5/.test(e.message) ? ' Revisa que ' + c.falta + ' este corrido.' : ''),
             function () { analizar(p); });
     });
   }
-  function pintarModoAutonomo(nombre) {
-    var p = ma.parametros;
+  function pintarPropia(nombre) {
     $('titulo').textContent = nombre;
-    $('sub').textContent = 'Del ' + ma.desde + ' al ' + ma.hasta + ' · Excel de críticos cargado el ' + (p.UltimaCargaExcel || '—') +
-                           ' · tickets clasificados el ' + (p.CargaTickets || '—') + (p.ReglasVersion ? ' · reglas del ' + p.ReglasVersion : '');
+    $('sub').textContent = 'Del ' + ma.desde + ' al ' + ma.hasta + ' · ' + PROPIAS[vista].sub(ma);
     // Cada tarjeta: el periodo y, abajo, su ultimo mes (lo que va del mes si llega a hoy).
-    $('kpis').innerHTML = window.AnalisisModoAutonomo.kpis(ma).map(function (x) {
+    $('kpis').innerHTML = modulo().kpis(ma).map(function (x) {
       return '<div class="kpi' + (x[4] ? ' ' + x[4] : '') + '"><div class="lbl">' + esc(x[0]) + '</div><div class="val">' + esc(x[1]) + '</div>' +
              '<div class="foot" title="' + esc(x[2]) + '">' + esc(x[2]) + '</div>' + (x[3] ? '<div class="foot an-mes">' + esc(x[3]) + '</div>' : '') + '</div>';
     }).join('');
@@ -776,13 +805,14 @@
     $('avisos').hidden = !ma.avisos.length;
     pintarPanel();
   }
-  function excelModoAutonomo() {
+  function excelPropia() {
     if (!ma) return;
+    var c = PROPIAS[vista], m = ma, mod = modulo();
     $('excel').disabled = true; estado('Armando el Excel…');
     cargarScript(EXCEL_URL, 'ExcelJS').then(function () {
-      return window.AnalisisModoAutonomo.armarLibro(ma, window.ExcelJS).xlsx.writeBuffer();
+      return mod.armarLibro(m, window.ExcelJS).xlsx.writeBuffer();
     }).then(function (buf) {
-      var nombre = 'Analisis_modo_autonomo_' + ma.desde.replace(/-/g, '') + '_' + ma.hasta.replace(/-/g, '') + '.xlsx';
+      var nombre = c.archivo + m.desde.replace(/-/g, '') + '_' + m.hasta.replace(/-/g, '') + '.xlsx';
       bajar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), null, nombre);
       estado('Excel listo: ' + nombre, 'ok');
     }).catch(function (e) { error('No se pudo armar el Excel: ' + e.message); estado(''); })
@@ -792,7 +822,7 @@
   /* ------------------------------------------------------------ Excel */
   function excel() {
     var M = window.Motor;
-    if (vista === 'ma') return excelModoAutonomo();
+    if (enPropia()) return excelPropia();
     if (!resultado) return;
     $('excel').disabled = true; estado('Armando el Excel…');
     cargarScript(EXCEL_URL, 'ExcelJS').then(function () {
@@ -820,12 +850,12 @@
     $('servicio').value = b.dataset.servicio; periodoDe(b.dataset.servicio); analizar();
   });
   $('pestanas').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-hoja]'); if (!b || !(vista === 'ma' ? ma : resultado)) return;
+    var b = e.target.closest('[data-hoja]'); if (!b || !(enPropia() ? ma : resultado)) return;
     pestana = b.dataset.hoja; pintarPanel();
   });
-  // El zoom de Modo Autonomo: una barra o un nombre abre el siguiente nivel; las migas regresan.
+  // El zoom de las vistas propias: una barra o un nombre abre el siguiente nivel; las migas regresan.
   $('panel').addEventListener('click', function (e) {
-    if (vista !== 'ma' || !ma) return;
+    if (!enPropia() || !ma) return;
     // El mapa: un estado (en el dibujo o en la tabla) muestra sus tiendas; otro clic las quita.
     var edo = e.target.closest('[data-ma-estado]');
     if (edo) {
@@ -848,7 +878,7 @@
   });
   // El selector del mapa (que pintar y la causa).
   $('panel').addEventListener('change', function (e) {
-    if (vista !== 'ma' || !ma) return;
+    if (!enPropia() || !ma) return;
     var c = e.target.closest('select[data-ma-mapa]'); if (!c) return;
     var campo = c.getAttribute('data-ma-mapa');
     maRuta.Mapa[campo] = c.value;
@@ -857,7 +887,7 @@
   });
   $('pestanas').addEventListener('keydown', function (e) {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    if (!(vista === 'ma' ? ma : resultado)) return;
+    if (!(enPropia() ? ma : resultado)) return;
     var i = HOJAS.findIndex(function (h) { return h[0] === pestana; }) + (e.key === 'ArrowRight' ? 1 : -1);
     pestana = HOJAS[(i + HOJAS.length) % HOJAS.length][0]; pintarPanel(); $('tab-' + pestana).focus();
   });
@@ -874,7 +904,7 @@
   // graficas se dibujan al ancho del panel, que midio cero mientras estuvo oculto.
   var anchoPintado = 0;
   function redimensionar() {
-    var conGraficas = vista === 'ma' ? (ma && (pestana === 'Causas' || pestana === 'NoLlegan' || pestana === 'Mes'))
+    var conGraficas = enPropia() ? (ma && PROPIAS[vista].graficas.indexOf(pestana) >= 0)
                                      : (resultado && (pestana === 'Temporal' || pestana === 'Motivos'));
     if (!conGraficas) return;
     if (Math.abs(ancho() - anchoPintado) > 20) { anchoPintado = ancho(); pintarPanel(); }

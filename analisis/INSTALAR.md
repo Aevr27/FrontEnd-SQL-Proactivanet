@@ -229,6 +229,7 @@ analisis/analisis.js
 analisis/motor.js
 analisis/trabajo.js
 analisis/modo_autonomo.js
+analisis/ehub.js
 analisis/mapa_mexico.js
 analisis/vendor/exceljs.min.js
 handlers/analisis.ashx
@@ -392,6 +393,10 @@ mandaría `modo_autonomo` por el camino del motor.
 4. `97_analisis_modo_autonomo.sql` (repositorio de la base): da de alta el
    servicio `modo_autonomo` y crea `dbo.usp_Analisis_ModoAutonomo` (solo
    lectura); sin el paso 2 se niega y no cambia nada. **No verificado.**
+   Desde el 2026-12-17 el 97 lee los eventos de `crit.EventoMA` (Excel y
+   Gestión de incidentes del tablero): antes del 97 van el 107 y el 108 del
+   repositorio de la base (`criticos/LEEME.md`, "Modo Autónomo sin el
+   Excel"). El sitio no cambia.
 
 Lo que el sitio espera del procedimiento: «Contrato que espera el sitio»,
 al final de esta sección.
@@ -560,3 +565,63 @@ El dibujo es de Natural Earth (dominio público); el generador (`tools/mapa`)
 no está en este repositorio. No se pide nada a internet.
 
 Prueba sin base: `node tools	estsAnalisisModoAutonomoMapaSmoke.js`.
+
+## 6. eHUB (2026-12-22)
+
+La pasarela de pagos sale en la lista como un servicio más, con su propia
+vista (`analisis/ehub.js`), como Modo Autónomo: tarjetas, hallazgos, horas
+por parte, mes a mes, qué las provocó (con zoom), qué se está haciendo, las
+S1, todas las fallas, avisos de rechazos y su Excel. Abre con el año; la liga
+directa es `dashboard.html?servicio=ehub#analisis`. Los eventos los calcula
+la base una vez al día (`ehub.usp_Recalcular`, desde el ETL): el subtítulo
+dice cuándo.
+
+**El lado sin confirmar no sale del servidor** (decisión del dueño,
+2026-12-22: la pestaña la ven todos). «De quién fue» solo aparece si lo
+capturaron los Incident managers en Gestión de incidentes, «Causa raíz y
+atribución». Mientras tanto, las causas técnicas se ven sin nombrar el lado y
+las que apuntan a un banco o proveedor salen «Por confirmar», igual que las
+que no tienen causa. Todo está en `AnalisisQueries.EhubPublico`; para ocultar
+también las causas técnicas, `EHUB_CAUSAS_TECNICAS = false`. Una columna nueva
+de los eventos no viaja hasta agregarla ahí, y un tema nuevo sale «Por
+confirmar». El bloque de los Problems no se filtra: viaja como lo devuelve el
+procedimiento.
+
+**El endpoint.** `GET handlers/analisis.ashx?accion=ehub[&desde=][&hasta=]`
+llama a `dbo.usp_Analisis_Ehub` (`@Desde`, `@Hasta` excluido, `@Textos = 0`) y
+espera tres resultados en este orden: `parametros`, `eventos` y `problems`; con
+otro número contesta 500. Mismo periodo que los demás servicios (400 días como
+mucho) y 400 si `ehub` no está activo en `dbo.AnalisisServicio`.
+
+**Orden: primero el sitio, después la base.** Un sitio sin `ehub.js` tomaría
+`ehub` por un servicio de tickets y saldría vacío.
+
+1. El sitio: `analisis/ehub.js` (nuevo), `analisis/analisis.js`,
+   `handlers/analisis.ashx` y `App_Code/AnalisisQueries.cs`. Solo con esto no
+   cambia nada en pantalla.
+2. En la base: `pago_servicios_ehub/109_analisis_ehub.sql` (repositorio de la
+   base; pide el 47 y el 106) y el permiso que trae al final:
+   `GRANT EXECUTE ON dbo.usp_Analisis_Ehub TO [cuenta_del_tablero]`.
+
+El 106 y el 109 no están en este repositorio: **no verificados desde aquí**.
+
+**La atribución** sale de `inc.IncidenteCausa`, que crea
+`sql/75_incidentes_causa.sql` (en este repositorio desde el 2026-12-22, para
+dejar registro). No confundirlo con `sql/75_incidentes_excel_reporte_direccion.sql`:
+comparten número y son independientes. Según el usuario ya está aplicado, aunque
+su encabezado diga «PROPUESTA»; no se vuelve a correr (se niega si sus objetos
+existen). El rollback y la prueba que cita su encabezado no están aquí. La
+pestaña **no** necesita `sql/86_incidentes_causa_ehub.sql`, que es otra cosa
+(la «Causa de Modo Autónomo») y sigue sin activarse.
+
+Comprobar: en la pestaña (Ctrl+F5), "eHUB (pagos)" en la lista, sin "(sin
+reglas)", y sus siete hojas. Sin el permiso, el error sale al analizarlo; lo
+demás no cambia.
+
+**Cómo quitarlo.** `UPDATE dbo.AnalisisServicio SET Activo = 0 WHERE
+Servicio = 'ehub';`
+
+Pruebas (datos inventados): `tools/tests/AnalisisEhubSmoke.cs` (lo que sale
+del servidor), `AnalisisEhubSmoke.js` (cuentas, zoom, Excel) y
+`AnalisisEhubHeadlessSmoke.js` (en Chrome). Contra una base,
+`pago_servicios_ehub/correr_analisis_ehub.sh`.
