@@ -1,0 +1,151 @@
+/* Lo privado de la pestaña Reasignaciones. Lo comun (.card, .kpis, .filtros,
+   .lienzo, .pill, tablas) es de dashboard.css y assets/css/. Al montarse,
+   moduloEmbebido encierra esta hoja en @scope (#tab-reasignaciones). */
+
+header.top #rea-estado:empty { display: none; }
+.rea-sub { margin: 4px 0 0; color: var(--ink); font-size: 13px; }
+.rea-nota-filtros { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
+
+.rea-aviso {
+  background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid var(--ambr); color: #92400e;
+  border-radius: var(--radius); padding: 11px 15px; font-size: 12.5px; margin-bottom: var(--gap-bloque, 16px);
+}
+.rea-aviso-error {
+  background: #fdf4f2; border-color: #edd3cd; border-left-color: var(--rojo); color: var(--rojo);
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+}
+.rea-aviso[hidden] { display: none; }
+.rea-seccion { margin-bottom: var(--gap-bloque, 16px); }
+.rea-error-txt { color: var(--rojo); }
+
+.lienzo.rea-lienzo { position: relative; height: 380px; }
+.rea-msg {
+  position: absolute; inset: 0; margin: 0; padding: 12px;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  color: var(--muted); font-size: 13px; background: rgba(255, 255, 255, .88);
+}
+.rea-msg[hidden] { display: none; }
+
+/* ---- Tabla ---- */
+.rea-controles { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; margin-bottom: 12px; }
+.rea-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ctrl-label); }
+.rea-campo input, .rea-campo select {
+  height: 36px; padding: 0 10px; border: 1px solid var(--ctrl-line); border-radius: var(--radius-xs);
+  background: var(--ctrl-bg); font: inherit; color: var(--ink);
+}
+.rea-campo input[type="search"] { width: 280px; max-width: 100%; }
+.rea-switch { display: inline-flex; align-items: center; gap: 8px; height: 36px; font-size: 13px; cursor: pointer; }
+.rea-switch input {
+  appearance: none; position: relative; width: 36px; height: 20px; margin: 0; cursor: pointer;
+  border-radius: var(--radius-pill); background: var(--muted-2); transition: background .15s ease;
+}
+.rea-switch input::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; transition: transform .15s ease;
+}
+.rea-switch input:checked { background: var(--accent); }
+.rea-switch input:checked::after { transform: translateX(16px); }
+.rea-switch input:focus-visible { outline: none; box-shadow: var(--ring); }
+
+.rea-tabla-scroll { max-height: 640px; overflow: auto; }
+.rea-tabla-scroll thead th { position: sticky; top: 0; z-index: 1; white-space: nowrap; }
+.rea-tabla-scroll td { vertical-align: top; }
+.rea-tabla-scroll td.num, .rea-tabla-scroll th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rea-tabla-scroll td.fijo { white-space: nowrap; }
+.rea-tabla-scroll td.largo { min-width: 170px; overflow-wrap: anywhere; }
+.rea-ticket {
+  border: 0; padding: 0; background: none; font: inherit; font-weight: 700; white-space: nowrap;
+  color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.rea-ticket:hover { color: var(--accent); }
+.rea-ticket:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.rea-paginador { margin: 12px 0 0; }
+
+/* ---- Modal ---- */
+.rea-modal {
+  margin: auto;   /* el reset de dashboard.css quita el centrado nativo */
+  width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  color: var(--ink); background: var(--card);
+}
+/* Solo abierto: un display fijo mostraria el <dialog> cerrado. */
+.rea-modal[open] { display: flex; flex-direction: column; }
+.rea-modal::backdrop { background: rgba(25, 25, 25, .45); }
+.rea-m-cab {
+  flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px 18px; background: linear-gradient(90deg, var(--g-200), var(--g-100));
+}
+.rea-m-cab h2 { margin: 0; font-size: 19px; }
+.rea-m-cerrar {
+  width: 32px; height: 32px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: #fff; font-size: 15px; line-height: 1; cursor: pointer;
+}
+.rea-m-cerrar:hover { background: var(--g-50); }
+.rea-m-cerrar:focus-visible { outline: none; box-shadow: var(--ring); }
+.rea-m-cuerpo { overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px 18px; outline: none; }
+
+.rea-m-espera { min-height: 180px; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; color: var(--muted); }
+.rea-m-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; }
+.rea-m-id h3 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.rea-m-linea { margin: 0 0 4px; font-size: 13px; overflow-wrap: anywhere; }
+.rea-m-plegable { margin-top: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.rea-m-plegable summary { padding: 8px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.rea-m-plegable summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-sm); }
+.rea-m-texto { padding: 0 12px 12px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rea-m-resumen {
+  margin: 12px 0; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--g-50); font-size: 13.5px; font-weight: 700;
+}
+.rea-m-hist { margin: 0 0 10px; font-size: 14.5px; }
+
+.rea-datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 20px; margin: 0; padding: 4px 12px 12px; }
+.rea-datos dt { font-size: 11px; font-weight: 700; color: var(--muted); }
+.rea-datos dd { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+
+.rea-linea { list-style: none; margin: 0; padding: 0; }
+.rea-mov { position: relative; padding: 0 0 8px 24px; --rea-tono: var(--muted-2); --rea-fondo: var(--bg-2); }
+.rea-mov::before { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.rea-mov:first-child::before { top: 18px; }
+.rea-mov:last-child::before { bottom: calc(100% - 18px); }
+.rea-mov::after {
+  content: ''; position: absolute; left: 1px; top: 12px; width: 12px; height: 12px; box-sizing: border-box;
+  border-radius: 50%; border: 3px solid var(--rea-tono); background: #fff;
+}
+/* El tipo siempre va escrito; el color solo ayuda a recorrer la linea. */
+.rea-mov-inicial { --rea-tono: var(--g-600); --rea-fondo: var(--g-100); }
+.rea-mov-inicial::after { background: var(--rea-tono); }
+.rea-mov-grupo { --rea-tono: #1d6fb8; --rea-fondo: #e6f1fb; }
+.rea-mov-tecnico { --rea-tono: #6b7280; --rea-fondo: #eef0f3; }
+.rea-mov-escalamiento { --rea-tono: #d97706; --rea-fondo: #fdf3e3; }
+.rea-mov-caja { border: 1px solid var(--line); border-left: 3px solid var(--rea-tono); border-radius: var(--radius-sm); overflow: hidden; }
+.rea-mov-btn {
+  display: grid; grid-template-columns: 34px 118px 190px minmax(0, 1fr) 16px; gap: 4px 12px; align-items: center;
+  width: 100%; padding: 8px 12px; border: 0; background: #fff; color: inherit; font: inherit; font-size: 13px;
+  text-align: left; cursor: pointer;
+}
+.rea-mov-btn:hover, .rea-mov-btn[aria-expanded="true"] { background: var(--g-50); }
+.rea-mov-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rea-mov-orden { font-weight: 700; font-variant-numeric: tabular-nums; }
+.rea-mov-fecha { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rea-mov-tipo { justify-self: start; padding: 2px 9px; border-radius: var(--radius-pill); background: var(--rea-fondo); font-size: 12px; font-weight: 700; }
+.rea-mov-ruta { overflow-wrap: anywhere; }
+.rea-regreso {
+  display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: var(--radius-pill);
+  background: #fce9e9; color: #991b1b; font-size: 11px; font-weight: 700;
+}
+.rea-mov-flecha { font-size: 18px; line-height: 1; transition: transform .15s ease; }
+.rea-mov-btn[aria-expanded="true"] .rea-mov-flecha { transform: rotate(180deg); }
+.rea-mov-detalle { border-top: 1px solid var(--line-soft); padding-top: 8px; }
+.rea-mov-detalle[hidden] { display: none; }
+
+@media (max-width: 700px) {
+  .rea-modal { width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+  .rea-mov-btn { grid-template-columns: 30px minmax(0, 1fr) 16px; }
+  .rea-mov-orden { grid-row: 1 / span 3; align-self: start; }
+  .rea-mov-fecha, .rea-mov-tipo, .rea-mov-ruta { grid-column: 2; }
+  .rea-mov-flecha { grid-column: 3; grid-row: 1; }
+  .rea-campo:first-child, .rea-campo input[type="search"] { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rea-switch input, .rea-switch input::after, .rea-mov-flecha { transition: none; }
+}

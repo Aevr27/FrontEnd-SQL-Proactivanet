@@ -162,7 +162,7 @@ var pagina = leer('tecnicos/tecnicos.html');
 Check('boton del selector de Calidad', true, /id="snav-tecnicos" data-tab="tecnicos"[^>]*>Técnicos</.test(html));
 Check('contenedor propio rotulado por su boton', true, /id="tab-tecnicos" class="maintab-content"[^>]*aria-labelledby="snav-tecnicos"/.test(html));
 Check('MODULOS registra tecnicos', true, /\n  tecnicos: TableroTecnicos,\n/.test(js));
-Check('GRUPOS.calidad incluye tecnicos', true, /calidad: \['qa', 'qare', 'tecnicos'\]/.test(js));
+Check('GRUPOS.calidad incluye tecnicos', true, /calidad: \['qa', 'qare', 'tecnicos', 'reasignaciones'\]/.test(js));
 Check('moduloEmbebido con sus archivos', true,
   /moduloEmbebido\(\{\s*nombre: 'Técnicos',\s*base: 'tecnicos\/',\s*id: 'tab-tecnicos',\s*pagina: 'tecnicos\.html',\s*hoja: 'tecnicos\.css',\s*guion: 'tecnicos\.js'/.test(js));
 Check('refresco automatico cableado', true, /refrescoDe\('TableroTecnicosModulo'\)/.test(js));

@@ -17,6 +17,7 @@ Una sola página, `dashboard.html`, con una barra lateral de pestañas (registro
 | Calidad de información › QA | `qa/` | `moduloEmbebido()` |
 | Calidad de información › QARE | `qare/` | `moduloEmbebido()` |
 | Calidad de información › Técnicos | `tecnicos/` | `moduloEmbebido()`; independiente de QARE: lee `handlers/tecnicos.ashx` (los cuatro `usp_QARE_*` del prototipo de Daniela; contrato en `App_Code/TecnicosContrato.cs`). Mismos filtros que QARE (fechas, Servicio / C1, Grupos, Líderes); los cuatro SP los aplican con `sql/48_tecnicos_filtros_org.sql` (propuesta, sin aplicar: hasta entonces, elegir un filtro deja cada bloque con el aviso de que falta) |
+| Calidad de información › Reasignaciones | `reasignaciones/` | `moduloEmbebido()`; lee `handlers/reasignaciones.ashx` (`usp_TicketEscalamiento_QA`, una llamada por periodo) y, al abrir un ticket, `handlers/reasignaciones_detalle.ashx` (`usp_TicketEscalamiento_Detalle`). Servicio / C1, Grupos y Líderes se aplican en C# sobre las filas del procedimiento, y de esas mismas filas salen KPI, Top 10 (mínimo 5 tickets) y distribución (`App_Code/ReasignacionesContrato.cs`). Solo cuentan tickets con historial completo; los que no lo tienen no son «0 cambios» |
 | Servicios › Vista general de servicios | `concentracion/` | `moduloEmbebido()`, independiente de Análisis de servicios (ver §2bis) |
 | Servicios › Análisis de servicios | `analisis/` | `moduloEmbebido()` |
 | Observabilidad › Observabilidad | `assets/Tablero_Experiencia.html` | `<iframe>` (ver §2.4) |
@@ -27,7 +28,7 @@ Una sola página, `dashboard.html`, con una barra lateral de pestañas (registro
 
 Incidentes y Productividad arrancan ocultas: la entrada aparece cuando `handlers/incidentes_sesion.ashx` o `handlers/productividad_sesion.ashx` confirma un rol. Ocultarla es solo comodidad visual; cada handler exige su rol.
 
-**Observabilidad**, **Calidad de información** y **Servicios** (Vista general de servicios + Análisis de servicios) son entradas de grupo (`GRUPOS` en `dashboard.js`): la barra muestra una sola entrada y un selector interno (`.subnav`) cambia entre sus módulos (dos, o tres en Calidad: QA, QARE y Técnicos), que siguen siendo los mismos de `MODULOS`. Los hashes de siempre siguen valiendo (`#tablero`, `#orquestacion`, `#qa`, `#qare`, `#tecnicos`, `#analisis`, `#concentracion`); `#observabilidad`, `#calidad` y `#servicios` abren el último módulo visto del grupo (el primero, la primera vez).
+**Observabilidad**, **Calidad de información** y **Servicios** (Vista general de servicios + Análisis de servicios) son entradas de grupo (`GRUPOS` en `dashboard.js`): la barra muestra una sola entrada y un selector interno (`.subnav`) cambia entre sus módulos (dos, o cuatro en Calidad: QA, QARE, Técnicos y Reasignaciones), que siguen siendo los mismos de `MODULOS`. Los hashes de siempre siguen valiendo (`#tablero`, `#orquestacion`, `#qa`, `#qare`, `#tecnicos`, `#reasignaciones`, `#analisis`, `#concentracion`); `#observabilidad`, `#calidad` y `#servicios` abren el último módulo visto del grupo (el primero, la primera vez).
 
 La entrada **Iniciativas** es un enlace a `admin/iniciativas.html`, no una pestaña; se ve para toda cuenta Windows autenticada (`handlers/admin_sesion.ashx` dice `"registro": true`). Dentro, el registro es de todos; **Solicitar una iniciativa** y **Solicitudes** (las propias) son de ADM, MOD y de los Product Owner / Service Owner vigentes (dueño de una fila vigente de `dbo.CatCategoriaDueno` **o** `dbo.CatPersona.Rol` = Product Owner / Service Owner, con la cuenta resuelta a una sola persona vigente por correo; Director no califica por rol; regla aditiva, ADM/MOD igual); **Administración** sigue siendo de ADM/MOD. La autorización real está en el servidor (`App_Code/AccesoIniciativas.cs` y `App_Code/AccesoAdmin.cs`); el interruptor `INICIATIVAS_ABIERTAS` ya no decide el acceso.
 
@@ -107,7 +108,7 @@ Lo que hace el código; si un handler responde o no, y la fecha que muestra, dep
 | Backlog | `handlers/backlog_*.ashx` | «Última actualización»: la fecha de corte con la que respondió el servidor (un corte, sin periodo) |
 | Experiencia | `handlers/experiencia.ashx`; **si no responde**, `experiencia/data/experiencia.mock.json` (corte guardado a mano) | En vivo: sello y periodo del servidor. Respaldo: aviso «Datos de respaldo, no en vivo» arriba y la pastilla dice «Datos de respaldo, no en vivo · Corte: dd/mm/aaaa» con la fecha guardada en el propio archivo |
 | Efectividad | `handlers/efectividad.ashx`: el último cálculo por lotes (`dbo.ExpEfectividadCorrida`) | la fecha de ese cálculo, no la del ETL |
-| QA, QARE, Técnicos | `handlers/qa.ashx`, `handlers/qare.ashx`, `handlers/tecnicos.ashx` | sello (y periodo) de `dataInfo` |
+| QA, QARE, Técnicos, Reasignaciones | `handlers/qa.ashx`, `handlers/qare.ashx`, `handlers/tecnicos.ashx`, `handlers/reasignaciones.ashx` | sello (y periodo) de `dataInfo` |
 | Incidentes | `handlers/incidentes_*.ashx`: lo capturado (`inc.*`) y el Excel (`crit.Incidente`), sin caché | no muestra sello del ETL: no sale de él |
 | Productividad | `handlers/productividad_kpis.ashx`, calculado al consultar | el periodo consultado |
 | Análisis de servicios | `handlers/analisis.ashx` | no muestra sello de frescura |
@@ -124,7 +125,7 @@ Además:
 #### Refresco automático
 
 - **Intervalo:** `RefrescoAuto.INTERVALO_DATOS` en `assets/js/refresco-auto.js` (5 min). Es el único sitio donde se cambia. Las listas de Solicitudes en Admin siguen con `RefrescoAuto.INTERVALO` (2 min).
-- **Qué se refresca:** solo la pestaña a la vista. En el tablero: SLA y Call Center (una sola carga), Backlog, QARE, QA, Técnicos, Experiencia, Efectividad, Orquestación, Vista general de servicios e Incidentes, con un único temporizador (`dashboard.js`, sección 4ter; cada módulo publica su `refrescar()` y el router lo conoce por `refrescoDe()`). En Admin: el registro de Iniciativas (`VistaRegistro.refrescarFondo`), solo con la lista a la vista y sin detalle abierto. No se refrescan Análisis (se calcula con el botón Analizar sobre el servicio elegido, con una descarga grande que procesa un Worker, y su hoja «Reglas» tiene cambios de prueba sin guardar) ni Observabilidad (instantánea generada, no consulta SQL) ni Productividad (sus KPIs pueden tardar hasta 120 s: solo se piden a mano).
+- **Qué se refresca:** solo la pestaña a la vista. En el tablero: SLA y Call Center (una sola carga), Backlog, QARE, QA, Técnicos, Reasignaciones (en pausa con el detalle de un ticket abierto), Experiencia, Efectividad, Orquestación, Vista general de servicios e Incidentes, con un único temporizador (`dashboard.js`, sección 4ter; cada módulo publica su `refrescar()` y el router lo conoce por `refrescoDe()`). En Admin: el registro de Iniciativas (`VistaRegistro.refrescarFondo`), solo con la lista a la vista y sin detalle abierto. No se refrescan Análisis (se calcula con el botón Analizar sobre el servicio elegido, con una descarga grande que procesa un Worker, y su hoja «Reglas» tiene cambios de prueba sin guardar) ni Observabilidad (instantánea generada, no consulta SQL) ni Productividad (sus KPIs pueden tardar hasta 120 s: solo se piden a mano).
 - **Montaje:** cada pestaña se sigue montando la primera vez que se abre, no al cargar la página. Montarlas todas al arrancar no habilitaba el refresco (lo que faltaba era la carga en modo «fondo» de cada módulo) y sumaría al inicio el HTML, el script y la consulta de cada una —Experiencia y la segunda fase de QA son las más pesadas— además de gráficas medidas en cero dentro de un contenedor oculto. Una pestaña ya montada que no se está viendo no pide nada; al volver a ella, si sus datos ya pasaron el intervalo, se refresca en ese momento y sin volver a montarse.
 - **Cómo:** la misma carga del botón, en modo «fondo». Se conservan los filtros, la selección por clic y lo que se está escribiendo. No se refresca con la pestaña del navegador oculta (al volver, si ya pasó el intervalo, refresca una vez), con un campo con el foco ni con un desplegable abierto. Nunca hay dos peticiones encimadas.
 - **Por módulo:**
@@ -329,6 +330,7 @@ efectividad/
 qa/
 qare/
 tecnicos/
+reasignaciones/
 concentracion/
 analisis/        (su vendor/ también lo usa Incidentes)
 orquestacion/
@@ -532,7 +534,7 @@ La opción recomendada es otorgar `EXECUTE` sobre el esquema `dbo`:
 GRANT EXECUTE ON SCHEMA::dbo TO [Principal];
 ```
 
-También pueden otorgarse permisos únicamente sobre los procedimientos necesarios. La lista de abajo cubre SLA y Backlog; **no es completa**: Call Center, Experiencia, QA, QARE, Técnicos, Análisis, Incidentes, Productividad y Administración usan más procedimientos, varios fuera de `dbo` (`adm`, `inc`, `prod`) (ver los handlers y `App_Code/`).
+También pueden otorgarse permisos únicamente sobre los procedimientos necesarios. La lista de abajo cubre SLA y Backlog; **no es completa**: Call Center, Experiencia, QA, QARE, Técnicos, Reasignaciones (`usp_TicketEscalamiento_QA` y `usp_TicketEscalamiento_Detalle`), Análisis, Incidentes, Productividad y Administración usan más procedimientos, varios fuera de `dbo` (`adm`, `inc`, `prod`) (ver los handlers y `App_Code/`).
 
 ```sql
 GRANT EXECUTE ON dbo.usp_Dash_Catalogos                  TO [Principal];

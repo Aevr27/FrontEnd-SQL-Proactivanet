@@ -4360,6 +4360,22 @@ const TableroTecnicos = moduloEmbebido({
   refresco: refrescoDe('TableroTecnicosModulo'),
 });
 
+/* Reasignaciones: mismo trato que Tecnicos. No se refresca con el modal de un
+   ticket abierto (puedeRefrescar del modulo). */
+const TableroReasignaciones = moduloEmbebido({
+  nombre: 'Reasignaciones',
+  base: 'reasignaciones/',
+  id: 'tab-reasignaciones',
+  pagina: 'reasignaciones.html',
+  hoja: 'reasignaciones.css',
+  guion: 'reasignaciones.js',
+  alVolver: () => {
+    const modulo = window.TableroReasignacionesModulo;
+    if (modulo) modulo.redimensionar();
+  },
+  refresco: refrescoDe('TableroReasignacionesModulo'),
+});
+
 /* Analisis de servicios: mismo trato que QARE. El modulo publica
    window.TableroAnalisisModulo al arrancar y al volver a la pestaña solo se
    redibujan sus graficas si cambio el ancho; no se repite ninguna peticion a
@@ -4545,6 +4561,7 @@ const MODULOS = {
   qa: TableroQa,
   qare: TableroQare,
   tecnicos: TableroTecnicos,
+  reasignaciones: TableroReasignaciones,
   analisis: TableroAnalisis,
   concentracion: TableroConcentracion,
   orquestacion: TableroOrquestacion,
@@ -4562,10 +4579,10 @@ const MODULOS = {
    solo en memoria, como el estado de la barra). Ninguna clave de aqui puede
    ser tambien una clave de MODULOS: el hash #observabilidad, #calidad o
    #servicios abre el grupo, y #tablero, #orquestacion, #qa, #qare, #tecnicos,
-   #analisis o #concentracion el modulo, como antes. */
+   #reasignaciones, #analisis o #concentracion el modulo, como antes. */
 const GRUPOS = {
   observabilidad: ['orquestacion', 'tablero'],
-  calidad: ['qa', 'qare', 'tecnicos'],
+  calidad: ['qa', 'qare', 'tecnicos', 'reasignaciones'],
   servicios: ['concentracion', 'analisis'],
 };
 const ultimoDeGrupo = {};
