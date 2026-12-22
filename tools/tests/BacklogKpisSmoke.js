@@ -71,7 +71,8 @@ var codigo = [
   'let datos = null;',
   'const filtro = { lider: null, grupo: null, prioridad: null, aging: null };',
   tramo('  const KPI_CRITICOS = ', 'marcarKpis'),
-  recortar('hayFiltro', '  '), recortar('porLiderGrupo', '  '), recortar('renderKpis', '  '),
+  recortar('hayFiltro', '  '), recortar('porLiderGrupo', '  '),
+  recortar('filasEscalamiento', '  '), recortar('kpisEscalamiento', '  '), recortar('renderKpis', '  '),
   'return { renderKpis: renderKpis, filtro: filtro, poner: function (d) { datos = d; } };',
 ].join('\n');
 var m = (new Function('document', 'window', codigo))(documento, ventana);
@@ -98,7 +99,15 @@ var resumen = {
     { Lider: 'Beto', Grupo: 'G2', EstadoSLA: 'Tramite de compra', Tickets: 342 },
   ],
 };
-m.poner({ resumen: resumen });
+var escalamiento = {
+  kpi: { AbiertosMultiplesCambios: 3, AbiertosConPingPong: 2 },
+  tickets: [
+    { Lider: 'Ana', GrupoActual: 'G1', CambiosGrupo: 8, Regresos: 4 },
+    { Lider: 'Ana', GrupoActual: 'G1', CambiosGrupo: 1, Regresos: 0 },
+    { Lider: 'Beto', GrupoActual: 'G2', CambiosGrupo: 2, Regresos: 1 },
+  ],
+};
+m.poner({ resumen: resumen, escalamiento: escalamiento });
 
 function tarjetas() {
   return nodos['kpis-bl'].innerHTML.split('<div class="kpi ').slice(1);
@@ -116,11 +125,25 @@ var N = function (n) { return n.toLocaleString('es-MX'); };
 m.renderKpis();
 var html = nodos['kpis-bl'].innerHTML;
 Check('sin tarjeta Altos', false, html.indexOf('<div class="lbl">Altos</div>') >= 0);
-Check('seis tarjetas (Altos fuera, SLA dentro)', 6, tarjetas().length);
+Check('siete tarjetas (Altos fuera, SLA dentro)', 7, tarjetas().length);
 Check('Backlog sigue', true, tarjeta('Backlog') !== '');
 Check('Criticos sigue', true, tarjeta('Criticos') !== '');
 Check('+30 dias sigue', true, tarjeta('+30 dias') !== '');
-Check('Reasignados sigue', true, tarjeta('Reasignados') !== '');
+Check('sin tarjeta Reasignados', true, tarjeta('Reasignados') === '');
+var CAMBIOS = 'Abiertos múltiples cambios', RETORNO = 'Tickets con retorno de grupo';
+Check('KPI de reasignaciones = los del handler', '3|2', val(CAMBIOS) + '|' + val(RETORNO));
+Check('nada dice Ping Pong', false, /ping ?pong/i.test(html));
+m.filtro.lider = 'Ana'; m.renderKpis();
+Check('con Lider: se recuentan sus filas', '2|1', val(CAMBIOS) + '|' + val(RETORNO));
+m.filtro.lider = null; m.filtro.grupo = 'G2'; m.renderKpis();
+Check('con Grupo: se recuentan sus filas', '1|1', val(CAMBIOS) + '|' + val(RETORNO));
+m.filtro.grupo = null;
+[[null, '…'], [{ otroCorte: true }, '—'], [{ error: 'x' }, 'n/d']].forEach(function (c) {
+  m.poner({ resumen: resumen, escalamiento: c[0] }); m.renderKpis();
+  Check('sin dato no sale un cero: ' + c[1], c[1] + '|' + c[1] + '|' + N(4522), val(CAMBIOS) + '|' + val(RETORNO) + '|' + val('Backlog'));
+});
+m.poner({ resumen: resumen, escalamiento: escalamiento });
+m.renderKpis();
 Check('Reabiertos sigue', true, tarjeta('Reabiertos') !== '');
 var t = tarjeta('Dentro / Fuera SLA');
 Check('una sola tarjeta de SLA', 1, tarjetas().filter(function (x) { return x.indexOf('SLA') >= 0; }).length);

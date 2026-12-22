@@ -63,7 +63,7 @@ function sonda() {
     var tl = Chart.getChart('chart-tendencia-lider-bl');
     var bl = Chart.getChart('chart-lider-bl');
     var ultimo = function (g) { return g ? g.data.datasets.map(function (d) { return d.data[d.data.length - 1]; }).join(',') : null; };
-    return ['Backlog', 'Criticos', '+30 dias', 'Reasignados', 'Reabiertos'].map(kpi)
+    return ['Backlog', 'Criticos', '+30 dias', 'Reabiertos'].map(kpi)
       .concat([ultimo(tend), ultimo(tl), bl ? bl.data.datasets[0].data.join(',') : null]);
   }
   function seleccion(id) {

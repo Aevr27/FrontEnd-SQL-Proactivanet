@@ -18,8 +18,9 @@
   backlog.js sigue encontrandolos con los mismos getElementById de siempre.
 
   Consume unicamente backlog_catalogos.ashx, backlog_resumen.ashx,
-  backlog_historico.ashx y backlog_antiguos.ashx, servidos por HTTP desde el
-  mismo sitio que los handlers.
+  backlog_historico.ashx, backlog_antiguos.ashx, backlog_categorias.ashx y
+  backlog_reasignaciones.ashx, servidos por HTTP desde el mismo sitio que los
+  handlers.
 
   Sobre las hojas: el Backlog no tiene vocabulario visual propio. Sus
   .card / .kpi / .grid2 / .grid3 / .filtros / .panel / .lienzo son los de
@@ -211,6 +212,7 @@
         <div class="tab" data-panel="p-lideres-cat-bl">Líder (Categoría)</div>
         <div class="tab" data-panel="p-aging-bl">Resumen por antiguedad</div>
         <div class="tab" data-panel="p-antiguos-bl">Tickets mas antiguos</div>
+        <div class="tab" data-panel="p-reasignaciones-bl">Reasignaciones</div>
       </div>
 
       <div class="panel active" id="p-lideres-bl">
@@ -237,6 +239,11 @@
           nombre para filtrar todo el tablero.</div>
         <div class="cap" id="cap-aging-bl"></div>
         <div class="scroll-x" id="tabla-aging-bl"></div>
+      </div>
+
+      <div class="panel" id="p-reasignaciones-bl">
+        <div class="cap" id="cap-reasignaciones-bl"></div>
+        <div class="scroll-x" id="tabla-reasignaciones-bl"></div>
       </div>
 
       <div class="panel" id="p-antiguos-bl">

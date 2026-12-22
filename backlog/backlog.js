@@ -432,17 +432,41 @@ const TableroBacklog = (function () {
   const LEYENDA_ABAJO = { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } };
   const EJE_Y_CERO = { y: { beginAtZero: true, ticks: { precision: 0, callback: v => FMT(v) } } };
 
+  // --------------------------------------------- reasignaciones (en vivo)
+  /* datos.escalamiento llega aparte (backlog_reasignaciones.ashx): null
+     mientras carga, { otroCorte } con una fecha de corte anterior -el
+     procedimiento solo conoce el backlog de hoy- o { error }. */
+  function filasEscalamiento() {
+    const d = datos.escalamiento;
+    return ((d && d.tickets) || []).filter(t =>
+      (filtro.lider === null || t.Lider === filtro.lider) &&
+      (filtro.grupo === null || t.GrupoActual === filtro.grupo));
+  }
+
+  // Nunca un cero cuando no hay dato: pie dice por que falta.
+  function kpisEscalamiento() {
+    const d = datos.escalamiento;
+    if (!d) return { cambios: '…', retorno: '…', pie: 'cargando' };
+    if (d.otroCorte) return { cambios: '—', retorno: '—', pie: 'solo disponible en el corte más reciente' };
+    if (d.error) return { cambios: 'n/d', retorno: 'n/d', pie: 'no se pudo leer; ver pestaña Reasignaciones' };
+    if (filtro.lider === null && filtro.grupo === null) {
+      return { cambios: FMT(d.kpi.AbiertosMultiplesCambios), retorno: FMT(d.kpi.AbiertosConPingPong) };
+    }
+    const filas = filasEscalamiento();
+    return { cambios: FMT(filas.filter(t => t.CambiosGrupo >= 1).length),
+             retorno: FMT(filas.filter(t => t.Regresos >= 1).length) };
+  }
+
   // ---------------------------------------------------------------------- KPIs
   function renderKpis() {
     const r = datos.resumen;
-    let total, criticos, mayor30, reasignados, reabiertos, exacto;
+    let total, criticos, mayor30, reabiertos, exacto;
 
     if (!hayFiltro()) {
       const k = r.kpis || {};
       total = k.BacklogTotal ?? 0;
       criticos = k.Criticos ?? 0;
       mayor30 = k.Mayor30Dias ?? 0;
-      reasignados = k.Reasignados ?? 0;
       reabiertos = k.Reabiertos ?? 0;
       exacto = true;
     } else {
@@ -453,7 +477,6 @@ const TableroBacklog = (function () {
       criticos = pr.reduce((a, x) => a + (x.Critica ?? 0), 0);
       mayor30 = porLiderGrupo(r.aging).filter(x => (x.AgingSort ?? 0) >= SORT_MAS_30)
         .reduce((a, x) => a + (x.Tickets ?? 0), 0);
-      reasignados = porLiderGrupo(r.reasignaciones).reduce((a, x) => a + (x.Tickets ?? 0), 0);
       reabiertos = porLiderGrupo(r.reabiertos).reduce((a, x) => a + (x.Tickets ?? 0), 0);
       exacto = true;
     }
@@ -495,13 +518,15 @@ const TableroBacklog = (function () {
     const filtradas = filtro.lider !== null || filtro.grupo !== null;
     const pie = filtradas ? 'sobre lo filtrado' : (corte ? `corte ${corte}` : '');
 
+    const esc = kpisEscalamiento();
     const tarjetas = [
       { l: 'Backlog', v: FMT(total), f: pie },
       { l: 'Criticos', v: FMT(criticos), f: `${PCT(criticos, total)} del backlog`, s: 'sr',
         k: KPI_CRITICOS, titulo: 'Filtrar el tablero por prioridad Critica' },
       { l: 'Dentro / Fuera SLA', v: htmlParKpi('Dentro SLA', sla.dentro, 'Fuera SLA', sla.fuera), f: pieSla, s: semSla },
       { l: '+30 dias', v: FMT(mayor30), f: `${PCT(mayor30, total)} del backlog` },
-      { l: 'Reasignados', v: FMT(reasignados), f: 'cambiaron de grupo al menos una vez' },
+      { l: 'Abiertos múltiples cambios', v: esc.cambios, f: esc.pie || 'cambiaron de grupo al menos una vez · en vivo' },
+      { l: 'Tickets con retorno de grupo', v: esc.retorno, f: esc.pie || 'regresaron a un grupo anterior · en vivo' },
       { l: 'Reabiertos', v: FMT(reabiertos), f: 'mas de un intento de solucion' },
     ];
 
@@ -1733,6 +1758,115 @@ const TableroBacklog = (function () {
     });
   }
 
+  // ------------------------------------------------- pestaña Reasignaciones
+  // [campo, encabezado, es numero]
+  const COLUMNAS_REASIG = [
+    ['CodigoTicket', 'Ticket', false], ['Prioridad', 'Prioridad', false], ['EstadoSLA', 'SLA', false],
+    ['GrupoActual', 'Grupo actual', false], ['DiasBacklog', 'Días en backlog', true],
+    ['CambiosGrupo', 'Reasignaciones', true], ['Regresos', 'Retornos', true]];
+  const REASIG_POR_PAGINA = 25;
+  const GRAVEDAD = { critica: 4, alta: 3, media: 2, baja: 1 };
+  // orden null = el del procedimiento: mas cambios, mas regresos, mas dias.
+  const vistaReasig = { orden: null, pagina: 1, filtro: '' };
+
+  const sinAcentos = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+  // Se ordenan TODAS las filas, no la pagina a la vista. Prioridad va por
+  // gravedad; el alfabeto pondria Critica entre Baja y Media.
+  function ordenarReasig(filas, orden) {
+    if (!orden) return filas;
+    const numerica = COLUMNAS_REASIG.find(c => c[0] === orden.campo)[2];
+    const valor = t => orden.campo === 'Prioridad' ? (GRAVEDAD[sinAcentos(t.Prioridad)] ?? 0)
+      : numerica ? (t[orden.campo] ?? -1) : String(t[orden.campo] ?? '');
+    return filas.slice().sort((a, b) => {
+      const x = valor(a), y = valor(b);
+      return orden.sentido * (typeof x === 'string' ? x.localeCompare(y, 'es') : x - y);
+    });
+  }
+
+  // Primer clic: numeros y prioridad de mayor a menor, texto A-Z; el segundo
+  // invierte y el tercero vuelve al orden del procedimiento.
+  function siguienteOrdenReasig(orden, campo) {
+    const primero = campo === 'Prioridad' || COLUMNAS_REASIG.find(c => c[0] === campo)[2] ? -1 : 1;
+    if (!orden || orden.campo !== campo) return { campo, sentido: primero };
+    return orden.sentido === primero ? { campo, sentido: -primero } : null;
+  }
+
+  function pillSla(v) {
+    const clase = v === 'Fuera SLA' ? 'vencido' : /^Dentro SLA/.test(v ?? '') ? 'dentro' : 'neutro';
+    return `<span class="pill ${clase}">${escapeHtml(v ?? '—')}</span>`;
+  }
+
+  function renderReasignaciones() {
+    const cont = document.getElementById('tabla-reasignaciones-bl');
+    const cap = document.getElementById('cap-reasignaciones-bl');
+    const d = datos.escalamiento;
+    const vacio = txt => { cap.innerHTML = ''; cont.innerHTML = `<div class="vacio">${escapeHtml(txt)}</div>`; };
+    if (!d) return vacio('Cargando reasignaciones…');
+    if (d.otroCorte) return vacio('Las reasignaciones solo existen para el backlog actual. Elige la fecha de corte más reciente para verlas.');
+    if (d.error) return vacio('No se pudieron leer las reasignaciones: ' + d.error);
+
+    const clave = JSON.stringify([filtro.lider, filtro.grupo, filtro.prioridad]);
+    if (clave !== vistaReasig.filtro) { vistaReasig.filtro = clave; vistaReasig.pagina = 1; }
+    const filas = ordenarReasig(filasEscalamiento().filter(t =>
+      filtro.prioridad === null || sinAcentos(t.Prioridad) === sinAcentos(filtro.prioridad)), vistaReasig.orden);
+    if (!filas.length) return vacio('No hay tickets reasignados con estos filtros.');
+
+    const paginas = Math.ceil(filas.length / REASIG_POR_PAGINA);
+    vistaReasig.pagina = Math.min(Math.max(1, vistaReasig.pagina), paginas);
+    const ini = (vistaReasig.pagina - 1) * REASIG_POR_PAGINA;
+    const visibles = filas.slice(ini, ini + REASIG_POR_PAGINA);
+
+    cap.innerHTML = `${FMT(filas.length)} tickets abiertos con reasignaciones o retornos `
+      + `<span class="suave">· datos en vivo, pueden diferir un poco del corte · solo tickets con historial completo</span>`
+      + (d.avisos || []).map(a => `<div class="aviso">${escapeHtml(a)}</div>`).join('');
+    cont.innerHTML = `<table><thead><tr>${COLUMNAS_REASIG.map(([campo, rotulo, num]) => {
+      const s = vistaReasig.orden && vistaReasig.orden.campo === campo ? vistaReasig.orden.sentido : 0;
+      return `<th scope="col" class="${num ? 'num' : ''}" aria-sort="${s ? (s > 0 ? 'ascending' : 'descending') : 'none'}">`
+        + `<button type="button" class="orden-reasig" data-campo="${campo}">${rotulo}`
+        + `<span aria-hidden="true">${s ? (s > 0 ? '▲' : '▼') : '↕'}</span></button></th>`;
+    }).join('')}</tr></thead><tbody>${visibles.map(t => `<tr>
+        <td>${celdaCodigo(t)}</td>
+        <td>${escapeHtml(t.Prioridad)}</td>
+        <td>${pillSla(t.EstadoSLA)}</td>
+        <td>${escapeHtml(t.GrupoActual)}</td>
+        <td class="num">${FMT(t.DiasBacklog)}</td>
+        <td class="num"><b>${FMT(t.CambiosGrupo)}</b></td>
+        <td class="num">${FMT(t.Regresos)}</td>
+      </tr>`).join('')}</tbody></table>
+      <div class="paginas-reasig">
+        <button type="button" class="ver-mas-antiguos" data-paso="-1" ${vistaReasig.pagina <= 1 ? 'disabled' : ''}>Anterior</button>
+        <span class="suave">${FMT(ini + 1)}–${FMT(ini + visibles.length)} de ${FMT(filas.length)}</span>
+        <button type="button" class="ver-mas-antiguos" data-paso="1" ${vistaReasig.pagina >= paginas ? 'disabled' : ''}>Siguiente</button>
+      </div>`;
+
+    // Cada repintado recrea los botones: se devuelve el foco al que se uso.
+    const repintar = selector => {
+      renderReasignaciones();
+      const b = cont.querySelector(selector);
+      if (b) b.focus({ preventScroll: true });
+    };
+    cont.querySelectorAll('.orden-reasig').forEach(b => b.addEventListener('click', () => {
+      vistaReasig.orden = siguienteOrdenReasig(vistaReasig.orden, b.dataset.campo);
+      vistaReasig.pagina = 1;
+      repintar(`[data-campo="${b.dataset.campo}"]`);
+    }));
+    cont.querySelectorAll('[data-paso]').forEach(b => b.addEventListener('click', () => {
+      vistaReasig.pagina += Number(b.dataset.paso);
+      repintar(`[data-paso="${b.dataset.paso}"]`);
+    }));
+  }
+
+  // Llega despues que el resto. Repintar los KPIs recrea el boton de
+  // "Criticos": si tenia el foco, se le devuelve.
+  function recibirEscalamiento(d) {
+    datos.escalamiento = d;
+    const foco = document.activeElement && document.activeElement.getAttribute('data-indicador');
+    renderKpis();
+    if (foco && seleccionKpi) window.SeleccionKpi.enfocar([document.getElementById('kpis-bl')], 'data-indicador', foco);
+    renderReasignaciones();
+  }
+
   // ------------------------------------------------------------------ variacion
   function flecha(dif) {
     if (dif > 0) return '<span class="arrow-up">&#9650;</span>';
@@ -1780,6 +1914,7 @@ const TableroBacklog = (function () {
     renderLideresCategoria();
     renderTablaAging();
     renderAntiguos();
+    renderReasignaciones();
   }
 
   function sumaPor(filas, campoClave, campoValor) {
@@ -1912,6 +2047,17 @@ const TableroBacklog = (function () {
       // agrupa (serieTotalVisible, cambiarAgrupacion).
       qsHist.set('dias', document.getElementById('f-dias-bl').value);
 
+      // Fuera del Promise.all: consulta en vivo, y ni su demora ni su fallo
+      // deben retener el tablero.
+      const corte = document.getElementById('f-corte-bl');
+      const enUltimo = corte.value === corte.max;
+      const qsOrg = new URLSearchParams(p);
+      qsOrg.delete('fecha_corte');
+      const pedidoEscalamiento = enUltimo
+        ? obtenerJSON(`backlog_reasignaciones.ashx?${qsOrg}`)
+          .catch(err => { console.error(err); return { error: String(err && err.message || err) }; })
+        : null;
+
       // "Lider (Categoria)" va aparte y su fallo NO tumba el tablero: la
       // pestaña dice que no se pudo leer y lo demas se pinta igual.
       const [resumen, historico, antiguos, categorias] = await Promise.all([
@@ -1923,7 +2069,10 @@ const TableroBacklog = (function () {
       ]);
       // Llego tarde: otro cambio de filtro ya lanzo una carga posterior.
       if (miCarga !== cargaVigente) return;
+      // En un refresco se deja lo anterior hasta que llegue lo nuevo.
+      const previo = fondo && datos && datos.escalamiento && datos.escalamiento.tickets ? datos.escalamiento : null;
       datos = { resumen, historico, antiguos, categorias,
+                escalamiento: enUltimo ? previo : { otroCorte: true },
                 granularidad: document.getElementById('f-granularidad-bl').value };
 
       // El roster de lideres del corte se da de alta UNA vez en la tabla
@@ -1939,9 +2088,13 @@ const TableroBacklog = (function () {
       if (!fondo) {
         Object.keys(filtro).forEach(k => { filtro[k] = null; });
         visiblesAntiguos.clear();
+        vistaReasig.pagina = 1;
       }
       velo(null);
       renderTodo();
+      if (pedidoEscalamiento) {
+        pedidoEscalamiento.then(d => { if (miCarga === cargaVigente) recibirEscalamiento(d); });
+      }
       cargadoUnaVez = true;
       // El Backlog es una foto, no una ventana: su metadato viaja sin periodo
       // y su "ultima actualizacion" es la fecha de corte de
