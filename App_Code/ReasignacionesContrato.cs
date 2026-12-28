@@ -76,12 +76,13 @@ public static class ReasignacionesContrato
     private static readonly string[] ColumnasCalculo =
     {
         "CodigoTicket", "Categoria", "GrupoResolutor", "LiderResolutor", "CambiosGrupo",
+        "Regresos", "EstadoSLA",
     };
 
     private static readonly string[] ColumnasTabla =
     {
-        "Estado", "Prioridad", "FechaFirmaSolucion", "EstadoSLA", "TotalMovimientos",
-        "Regresos", "GrupoInicial", "GrupoFinal",
+        "Estado", "Prioridad", "FechaFirmaSolucion", "TotalMovimientos",
+        "GrupoInicial", "GrupoFinal",
     };
 
     // ---------------------------------------------------------- peticion
@@ -107,6 +108,21 @@ public static class ReasignacionesContrato
 
     // ---------------------------------------------------------- tablero
 
+    /* Los KPI de retorno y SLA se agregaron al SP el 2026-12-28 y solo se vio su
+       resultado, no el cuerpo: pueden venir en el result set 1 o en uno propio.
+       Si es propio, se une al 1 para que los demas conserven su posicion. */
+    public static void UnirKpis(List<List<Dictionary<string, object>>> sets)
+    {
+        for (int i = 1; i < sets.Count; i++)
+        {
+            if (sets[i].Count != 1 || !sets[i][0].ContainsKey("TicketsConRetornoGrupo")) continue;
+            if (sets[0].Count == 0) sets[0].Add(new Dictionary<string, object>());
+            foreach (var par in sets[i][0]) sets[0][0][par.Key] = par.Value;
+            sets.RemoveAt(i);
+            return;
+        }
+    }
+
     // Las filas de la tabla (result set 4), o ReasignacionesContratoRoto.
     public static List<Dictionary<string, object>> Tickets(List<List<Dictionary<string, object>>> sets, List<string> avisos)
     {
@@ -130,13 +146,25 @@ public static class ReasignacionesContrato
 
     public static Dictionary<string, object> Kpi(List<Dictionary<string, object>> filas)
     {
-        int reasignados = 0;
-        foreach (var f in filas) if (Cambios(f) >= 1) reasignados++;
+        int reasignados = 0, retorno = 0, evaluables = 0, fuera = 0;
+        foreach (var f in filas)
+        {
+            if ((Numero(f, "Regresos") ?? 0) >= 1) retorno++;
+            if (Cambios(f) < 1) continue;
+            reasignados++;
+            var sla = Clave(f, "EstadoSLA");
+            if (!string.Equals(sla, "No evaluable", StringComparison.OrdinalIgnoreCase)) evaluables++;
+            if (string.Equals(sla, "Fuera SLA", StringComparison.OrdinalIgnoreCase)) fuera++;
+        }
         return new Dictionary<string, object>
         {
             { "ResueltosConHistorialCompleto", filas.Count },
             { "TicketsReasignados", reasignados },
             { "PorcentajeTicketsReasignados", Porcentaje(reasignados, filas.Count) },
+            { "TicketsConRetornoGrupo", retorno },
+            { "ReasignadosEvaluablesSLA", evaluables },
+            { "ReasignadosFueraSLA", fuera },
+            { "PorcentajeReasignadosFueraSLA", Porcentaje(fuera, evaluables) },
         };
     }
 
@@ -233,6 +261,12 @@ public static class ReasignacionesContrato
             (Numero(sp, "TicketsReasignados") ?? 0) != Numero(kpi, "TicketsReasignados") ||
             Numero(sp, "PorcentajeTicketsReasignados") != Numero(kpi, "PorcentajeTicketsReasignados"))
             distintos.Add("KPI");
+        if ((Numero(sp, "TicketsConRetornoGrupo") ?? 0) != Numero(kpi, "TicketsConRetornoGrupo"))
+            distintos.Add("tickets con retorno de grupo");
+        if ((Numero(sp, "ReasignadosEvaluablesSLA") ?? 0) != Numero(kpi, "ReasignadosEvaluablesSLA") ||
+            (Numero(sp, "ReasignadosFueraSLA") ?? 0) != Numero(kpi, "ReasignadosFueraSLA") ||
+            (Numero(sp, "PorcentajeReasignadosFueraSLA") ?? 0) != (Numero(kpi, "PorcentajeReasignadosFueraSLA") ?? 0))
+            distintos.Add("reasignados fuera SLA");
 
         // Sin comparar nombres: con empates el SP puede elegir otra categoria.
         var cats = CategoriasDelSp(filas);

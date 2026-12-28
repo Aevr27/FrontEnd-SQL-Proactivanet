@@ -82,12 +82,16 @@
     return partes.join('&');
   }
 
-  function tarjetaKpi(k) {
-    if (!k) return { valor: NULO, pie: '' };
-    return {
-      valor: pct(k.PorcentajeTicketsReasignados),
-      pie: entero(k.TicketsReasignados) + ' de ' + entero(k.ResueltosConHistorialCompleto) + ' con historial completo',
-    };
+  function tarjetasKpi(k) {
+    function tarjeta(titulo, valor, pie) { return { titulo: titulo, valor: k ? valor(k) : NULO, pie: k ? pie(k) : '' }; }
+    return [
+      tarjeta('Tickets reasignados', function (d) { return pct(d.PorcentajeTicketsReasignados); }, function (d) {
+        return entero(d.TicketsReasignados) + ' de ' + entero(d.ResueltosConHistorialCompleto) + ' con historial completo'; }),
+      tarjeta('Tickets con retorno de grupo', function (d) { return entero(d.TicketsConRetornoGrupo); }, function () {
+        return 'regresaron a un grupo anterior'; }),
+      tarjeta('Reasignados fuera SLA', function (d) { return pct(d.PorcentajeReasignadosFueraSLA); }, function (d) {
+        return entero(d.ReasignadosFueraSLA) + ' de ' + entero(d.ReasignadosEvaluablesSLA) + ' reasignados con SLA evaluable'; }),
+    ];
   }
 
   // Los dos ultimos niveles de la ruta, uno por renglon. La ruta completa va en
@@ -222,7 +226,7 @@
 
   raiz.ReasignacionesDatos = {
     NULO: NULO, entero: entero, pct: pct, fechaHora: fechaHora, minutos: minutos, rangoRapido: rangoRapido,
-    validarRango: validarRango, consulta: consulta, tarjetaKpi: tarjetaKpi, rotuloCategoria: rotuloCategoria,
+    validarRango: validarRango, consulta: consulta, tarjetasKpi: tarjetasKpi, rotuloCategoria: rotuloCategoria,
     COLUMNAS: COLUMNAS, indice: indice, filtrarTabla: filtrarTabla, siguienteOrden: siguienteOrden, ordenar: ordenar, paginar: paginar, claseSla: claseSla,
     resumenMovimientos: resumenMovimientos, vistaMovimiento: vistaMovimiento,
   };
@@ -269,10 +273,11 @@
 
   // ------------------------------------------------------- KPI y graficas
   function pintarKpi(k, error) {
-    var t = tarjetaKpi(k);
-    $('kpis').innerHTML = '<div class="kpi"><div class="lbl">Tickets reasignados</div>' +
-      '<div class="val">' + esc(error ? 'n/d' : t.valor) + '</div>' +
-      '<div class="foot">' + esc(error || t.pie) + '</div></div>';
+    $('kpis').innerHTML = tarjetasKpi(k).map(function (t) {
+      return '<div class="kpi"><div class="lbl">' + esc(t.titulo) + '</div>' +
+        '<div class="val">' + esc(error ? 'n/d' : t.valor) + '</div>' +
+        '<div class="foot">' + esc(error || t.pie) + '</div></div>';
+    }).join('');
   }
 
   function mensaje(id, txt, esError) {

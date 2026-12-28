@@ -25,9 +25,15 @@ Check('sin fecha', true, /Elige/.test(D.validarRango('', '2026-12-01')));
 Check('consulta: listas por coma, vacios fuera', 'fecha_inicio=a&fecha_fin=b&c1=Redes%2CCorreo&lideres=Ana%20P',
   D.consulta('a', 'b', { c1: ['Redes', 'Correo'], grupos: [], lideres: ['Ana P'] }));
 
-Check('KPI', { valor: '19.40 %', pie: '2,100 de 10,825 con historial completo' },
-  D.tarjetaKpi({ PorcentajeTicketsReasignados: 19.4, TicketsReasignados: 2100, ResueltosConHistorialCompleto: 10825 }));
-Check('KPI sin tickets: guion, no 0 %', '—', D.tarjetaKpi({ PorcentajeTicketsReasignados: null, TicketsReasignados: 0, ResueltosConHistorialCompleto: 0 }).valor);
+function kpis(k) { return D.tarjetasKpi(k).map(function (t) { return [t.titulo, t.valor, t.pie]; }); }
+Check('KPI', [['Tickets reasignados', '19.40 %', '2,100 de 10,825 con historial completo'],
+  ['Tickets con retorno de grupo', '309', 'regresaron a un grupo anterior'],
+  ['Reasignados fuera SLA', '31.71 %', '955 de 3,012 reasignados con SLA evaluable']],
+  kpis({ PorcentajeTicketsReasignados: 19.4, TicketsReasignados: 2100, ResueltosConHistorialCompleto: 10825,
+    TicketsConRetornoGrupo: 309, ReasignadosEvaluablesSLA: 3012, ReasignadosFueraSLA: 955, PorcentajeReasignadosFueraSLA: 31.71 }));
+Check('KPI sin tickets: guion, no 0 %', ['—', '0', '—'], kpis({ PorcentajeTicketsReasignados: null, TicketsReasignados: 0, ResueltosConHistorialCompleto: 0,
+  TicketsConRetornoGrupo: 0, ReasignadosEvaluablesSLA: 0, ReasignadosFueraSLA: 0, PorcentajeReasignadosFueraSLA: null }).map(function (t) { return t[1]; }));
+Check('KPI mientras carga', ['—', '—', '—'], kpis(null).map(function (t) { return t[1]; }));
 Check('fecha', ['07/12/2026 15:27', '07/12/2026', '—'], ['2026-12-07T15:27:42', '2026-12-07', null].map(D.fechaHora));
 Check('minutos', ['—', '0 min', '60 min', '90 min (1 h 30 min)', '1,440 min (1 d)', '2,945 min (2 d 1 h 5 min)'],
   [null, 0, 60, 90, 1440, 2945].map(D.minutos));

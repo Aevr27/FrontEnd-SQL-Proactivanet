@@ -40,6 +40,7 @@ public static class ReasignacionesQueries
         });
 
         var r = new ReasignacionesResultado();
+        ReasignacionesContrato.UnirKpis(sets);
         var filas = ReasignacionesContrato.Tickets(sets, r.Avisos);
         ReasignacionesContrato.Verificar(sets, r.Avisos);
         r.Tickets = ReasignacionesContrato.Filtrar(filas, filtro);

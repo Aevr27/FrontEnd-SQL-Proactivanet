@@ -18,6 +18,9 @@ header.top #rea-estado:empty { display: none; }
 .rea-seccion { margin-bottom: var(--gap-bloque, 16px); }
 .rea-error-txt { color: var(--rojo); }
 
+/* Rotulos y pies largos: se parten en vez de cortarse (assets/css/kpi.css). */
+#rea-kpis .lbl, #rea-kpis .foot { white-space: normal; overflow: visible; }
+
 .lienzo.rea-lienzo { position: relative; height: 380px; }
 .rea-msg {
   position: absolute; inset: 0; margin: 0; padding: 12px;
