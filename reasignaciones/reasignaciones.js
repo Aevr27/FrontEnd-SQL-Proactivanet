@@ -553,7 +553,8 @@
   // fondo = refresco: misma consulta sin "Calculando…"; si falla, lo que se ve
   // se queda y el sello lo avisa.
   var peticion = 0, enVuelo = 0, cargadoUnaVez = false;
-  function cargar(fondo) {
+  // actualizar: el servidor vuelve a consultar en vez de usar lo guardado.
+  function cargar(fondo, actualizar) {
     fondo = fondo === true;
     // Un cambio de filtro que estaba esperando ya va en esta consulta.
     clearTimeout(cargaProgramada);
@@ -574,7 +575,7 @@
       DatosInfo.mensaje($('estado'), 'Cargando…');
     }
     enVuelo++;
-    return pedir(API + '?' + consulta(fi, ff, filtrosElegidos())).then(function (d) {
+    return pedir(API + '?' + consulta(fi, ff, filtrosElegidos()) + (actualizar === true ? '&actualizar=1' : '')).then(function (d) {
       if (token !== peticion) return;
       var consultado = DatosInfo.ahoraLocal();
       cargadoUnaVez = true;
@@ -592,7 +593,7 @@
     return enVuelo > 0 || !cargadoUnaVez || cargaProgramada ? Promise.resolve(null) : cargar(true);
   }
   function actualizarAhora() {
-    return enVuelo > 0 ? Promise.resolve(null) : cargar(cargadoUnaVez);
+    return enVuelo > 0 ? Promise.resolve(null) : cargar(cargadoUnaVez, true);
   }
 
   // ------------------------------------------------------------- controles

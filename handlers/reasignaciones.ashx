@@ -3,9 +3,11 @@
 // reasignaciones.ashx - Tablero de la pestaña Reasignaciones. Solo lectura.
 //
 //   GET reasignaciones.ashx[?fecha_inicio=aaaa-mm-dd][&fecha_fin=aaaa-mm-dd]
-//                          [&c1=...][&grupos=...][&lideres=...]
+//                          [&c1=...][&grupos=...][&lideres=...][&actualizar=1]
 //   Sin fechas, los 15 dias que terminan hoy. c1 / grupos / lideres son listas
-//   separadas por comas (vacia = todos).
+//   separadas por comas (vacia = todos). actualizar=1 no usa lo guardado en
+//   memoria (ReasignacionesQueries.Consultar). Server-Timing "rea_cache":
+//   hit / miss / wait / off.
 //
 //   200 { fechaInicio, fechaFin,
 //         kpi:          { ResueltosConHistorialCompleto, TicketsReasignados, PorcentajeTicketsReasignados|null,
@@ -47,8 +49,11 @@ public class Reasignaciones : ManejadorConsulta
         ReasignacionesContrato.Rango(q["fecha_inicio"], q["fecha_fin"],
             DashboardDataInfo.HoyEnPresentacion(), out inicio, out fin);
 
+        // Antes que las filas: si una carga termina en medio, lo leido queda bajo
+        // el sello viejo y la siguiente peticion ya no lo usa.
+        var ultimaCarga = DashboardDataInfo.LeerUltimoEtlTickets();
         var r = ReasignacionesQueries.Consultar(inicio, fin,
-            new ReasignacionesFiltro(q["c1"], q["grupos"], q["lideres"]));
+            new ReasignacionesFiltro(q["c1"], q["grupos"], q["lideres"]), ultimaCarga, q["actualizar"] == "1");
 
         // Una fila por ticket resuelto, ~11 000 al mes: comprimida.
         CompresionRespuesta.EscribirJson(context, json.Serialize(new Dictionary<string, object>
@@ -60,7 +65,7 @@ public class Reasignaciones : ManejadorConsulta
             { "distribucion", r.Distribucion },
             { "tickets", r.Tickets },
             { "avisos", r.Avisos },
-            { "dataInfo", DashboardDataInfo.Periodo("Reasignaciones", DashboardDataInfo.LeerUltimoEtlTickets(),
+            { "dataInfo", DashboardDataInfo.Periodo("Reasignaciones", ultimaCarga,
                 ZonaSello.YaLocal, Dia(inicio), Dia(fin),
                 "dbo.EtlLog (Proactivanet tickets) sobre " + ReasignacionesContrato.SpTablero).AJson() },
         }));

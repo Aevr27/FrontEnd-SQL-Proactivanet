@@ -201,7 +201,7 @@
                  vacia o invalida = 30; maximo 3650 -->
 
     <!-- Minutos que vive en memoria el volumen de Experiencia (SLOT, mes y
-         TI a TI; App_Code/ExperienciaCache.cs). Sin la clave: 10. 0 la apaga.
+         TI a TI; App_Code/ExperienciaCache.cs) y los periodos de Reasignaciones. Sin la clave: 10. 0 la apaga.
          Una carga del ETL cambia la llave sola; esto acota lo que no detecta. -->
     <add key="Experiencia.CacheMinutos" value="10" />
 
