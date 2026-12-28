@@ -405,8 +405,20 @@ END";
         d = Pedir(new ReasignacionesDetalle(), "", out estado);
         Chk("detalle: sin codigo 400", 400, estado);
 
+        // Cache: la base cambia por debajo y se ve cuando toca.
+        Func<string, int> total = extra => Lista(Pedir(new Reasignaciones(), dia + extra, out estado)["tickets"]).Length;
+        Sql(cadena, "CREATE TABLE dbo.EtlLog (Proceso NVARCHAR(100), Fin DATETIME2(0)); INSERT dbo.EtlLog VALUES (N'Proactivanet tickets', '2026-12-05T10:00:00')");
+        int antes = total(""), grupo = total("&grupos=Grupo%201");
+        Sql(cadena, "UPDATE dbo.vw_Dash_ProductividadBase SET EsRechazado = 1 WHERE CodigoTicket = N'INC 2026-000001'");
+        Chk("cache: mismo periodo, y con filtro, sin repetir la consulta", antes + "|" + grupo, total("") + "|" + total("&grupos=Grupo%201"));
+        Chk("cache: actualizar=1 consulta de nuevo", antes - 1, total("&actualizar=1"));
+        Chk("cache: y deja guardado lo nuevo", (antes - 1) + "|" + (grupo - 1), total("") + "|" + total("&grupos=Grupo%201"));
+        Sql(cadena, "UPDATE dbo.vw_Dash_ProductividadBase SET EsRechazado = 0 WHERE CodigoTicket = N'INC 2026-000001'; " +
+            "INSERT dbo.EtlLog VALUES (N'Proactivanet tickets', '2026-12-05T11:00:00')");
+        Chk("cache: una carga nueva la renueva", antes, total(""));
+
         Sql(cadena, "DROP PROCEDURE dbo.usp_TicketEscalamiento_QA");
-        d = Pedir(new Reasignaciones(), dia, out estado);
+        d = Pedir(new Reasignaciones(), dia + "&actualizar=1", out estado);
         Chk("sin el procedimiento: 500 que lo nombra", true, estado == 500 && ((string)d["error"]).Contains("usp_TicketEscalamiento_QA (error 2812)"));
     }
 

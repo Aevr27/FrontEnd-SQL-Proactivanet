@@ -28,9 +28,44 @@ public static class ReasignacionesQueries
 {
     private const int TimeoutSegundos = 90;
 
+    // Lo que se guarda en cache: la misma instancia para todas las peticiones,
+    // asi que nadie debe modificarla.
+    private sealed class Periodo
+    {
+        public List<Dictionary<string, object>> Filas;
+        public readonly List<string> Avisos = new List<string>();
+    }
+
+    /* Las filas del periodo SIN filtrar quedan en memoria: volver a un rango ya
+       visto o cambiar un filtro no repite el procedimiento (~2.5 s).
+
+       La llave lleva la ultima carga de tickets. La de movimientos
+       (TicketEscalamiento) puede ser otro proceso y no se ve en ella: esos
+       cambios tardan hasta Experiencia.CacheMinutos, o hasta "Actualizar"
+       (fresco). */
+    public static ReasignacionesResultado Consultar(DateTime inicio, DateTime fin, ReasignacionesFiltro filtro,
+        DateTime? ultimaCarga, bool fresco)
+    {
+        var llave = "rea|" + inicio.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + "|" +
+            fin.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + "|" +
+            (ultimaCarga.HasValue ? ultimaCarga.Value.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) : "-");
+        if (fresco) ExperienciaCache.Quitar(llave);
+        string estado;
+        var periodo = ExperienciaCache.Obtener(llave, false, () => LeerPeriodo(inicio, fin), out estado);
+        ExperienciaCache.Anunciar("rea_cache", estado);
+
+        var r = new ReasignacionesResultado();
+        r.Avisos.AddRange(periodo.Avisos);
+        r.Tickets = ReasignacionesContrato.Filtrar(periodo.Filas, filtro);
+        r.Kpi = ReasignacionesContrato.Kpi(r.Tickets);
+        r.Categorias = ReasignacionesContrato.Categorias(r.Tickets);
+        r.Distribucion = ReasignacionesContrato.Distribucion(r.Tickets);
+        return r;
+    }
+
     // Una sola llamada por periodo, sin @Grupo ni @Lider: aceptan un valor cada
     // uno, y los multiselect se aplican despues sobre las filas.
-    public static ReasignacionesResultado Consultar(DateTime inicio, DateTime fin, ReasignacionesFiltro filtro)
+    private static Periodo LeerPeriodo(DateTime inicio, DateTime fin)
     {
         var sets = Ejecutar(ReasignacionesContrato.SpTablero, p =>
         {
@@ -39,15 +74,11 @@ public static class ReasignacionesQueries
             p.Add("@MinimoTickets", SqlDbType.Int).Value = ReasignacionesContrato.MinimoTickets;
         });
 
-        var r = new ReasignacionesResultado();
+        var periodo = new Periodo();
         ReasignacionesContrato.UnirKpis(sets);
-        var filas = ReasignacionesContrato.Tickets(sets, r.Avisos);
-        ReasignacionesContrato.Verificar(sets, r.Avisos);
-        r.Tickets = ReasignacionesContrato.Filtrar(filas, filtro);
-        r.Kpi = ReasignacionesContrato.Kpi(r.Tickets);
-        r.Categorias = ReasignacionesContrato.Categorias(r.Tickets);
-        r.Distribucion = ReasignacionesContrato.Distribucion(r.Tickets);
-        return r;
+        periodo.Filas = ReasignacionesContrato.Tickets(sets, periodo.Avisos);
+        ReasignacionesContrato.Verificar(sets, periodo.Avisos);
+        return periodo;
     }
 
     // null = el ticket no existe.

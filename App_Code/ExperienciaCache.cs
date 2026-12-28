@@ -1,4 +1,7 @@
-﻿// Cache en memoria del App Pool para lo caro de Experiencia que sale SOLO de
+﻿// Obtener tambien lo usa Reasignaciones, con su propia llave
+// (App_Code/ReasignacionesQueries.cs). El resto es de Experiencia:
+//
+// Cache en memoria del App Pool para lo caro de Experiencia que sale SOLO de
 // dbo.Tickets: el volumen por SLOT y por mes de experiencia.ashx y el
 // resultado de experiencia_ti.ashx. Lo que admin escribe (iniciativas,
 // dueños, efectividad) NO pasa por aqui: se sigue leyendo en cada peticion,
@@ -149,6 +152,12 @@ public static class ExperienciaCache
                 EnCurso.TryRemove(clave, out quitado);
             }
         }
+    }
+
+    // La siguiente peticion de esa llave vuelve a calcular.
+    public static void Quitar(string llave)
+    {
+        HttpRuntime.Cache.Remove(Prefijo + llave);
     }
 
     // Solo para pruebas y para quien necesite vaciarla a mano.

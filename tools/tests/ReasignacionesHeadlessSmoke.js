@@ -161,6 +161,9 @@ function sonda() {
         await cerrar(); R.refrescoTras = [document.contains(b2), document.activeElement.textContent === cod, pag()];
         window.__demora = 20;
         // Refresco fallido: lo que se ve se queda.
+        var antesAct = tablero().length; $('btn-actualizar').click();
+        await hasta(function () { return tablero().length > antesAct && !$('btn-actualizar').disabled; });
+        R.actualizar = tablero().map(function (u, i) { return /&actualizar=1$/.test(u) ? i - antesAct : null; }).filter(function (i) { return i !== null; });
         window.__falla = true; await M.refrescar(); R.refrescoFallido = [pag(), $('error').hidden, /No se pudo actualizar/.test(txt($('estado')))]; window.__falla = false;
 
         // Filtros: varios valores, una sola peticion.
@@ -237,6 +240,7 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
   Check('reabrir enseguida conserva el ticket nuevo', [true, 'INC 2026-000005'], o.reabrir);
   Check('refresco en vuelo espera al cierre', true, o.refrescoEspera);
   Check('y despues repinta en la misma pagina con el foco en su codigo', [false, true, '26–50 de 60 tickets · página 2 de 3'], o.refrescoTras);
+  Check('solo el boton Actualizar pide datos sin cache', [0], o.actualizar);
   Check('refresco fallido conserva los datos', ['26–50 de 60 tickets · página 2 de 3', true, true], o.refrescoFallido);
 
   Check('filtros: una peticion con las listas', [1, '&c1=Redes&grupos=Campo%2CMesa', '1–3 de 3 tickets · página 1 de 1', '100.00 %'], o.filtros);
