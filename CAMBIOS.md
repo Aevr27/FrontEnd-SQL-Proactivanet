@@ -4,6 +4,11 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-28 · PR #81 · Calidad de información › Reasignaciones: dos tarjetas nuevas, «Tickets con retorno de grupo» y «Reasignados fuera SLA»; siguen los filtros de la pestaña
+- 2026-12-28 · PR #81 · Calidad de información › Reasignaciones: los datos cargan más rápido
+- 2026-12-28 · PR #81 · Todas las pestañas: se descarga menos información al abrirlas
+- 2026-12-28 · PR #81 · Experiencia: las tablas anchas ya no se salen de la página en pantallas chicas
+- 2026-12-28 · PR #81 · SLA: en «Personas con más tickets resueltos» el periodo aparece en su propia línea
 - 2026-12-22 · PR #80 · Backlog: «Reasignados» ahora cuenta en vivo los tickets abiertos que cambiaron de grupo al menos una vez (solo con historial completo), así que su número cambia; nueva tarjeta «Tickets con retorno de grupo»
 - 2026-12-22 · PR #80 · Backlog: nueva pestaña «Reasignaciones» con los tickets abiertos que cambiaron de grupo o regresaron a uno anterior; solo con la fecha de corte más reciente
 - 2026-12-22 · PR #80 · Calidad de información: nuevo tablero «Reasignaciones» de tickets resueltos (porcentaje reasignado, Top 10 de categorías, distribución de cambios y el recorrido de cada ticket)
