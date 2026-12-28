@@ -13,11 +13,11 @@ Una sola página, `dashboard.html`, con una barra lateral de pestañas (registro
 | SLA y productividad | `dashboard.html` / `dashboard.js` | propia de la página |
 | Backlog | `backlog/` | `moduloEmbebido()`: se trae su HTML, su hoja y su script la primera vez que se abre |
 | Experiencia | `experiencia/` | `moduloEmbebido()` |
-| Efectividad de iniciativas | `efectividad/` | `moduloEmbebido()`; enseña el cálculo diario de la base, no lo recalcula (`efectividad/INSTALAR.md`) |
+| Efectividad de iniciativas | `efectividad/` | `moduloEmbebido()`; enseña el cálculo diario de la base, no lo recalcula (ver «Objetos que vienen de fuera» en §4) |
 | Calidad de información › QA | `qa/` | `moduloEmbebido()` |
 | Calidad de información › QARE | `qare/` | `moduloEmbebido()` |
 | Calidad de información › Técnicos | `tecnicos/` | `moduloEmbebido()`; independiente de QARE: lee `handlers/tecnicos.ashx` (los cuatro `usp_QARE_*` del prototipo de Daniela; contrato en `App_Code/TecnicosContrato.cs`). Mismos filtros que QARE (fechas, Servicio / C1, Grupos, Líderes); los cuatro SP los aplican con `sql/48_tecnicos_filtros_org.sql` (propuesta, sin aplicar: hasta entonces, elegir un filtro deja cada bloque con el aviso de que falta) |
-| Calidad de información › Reasignaciones | `reasignaciones/` | `moduloEmbebido()`; lee `handlers/reasignaciones.ashx` (`usp_TicketEscalamiento_QA`, una llamada por periodo) y, al abrir un ticket, `handlers/reasignaciones_detalle.ashx` (`usp_TicketEscalamiento_Detalle`). Servicio / C1, Grupos y Líderes se aplican en C# sobre las filas del procedimiento, y de esas mismas filas salen KPI, Top 10 (por número de tickets reasignados) y distribución (`App_Code/ReasignacionesContrato.cs`). Solo cuentan tickets con historial completo; los que no lo tienen no son «0 cambios» |
+| Calidad de información › Reasignaciones | `reasignaciones/` | `moduloEmbebido()`; lee `handlers/reasignaciones.ashx` (`usp_TicketEscalamiento_QA`, una llamada por periodo) y, al abrir un ticket, `handlers/reasignaciones_detalle.ashx` (`usp_TicketEscalamiento_Detalle`). Servicio / C1, Grupos y Líderes se aplican en C# sobre las filas del procedimiento, y de esas mismas filas salen los tres KPI (reasignados, con retorno de grupo = `Regresos` ≥ 1, y reasignados fuera SLA sobre los reasignados con SLA evaluable), Top 10 (por número de tickets reasignados) y distribución (`App_Code/ReasignacionesContrato.cs`). Solo cuentan tickets con historial completo; los que no lo tienen no son «0 cambios» |
 | Servicios › Vista general de servicios | `concentracion/` | `moduloEmbebido()`, independiente de Análisis de servicios (ver §2bis) |
 | Servicios › Análisis de servicios | `analisis/` | `moduloEmbebido()` |
 | Observabilidad › Observabilidad | `assets/Tablero_Experiencia.html` | `<iframe>` (ver §2.4) |
@@ -37,6 +37,13 @@ La entrada **Iniciativas** es un enlace a `admin/iniciativas.html`, no una pesta
 **Cargador de GLPI** (`glpi/index.html`, sin enlace en la barra): herramienta **de prueba** para subir catálogos a una instancia de GLPI (`handlers/glpi_catalogos.ashx`, `App_Code/GlpiCarga.cs`, `App_Code/GlpiApi.cs`). Entra el ADM global o quien tenga `GLPI.OPERADOR`; con `GlpiApiUrl` vacía todas sus rutas responden 404. Simula antes de cargar y solo admite una operación a la vez.
 
 Cada carpeta de módulo sigue funcionando también como página suelta (`backlog/backlog.html`, `experiencia/experiencia.html`, ...).
+
+### Velocidad de carga y ajustes visuales
+
+- **Respuestas comprimidas:** las consultas mandan su JSON con gzip si el navegador lo acepta (`CompresionRespuesta.EscribirJson`; menos de 1 KB va sin comprimir). Un handler nuevo que escriba su propio JSON debe usarlo también. Referencia: el respaldo de Experiencia (`experiencia.mock.json`) baja de 1.64 MB a 0.27 MB. El tiempo ganado en la VM no está medido.
+- **Montaje de pestañas:** `moduloEmbebido()` pide hoja, HTML y script a la vez y los revalida en cada carga de la página (304 si no cambiaron); un despliegue nuevo se ve sin forzar la recarga.
+- **Experiencia:** las tablas de los paneles tienen su propio desplazamiento horizontal; en ventanas angostas no ensanchan la página.
+- **SLA › Personas con más tickets resueltos:** el periodo va en su propio renglón, arriba del total.
 
 ### Agregar un handler o una pestaña
 
@@ -251,7 +258,7 @@ Gestión de incidentes (`incidentes/`, `handlers/incidentes_*.ashx`, `App_Code/I
 - **Causa de Modo Autónomo:** se ofrece con Modo Autónomo, Sucursal Aislada y Servidor TDA; los valores salen de `crit.Causa`. Ehub y AGLSEHUBDB se suman solo con `sql/86`.
 - **Causa raíz y atribución:** componente, proveedor, minutos, transacciones, SLA y RCA del proveedor (`handlers/incidentes_causa.ashx`). Sus objetos `inc.usp_Causa_*` **no los crea ningún script de este repositorio**; si faltan, el handler responde 501 y la sección se oculta.
 
-Reglas: `docs/INCIDENTES_DECISIONES_OPERATIVAS.md`. Historia del Excel: `docs/HANDOFF_INCIDENTES_HISTORICO.md`.
+Preguntas de negocio abiertas: `docs/INCIDENTES_DECISIONES_OPERATIVAS.md`. Referencia técnica del Histórico (crit, sql/52 y 57, tapado de contraseñas): `docs/HANDOFF_INCIDENTES_HISTORICO.md`. Diseño del modelo Excel → SQL: `docs/INCIDENTES_MODELO_OPERATIVO_EXCEL.md`.
 
 ## 3ter. Productividad
 
@@ -279,33 +286,67 @@ sqlcmd -S AZVMBDCENTRALQA -d Tickets_Proactivanet -i 16_cruce_llamadas_tickets.s
 
 El mapeo de GUID lo llena `sincronizar_ids.py` desde el equipo donde se ejecuta el ETL. El tablero funciona aunque el mapeo todavía no esté cargado; en ese caso los códigos de ticket simplemente no tendrán enlace.
 
-Las demás pestañas (Experiencia, QA, QARE, Análisis, Administración) usan otros objetos de la base; sus instrucciones están en sus propias carpetas (`experiencia/INSTALAR_*.md`, `analisis/INSTALAR.md`) y en `sql/`.
+Las demás pestañas (Experiencia, QA, QARE, Análisis, Administración) usan otros objetos de la base: los que vienen de fuera de este repositorio están en la tabla de abajo; los de este, en `sql/`. Instalación detallada que sigue en su carpeta: `analisis/INSTALAR.md` (scripts por servicio y reglas de motivo) y `experiencia/INSTALAR_TI_A_TI.md`. `experiencia/INSTALAR_TICKETS_REDUCE.md` es histórico (lo cita `sql/18`).
+
+### Objetos que vienen de fuera de este repositorio
+
+Los crean el ETL, los cargadores del Excel y los scripts del repositorio de integración. El sitio los lee pero no los crea; si faltan, la pestaña lo dice o queda vacía.
+
+| Pestaña | Origen (repositorio de integración) | Lo que lee el sitio | Permiso de la cuenta del sitio |
+|---|---|---|---|
+| SLA, Backlog, enlaces a Proactivanet, Call Center | `04`, `07`, `08`, `16_cruce` (arriba) y el ETL | procedimientos `usp_Dash_*` y tablas del ETL | `EXECUTE` / `SELECT` |
+| Efectividad y la tarjeta «% Efectividad Reducción» de Experiencia | `43_equivalencias_categorias.sql` (`dbo.CatRutaEquivalente`) y `60_efectividad_iniciativas.sql`. Según el tablero de referencia, `etl_proactivanet.py` calcula una vez al día y `cargar_experiencia.py` recalcula tras cargar el Excel (no verificado) | `dbo.ExpEfectividadCorrida` (`Id`, `Hoy`) y `dbo.ExpEfectividad` (`Codigo`, `CategoriaExcel`, `Categoria`, `Orden`: 15 = medida, 14 = en medición; `Compromiso`, `Logro`, `SeMideDesde`) | `SELECT` sobre las dos; la cuenta del ETL, `EXECUTE` sobre `dbo.usp_Exp_CalcularEfectividad` |
+| Orquestación | `76_orquestacion.sql` y `cargar_orquestacion.py`; encima, `sql/77` de este repositorio | vistas `orq.vw_TableroJob`, `vw_TableroDecomiso`, `vw_TableroDetalle`; `orq.CargaLote`, `orq.Parametro` | `GRANT SELECT ON SCHEMA::orq` |
+| Tickets a reducir | `65_tickets_reduce_en_base.sql` | lo que suma Experiencia y el registro de iniciativas | — |
+| Análisis de servicios | los `48`–`75` de cada servicio; eHUB, `106_ehub.sql` y `109_analisis_ehub.sql` | ver `analisis/INSTALAR.md` | eHUB: `EXECUTE` sobre `dbo.usp_Analisis_Ehub` |
+
+**Efectividad.** La base califica cada iniciativa una vez al día: compara los 90 días antes y los 90 después de su cierre, corregido por lo que pasó con el resto del volumen (regla acordada el 2026-10-02). La pestaña y la tarjeta de Experiencia no recalculan ni escriben: leen la última corrida y suman lo que pasa los filtros (Director, Product Owner, Manager, Service Owner y, en la pestaña, el tipo de iniciativa). Con los mismos filtros dan el mismo %.
+- «Todavía no hay cálculo» en la pestaña mientras la tarjeta de Experiencia trae un %: falta el `SELECT` sobre las dos tablas.
+- Si las tablas existen pero sus columnas no coinciden, la tarjeta queda en S/D y el error va a la bitácora (categoría `ExperienciaQueries.Efectividad`).
+- Para calcular a mano: `EXEC dbo.usp_Exp_CalcularEfectividad;`.
+- Pruebas: `tools/tests/EfectividadPestanaSmoke.*` (necesita SQL Server en Docker) y `EfectividadExperienciaSmoke.js`.
+
+**Orquestación.**
+- Los costos de `orq.Parametro` **no se leen, no se muestran ni se exportan**: son información reservada.
+- `orq.Parametro.Valor` se trata como número aunque la columna sea texto; antes las ejecuciones futuras se concatenaban ("17" + 5 = "175").
+- En `sql/77`, `Campos` usa `OUTER APPLY TOP (1)` en vez de `LEFT JOIN` a `orq.ValorRelleno`: con dos rellenos iguales bajo `Latin1_General_CI_AI` ("Huerfanos" / "Huérfanos") el join los duplicaba.
+- `sql/77` es `CREATE OR ALTER VIEW`, se puede volver a correr y sin el 76 avisa y no crea nada. Deshacer: `DROP VIEW orq.vw_TableroDetalle, orq.vw_TableroDecomiso, orq.vw_TableroJob;`.
+- Diagnóstico de solo lectura: `sql/diag/diag_orquestacion_tablero.sql` (objetos y columnas, tipo de `Valor`, cargas aplicadas, si `FechaFin` parece UTC, rellenos y `JobName` repetidos, quién tiene `SELECT` sobre `orq`).
+- «Todavía no hay datos de orquestación»: falta el 77, falta el `GRANT` (`OBJECT_ID` no ve lo que no se puede leer), el `Web.config` apunta a otra base, o no hay ninguna carga `Aplicado`.
+- Comprobar: `handlers/orquestacion.ashx` responde 200 con `"hay_datos":true`; `?detalle=1` trae `detalle.cols` y `detalle.filas`; un POST, 405.
+- Prueba: `bash tools/tests/OrquestacionLocalDb.sh` (LocalDB, sobre un esquema `orq` de mentira; no prueba el 76 real).
 
 ### Migraciones del sitio
 
 Los scripts `sql/NN_*.sql` se aplican a mano, uno por uno y con aprobación previa; cada uno dice en su encabezado qué cambia, qué requiere y cómo se deshace. Muchos revisan la huella de los objetos que tocan y se niegan si la base no está como esperan.
 
-El número **no** es un orden único: `77`–`82` (Orquestación, Análisis, Vista general) y `83`–`85` (Iniciativas, Experiencia) son series aparte, y hay dos scripts `16`… y dos `47` distintos. El siguiente número libre es `88`.
+El número **no** es un orden único: `77`–`82` (Orquestación, Análisis, Vista general) y `83`–`85` (Iniciativas, Experiencia) son series aparte, y hay dos scripts `16`…, dos `47` y dos `75` distintos. El siguiente número libre es `88`.
 
-Estado en QA (`AZVMBDCENTRALQA`) al 2026-12-17, **según lo reportado por quien los corrió**; no hay tabla de control en la base. El encabezado de varios scripts todavía dice «NO APLICADA»: se escribió antes de correrlos. Ante la duda, comprobar los objetos en la base.
+**Dos repositorios, la misma numeración.** Los scripts del repositorio de integración (`04`, `07`, `08`, `16_cruce`, `43`, `60`, `65`, `76_orquestacion`, los `48`–`75` de Análisis, `89`, `95`, `97`, `98`…) usan números que también existen aquí con otro contenido: `50_variacion_mensual_y_compromiso.sql` allá y `sql/50_experiencia_resumen_volumen.sql` aquí. Al citar un script, decir de qué repositorio es.
+
+Estado en QA (`AZVMBDCENTRALQA`) **según lo confirmado por el usuario el 2026-12-17**: todos los scripts de despliegue de `sql/` que se pretendía aplicar están ejecutados. No hay tabla de control en la base, así que esto no se comprueba desde el repositorio; ante la duda, comprobar los objetos en la base. Los encabezados que dicen «NO APLICADA» o «PROPUESTA» se escribieron antes de correrlos. La confirmación **no** cubre `sql/diag/`, `sql/fixes/`, los rollbacks ni los `.sql` de `tools/tests/`: esos no se dan por ejecutados.
 
 | Scripts | Tema | Estado |
 |---|---|---|
-| 17–42 | Iniciativas: gestión, solicitudes y acuse | Aplicados |
-| 43 | Alta con prefijo alfanumérico (S2L) | Aplicado |
-| 44 | Tendencia diaria de servicios | Aplicado |
-| 45, 46 | Correcciones de QARE | Aplicados |
-| 47 (QARE), 48 | Técnicos: tipo de clasificación y filtros | Sin aplicar |
-| 49, 50 | Usuarios de GLPI; resumen precalculado de Experiencia | En pausa, sin aplicar |
-| 51–65 | Incidentes y autorización central | Aplicados |
-| 66 | RCA de los Problem | Aplicado |
-| 67, 68 | Productividad | Sin aplicar |
-| 69–76 | Incidentes: edición, Dirección, afectados, Causa de Modo Autónomo | Aplicados |
-| 10, 14–16, 47 (Análisis), 77–81 | QA, Call Center, filtros de QARE, Análisis, Orquestación, Concentración | No verificado aquí |
-| 82 | Pareto por servicio | Sin aplicar; la pestaña no lo necesita |
-| 83–85 | Reactivación de categoría y tickets a reducir (redondeo hacia arriba) | Aplicados |
-| 86 | Causa de Modo Autónomo para Ehub y AGLSEHUBDB | Opcional, sin aplicar |
-| 87 | Un solo nombre por aplicación repetida | Aplicado |
+| 10, 14–16 | QA, Call Center, filtros de QARE | Ejecutados |
+| 17–46 | Iniciativas (gestión, solicitudes, acuse, S2L), tendencia diaria, correcciones de QARE | Ejecutados |
+| 47 (Análisis), 77–81 | Análisis de servicios, Orquestación, Concentración | Ejecutados |
+| 51–66 | Incidentes, autorización central, RCA de los Problem | Ejecutados |
+| 69–76 | Incidentes: edición, Dirección, afectados, Causa de Modo Autónomo | Ejecutados |
+| 83–85 | Reactivación de categoría y tickets a reducir (redondeo hacia arriba) | Ejecutados |
+| 87 | Un solo nombre por aplicación repetida | Ejecutado |
+
+Ocho scripts quedan **sin resolver**: la confirmación cubre lo que se pretendía desplegar y, para estos, el repositorio no dice si lo era. Si se ejecutó, si la función está encendida y si era parte del despliegue son tres preguntas distintas; ninguna se deduce de otra.
+
+| Script | ¿Ejecutado? | ¿Encendido? (lo que dice el repositorio) | ¿Parte del despliegue? |
+|---|---|---|---|
+| 47 (QARE): tipo de clasificación en el Detalle | Sin confirmar | Sin interruptor: la columna se muestra sola si la base la trae (`TecnicosContrato.cs`) | Sin confirmar; su encabezado dice propuesta |
+| 48: filtros Servicio / Grupo / Líder en Técnicos | Sin confirmar | Sin interruptor: sin filtros todo funciona igual; con filtros y sin el 48, la base responde 8145 y la pestaña dice que falta el 48 | Sin confirmar; encabezado «PROPUESTA, NO EJECUTADA» |
+| 49: usuarios de GLPI (`adm.GlpiUsuario`) | Sin confirmar | El sitio no la usa: la reemplazó el rol central `GLPI.OPERADOR` (`AccesoGlpi.cs`) | Sin confirmar |
+| 50: resumen precalculado de Experiencia | Sin confirmar | Apagado en la plantilla (`Experiencia.Resumen` = 0); el valor del servidor no se ve desde aquí. Encendido no cambia cifras: el 50 calcula TI a TI con la regla anterior, el sitio lo detecta y lee en vivo (`ExperienciaResumen.cs`) | Sin confirmar; estaba en pausa |
+| 67, 68: Productividad | Sin confirmar | Apagado en la plantilla (`ProductividadHabilitado` = false) | Sin confirmar; en espera de decisión (`docs/PRODUCTIVIDAD.md`) |
+| 82: Pareto por servicio | Sin confirmar | La pestaña no lo usa (`ConcentracionContrato.cs`) | Sin confirmar |
+| 86: Causa de Modo Autónomo para Ehub y AGLSEHUBDB | Sin confirmar | Sin interruptor: el sitio ofrece esos valores solo si la base los acepta (`IncidentesQueries.cs`) | Sin confirmar; marcado opcional |
 
 ## 5. Despliegue en IIS
 

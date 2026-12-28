@@ -53,6 +53,6 @@ public class Experiencia : ManejadorConsulta
         var salida = ExperienciaQueries.Construir(anio, diag);
         var cuerpo = diag.Serializar(serializador, salida);
         diag.Poner(context.Response);
-        context.Response.Write(cuerpo);
+        CompresionRespuesta.EscribirJson(context, cuerpo);
     }
 }

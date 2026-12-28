@@ -24,7 +24,8 @@ for (var i = 1; i <= 60; i++) tickets.push({
 tickets[59].Categoria = '<img src=x onerror="window.__xss=1">';
 var BASE = {
   fechaInicio: '2026-12-08', fechaFin: '2026-12-22',
-  kpi: { ResueltosConHistorialCompleto: 60, TicketsReasignados: 30, PorcentajeTicketsReasignados: 50 },
+  kpi: { ResueltosConHistorialCompleto: 60, TicketsReasignados: 30, PorcentajeTicketsReasignados: 50,
+    TicketsConRetornoGrupo: 12, ReasignadosEvaluablesSLA: 20, ReasignadosFueraSLA: 5, PorcentajeReasignadosFueraSLA: 25 },
   categorias: [{ Categoria: '/Redes/WiFi 1', TicketsResueltos: 15, TicketsReasignados: 8, PorcentajeTicketsReasignados: 53.33 },
     { Categoria: '/Redes/WiFi 2', TicketsResueltos: 15, TicketsReasignados: 8, PorcentajeTicketsReasignados: 53.33 }],
   distribucion: [['0', 30], ['1', 0], ['2', 0], ['3', 30], ['4', 0], ['5+', 0]].map(function (d) { return { Rango: d[0], Tickets: d[1] }; }),
@@ -89,6 +90,7 @@ function sonda() {
       await hasta(function () { return window.TableroReasignacionesModulo && $('kpis').textContent && !/Calculando/.test($('tabla').textContent); });
       M = window.TableroReasignacionesModulo;
       R.kpi = [txt(document.querySelector('#rea-kpis .val')), txt(document.querySelector('#rea-kpis .foot'))];
+      R.kpis = qa('#rea-kpis .kpi').map(function (t) { return txt(t.querySelector('.lbl')) + '|' + txt(t.querySelector('.val')); });
       R.tabla = [txt($('tabla')).slice(0, 60), pag()];
       R.mensajes = [$('msg-categorias').hidden ? null : txt($('msg-categorias')), $('msg-distribucion').hidden ? null : txt($('msg-distribucion'))];
       R.error = [$('error').hidden, txt($('error-msg'))];
@@ -205,6 +207,8 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
   res.forEach(function (r, i) { Check('pagina ' + (i + 1) + ': sin excepciones ni errores de JavaScript', [undefined, []], [r.excepcion, r.errores]); });
 
   Check('KPI', ['50.00 %', '30 de 60 con historial completo'], o.kpi);
+  Check('los tres KPI', ['Tickets reasignados|50.00 %', 'Tickets con retorno de grupo|12', 'Reasignados fuera SLA|25.00 %'], o.kpis);
+  Check('falla: los tres en n/d', true, f.kpis.length === 3 && f.kpis.every(function (t) { return /\|n\/d$/.test(t); }));
   Check('tabla: todos por omision, trece columnas', [P1, 13], [o.tabla[1], o.columnas]);
   Check('graficas', ['y', [8, 8], '/Redes/WiFi 1', '8 de 15 tickets reasignados · 53.33 %', ['0', '1', '2', '3', '4', '5+'], [30, 0, 0, 30, 0, 0]], o.graficas);
   Check('Solo reasignados cambia la tabla, no el KPI', ['1–25 de 30 tickets · página 1 de 2', '50.00 %'], o.solo);

@@ -7,7 +7,7 @@
 //   E  EscribirJson sin HttpWriter (HttpResponse sobre un TextWriter, como
 //      en las pruebas HTTP): el JSON sale tal cual, sin Content-Encoding,
 //      con Vary; tambien con "Accept-Encoding: gzip".
-//   H  los tres handlers escriben por EscribirJson y ningun handler pone
+//   H  las envolturas comunes y las consultas grandes escriben por EscribirJson y ningun handler pone
 //      Response.Filter por su cuenta (una sola capa de gzip).
 //   W  Web.config.ejemplo: exceljs.min.js y xlsx.mini.min.js de analisis /
 //      efectividad con max-age de 7 dias (no 365), las demas vendor siguen
@@ -79,9 +79,12 @@ static class CompresionRespuestaSmoke
                 "Accept-Encoding|", Guardada(ctx.Response, "_cacheHeaders", "Vary") + "|" + Guardada(ctx.Response, "_customHeaders", "Content-Encoding"));
         }
 
-        foreach (var h in new[] { "analisis.ashx", "admin_iniciativas_registro.ashx", "admin_iniciativas_catalogos.ashx" })
+        foreach (var h in new[] { "handlers/analisis.ashx", "handlers/admin_iniciativas_registro.ashx", "handlers/admin_iniciativas_catalogos.ashx",
+            "handlers/experiencia.ashx", "handlers/concentracion.ashx", "handlers/orquestacion.ashx", "handlers/efectividad.ashx",
+            "handlers/qare.ashx", "handlers/tecnicos.ashx", "handlers/qa.ashx",
+            "App_Code/DashboardDb.cs", "App_Code/IncidentesContrato.cs", "App_Code/ProductividadDatos.cs" })
             Check("H " + h + " escribe por CompresionRespuesta.EscribirJson", "True",
-                File.ReadAllText(Path.Combine("handlers", h)).Contains("CompresionRespuesta.EscribirJson("));
+                File.ReadAllText(h).Contains("CompresionRespuesta.EscribirJson("));
         var conFiltro = "";
         foreach (var f in Directory.GetFiles("handlers", "*.ashx"))
             if (Regex.IsMatch(File.ReadAllText(f), @"Response\.Filter\s*=")) conFiltro += Path.GetFileName(f) + " ";

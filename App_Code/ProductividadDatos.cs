@@ -299,7 +299,7 @@ public static class ProductividadHttp
         var json = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
         try
         {
-            r.Write(json.Serialize(trabajo()));
+            CompresionRespuesta.EscribirJson(context, json.Serialize(trabajo()));
         }
         catch (ProductividadError ex)
         {

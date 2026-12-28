@@ -638,7 +638,7 @@ public class Qa : IHttpHandler
         // Una pagina de 1000 tickets con descripciones largas pasa de sobra el
         // tope por defecto (2 MB) y saldria como excepcion, no como JSON.
         serializador.MaxJsonLength = int.MaxValue;
-        context.Response.Write(serializador.Serialize(salida));
+        CompresionRespuesta.EscribirJson(context, serializador.Serialize(salida));
     }
 
     private static void Error(HttpContext context, int codigo, string mensaje)

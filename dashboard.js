@@ -2613,7 +2613,8 @@ const TableroSla = (function () {
     const g = seleccionados('f-grupos');
     let txt = g.length ? `Grupos: ${escapeHtml(g.join(' · '))}` : 'todos los grupos';
     if (sinProveedores()) txt += ' · sin proveedores';
-    const per = `<span class="suave">${escapeHtml(periodoRanking())}</span><br>`;
+    // Renglon propio por flex-basis: .cap es flex y ahi un <br> no parte la linea.
+    const per = `<span class="suave" style="flex-basis:100%">${escapeHtml(periodoRanking())}</span>`;
     if (!personas) return `${per}0 tickets resueltos <span class="suave">· ${txt}</span>`;
     const corte = mostradas < personas
       ? ` · top ${mostradas} de ${FMT(personas)} personas` : '';
@@ -4107,15 +4108,17 @@ const SOPORTA_SCOPE = (() => {
 function moduloEmbebido({ nombre, base, id, pagina, hoja, guion, alVolver = () => {}, refresco = null }) {
 
   async function texto(ruta) {
-    const resp = await fetch(ruta, { cache: 'no-store' });
+    // no-cache revalida siempre (304 si no cambio): nunca pinta un archivo
+    // viejo tras un despliegue, y no baja entero lo que ya se tiene.
+    const resp = await fetch(ruta, { cache: 'no-cache' });
     if (!resp.ok) throw new Error(`${ruta} -> HTTP ${resp.status}`);
     return resp.text();
   }
 
-  async function inyectarCss() {
+  async function inyectarCss(hojaPedida) {
     const idHoja = 'css-' + id;
     if (document.getElementById(idHoja)) return;
-    let css = await texto(base + hoja);
+    let css = await hojaPedida;
 
     /* Los @keyframes salen del @scope: su nombre es global, no un selector, y
        encerrarlos no aporta nada. Fuera se comportan igual y se evita depender
@@ -4132,8 +4135,8 @@ function moduloEmbebido({ nombre, base, id, pagina, hoja, guion, alVolver = () =
     document.head.appendChild(estilo);
   }
 
-  async function montarMarcado(cont) {
-    const doc = new DOMParser().parseFromString(await texto(base + pagina), 'text/html');
+  function montarMarcado(cont, html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
 
     /* Fuera <script> y <link>: DOMParser no ejecuta los primeros (hay que
        recrearlos) y de los segundos ya se encarga inyectarCss(). Con ellos se
@@ -4155,12 +4158,12 @@ function moduloEmbebido({ nombre, base, id, pagina, hoja, guion, alVolver = () =
 
   function cargarScript(cont) {
     return new Promise((listo, fallo) => {
-      /* La URL cambia en cada montaje, como el no-store de texto(): sin eso
-         el navegador podia servir el .js viejo contra el marcado nuevo
-         (botones sin listener) y Ctrl+F5 no lo arreglaba, porque este
-         script entra despues de la carga. Se pide una vez por pestaña. */
+      /* init() ya paso este .js por texto(): la copia guardada por el
+         navegador esta recien revalidada. Sin ese paso podria correr el .js
+         viejo contra el marcado nuevo (botones sin listener), y Ctrl+F5 no
+         lo arregla porque este script entra despues de la carga. */
       const s = document.createElement('script');
-      s.src = `${base}${guion}?v=${Date.now()}`;
+      s.src = base + guion;
       s.onload = listo;
       s.onerror = () => fallo(new Error('no se pudo cargar ' + s.src));
       cont.appendChild(s);          // al final, con el marcado ya puesto
@@ -4196,9 +4199,11 @@ function moduloEmbebido({ nombre, base, id, pagina, hoja, guion, alVolver = () =
     // Se DEVUELVE la cadena para que activarTab sepa si el montaje termino
     // bien: sin esto init() volvia al instante y el fallo se perdia aqui.
     return (async () => {
-      await inyectarCss();
+      // Los tres viajes salen a la vez; el montaje sigue en orden.
+      const hojaPedida = texto(base + hoja);
+      const [html] = await Promise.all([texto(base + pagina), inyectarCss(hojaPedida), texto(base + guion)]);
       cont.textContent = '';
-      await montarMarcado(cont);
+      montarMarcado(cont, html);
       // El script del modulo es un IIFE que arranca solo y pide su .ashx una vez.
       await cargarScript(cont);
     })().catch(err => {

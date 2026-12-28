@@ -8,7 +8,9 @@
 //   separadas por comas (vacia = todos).
 //
 //   200 { fechaInicio, fechaFin,
-//         kpi:          { ResueltosConHistorialCompleto, TicketsReasignados, PorcentajeTicketsReasignados|null },
+//         kpi:          { ResueltosConHistorialCompleto, TicketsReasignados, PorcentajeTicketsReasignados|null,
+//                         TicketsConRetornoGrupo, ReasignadosEvaluablesSLA, ReasignadosFueraSLA,
+//                         PorcentajeReasignadosFueraSLA|null },
 //         categorias:   [ { Categoria, TicketsResueltos, TicketsReasignados, PorcentajeTicketsReasignados } ],
 //                       // hasta diez, por TicketsReasignados
 //         distribucion: [ { Rango: "0".."5+", Tickets } ],   // siempre seis

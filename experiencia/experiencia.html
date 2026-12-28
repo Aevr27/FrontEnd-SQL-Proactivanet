@@ -183,12 +183,12 @@
     </div>
 
     <div class="panel active" id="pDet">
-      <table id="tblDet"><thead><tr>
+      <div style="overflow-x:auto"><table id="tblDet"><thead><tr>
         <th>Categoría</th><th class="num">Vol. Anterior</th><th class="num">Vol. Actual</th>
         <th class="num">Tend.</th><th class="num">Con Iniciativa</th><th class="num">% Con Ini.</th>
         <th class="num">Tickets en Riesgo</th><th class="num">% En Tiempo</th>
         <th>Product Owner</th><th>Service Owner</th>
-      </tr></thead><tbody id="bodyDet"></tbody></table>
+      </tr></thead><tbody id="bodyDet"></tbody></table></div>
       <p style="font-size:11px;color:var(--muted);margin-top:8px">Clic en el nombre de una categoría para ver sus iniciativas/Problems.</p>
     </div>
 
@@ -196,10 +196,10 @@
       <p style="font-size:12px;color:var(--muted);margin-bottom:10px">
         Categorías con volumen de tickets <b>sin ninguna iniciativa de reducción</b>, o con iniciativa que <b>no cubre el 100% del volumen</b>. Clic en un C1 para desplegar sus subcategorías.</p>
       <p style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:8px" id="capSin"></p>
-      <table id="tblSin"><thead><tr>
+      <div style="overflow-x:auto"><table id="tblSin"><thead><tr>
         <th>Categoría</th><th class="num">Vol. Sin Cubrir</th><th class="num">% Con Iniciativa</th>
         <th>Product Owner</th><th>Service Owner</th>
-      </tr></thead><tbody id="bodySin"></tbody></table>
+      </tr></thead><tbody id="bodySin"></tbody></table></div>
     </div>
 
     <div class="panel" id="pVen">
@@ -224,12 +224,12 @@
           <canvas id="chartVenEstado" style="max-height:220px"></canvas></div>
       </div>
       <p style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:8px" id="capVen"></p>
-      <table id="tblVen"><thead><tr>
+      <div style="overflow-x:auto"><table id="tblVen"><thead><tr>
         <th>Categoría</th><th>Folio</th><th>Iniciativa</th><th>Agrup.</th>
         <th class="num">Tickets Riesgo</th><th class="num">Volumen de las categorías</th><th>Estado</th>
         <th>F. Análisis</th><th>F. Solución</th><th>F. Cierre</th>
         <th class="num"># Cambios</th><th>Responsable (PO)</th>
-      </tr></thead><tbody id="bodyVen"></tbody></table>
+      </tr></thead><tbody id="bodyVen"></tbody></table></div>
     </div>
 
     <div class="panel" id="pAct">
@@ -254,12 +254,12 @@
           <canvas id="chartActEstado" style="max-height:220px"></canvas></div>
       </div>
       <p style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:8px" id="capAct"></p>
-      <table id="tblAct"><thead><tr>
+      <div style="overflow-x:auto"><table id="tblAct"><thead><tr>
         <th>Categoría</th><th>Folio</th><th>Iniciativa</th><th>Agrup.</th>
         <th class="num">Tickets Riesgo</th><th class="num">Volumen a Reducir</th><th>Estado</th>
         <th>F. Análisis</th><th>F. Solución</th><th>F. Cierre</th>
         <th class="num"># Cambios</th><th>Responsable (PO)</th>
-      </tr></thead><tbody id="bodyAct"></tbody></table>
+      </tr></thead><tbody id="bodyAct"></tbody></table></div>
     </div>
 
     <div class="panel" id="pHist">

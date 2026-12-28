@@ -76,7 +76,7 @@ public class Qare : ManejadorConsulta
         foreach (var fallo in r.Fallos)
             DashboardHandler.Registrar("qare.ashx " + fallo.Key, fallo.Value);
 
-        context.Response.Write(json.Serialize(Salida(r)));
+        CompresionRespuesta.EscribirJson(context, json.Serialize(Salida(r)));
     }
 
     private static Dictionary<string, object> Salida(QareResultado r)

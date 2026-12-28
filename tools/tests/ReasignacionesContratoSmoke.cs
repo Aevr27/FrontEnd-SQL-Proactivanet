@@ -5,7 +5,9 @@
 //      distribucion, aviso de reglas distintas y marca de regresos.
 //   2) Los dos .ashx de punta a punta contra LocalDB, en una base TEMPORAL con
 //      los cuerpos de usp_TicketEscalamiento_QA y _Detalle leidos en QA el
-//      2026-12-22 (sin comentarios). Las vistas de abajo SI son de mentira:
+//      2026-12-22 (sin comentarios). Las cuatro columnas de retorno y SLA del
+//      result set 1 se agregaron en QA el 2026-12-28 y NO se leyeron: su formula
+//      aqui es la supuesta. Las vistas de abajo SI son de mentira:
 //      tablas con las columnas que esos procedimientos leen.
 //
 // Compilar y correr desde la raiz (Git Bash; <s> = carpeta temporal):
@@ -103,6 +105,28 @@ public static class ReasignacionesContratoSmoke
 
         var kpi = ReasignacionesContrato.Kpi(filas);
         Chk("KPI", "5|4|80", kpi["ResueltosConHistorialCompleto"] + "|" + kpi["TicketsReasignados"] + "|" + kpi["PorcentajeTicketsReasignados"]);
+        // Un retorno sin SLA evaluable, y un fuera de SLA sin reasignar que no cuenta.
+        var sla = new List<Dictionary<string, object>>();
+        foreach (var x in new[] { "1|1|Fuera SLA", "2|0|Dentro SLA", "1|2|No evaluable", "0|0|Fuera SLA", "3|0|Fuera SLA" })
+        {
+            var p = x.Split('|');
+            var t = T("x", null, null, null, int.Parse(p[0]));
+            t["Regresos"] = int.Parse(p[1]); t["EstadoSLA"] = p[2];
+            sla.Add(t);
+        }
+        var k2 = ReasignacionesContrato.Kpi(sla);
+        Chk("KPI retorno y fuera de SLA", "2|3|2|66.67", k2["TicketsConRetornoGrupo"] + "|" + k2["ReasignadosEvaluablesSLA"] + "|" +
+            k2["ReasignadosFueraSLA"] + "|" + Convert.ToString(k2["PorcentajeReasignadosFueraSLA"], System.Globalization.CultureInfo.InvariantCulture));
+
+        // Los KPI nuevos en un result set propio: se unen al 1 y la tabla sigue siendo el 4.
+        var aparte = Sets(5);
+        aparte[0].Add(F("ResueltosConHistorialCompleto", 5));
+        aparte[1].Add(F("TicketsConRetornoGrupo", 2));
+        aparte[4].Add(F("CodigoTicket", "z"));
+        ReasignacionesContrato.UnirKpis(aparte);
+        Chk("KPI en result set propio", "4|5|2|z", aparte.Count + "|" + aparte[0][0]["ResueltosConHistorialCompleto"] + "|" +
+            aparte[0][0]["TicketsConRetornoGrupo"] + "|" + aparte[3][0]["CodigoTicket"]);
+
         var vacio = ReasignacionesContrato.Kpi(new List<Dictionary<string, object>>());
         Chk("KPI vacio: 0, 0 y NULL", true, (int)vacio["ResueltosConHistorialCompleto"] == 0 && vacio["PorcentajeTicketsReasignados"] == null);
         Chk("distribucion: seis rangos, 5+ agrupa", "1,1,1,0,0,2", Tickets(ReasignacionesContrato.Distribucion(filas)));
@@ -139,8 +163,10 @@ public static class ReasignacionesContratoSmoke
         var sinCambios = Sets(4); sinCambios[3].Add(F("CodigoTicket", "a", "Categoria", null, "GrupoResolutor", null, "LiderResolutor", null));
         Chk("sin CambiosGrupo", true, Lanza<ReasignacionesContratoRoto>(() => ReasignacionesContrato.Tickets(sinCambios, avisos)));
         var sinSla = Sets(4); sinSla[3].Add(T("a", null, null, null, 0));
+        Chk("sin Regresos ni EstadoSLA", true, Lanza<ReasignacionesContratoRoto>(() => ReasignacionesContrato.Tickets(sinSla, avisos)));
+        sinSla[3][0]["Regresos"] = 0; sinSla[3][0]["EstadoSLA"] = null;
         ReasignacionesContrato.Tickets(sinSla, avisos);
-        Chk("columna solo de la tabla: avisa y sigue", true, avisos.Exists(a => a.Contains("'EstadoSLA'")));
+        Chk("columna solo de la tabla: avisa y sigue", true, avisos.Exists(a => a.Contains("'Prioridad'")));
 
         // El SP cambio de regla: dice en que bloque.
         avisos.Clear();
@@ -149,7 +175,7 @@ public static class ReasignacionesContratoSmoke
         cambiado[2].Add(F("RangoCambios", "0 cambios", "Tickets", 1));
         ReasignacionesContrato.Verificar(cambiado, avisos);
         Chk("aviso nombra KPI y distribucion, no Top 10", true,
-            avisos.Count == 1 && avisos[0].Contains("KPI, distribuci") && !avisos[0].Contains("Top 10"));
+            avisos.Count == 1 && avisos[0].Contains("KPI, ") && avisos[0].Contains("distribuci") && !avisos[0].Contains("Top 10"));
 
         Regresos();
     }
@@ -245,7 +271,12 @@ BEGIN
  WHERE p.FechaFirmaSolucion >= @FechaInicio AND p.FechaFirmaSolucion < DATEADD(DAY, 1, @FechaFin) AND p.EsRechazado = 0 AND r.HistoriaCompleta = 1
   AND (@Grupo IS NULL OR p.Grupo = @Grupo) AND (@Lider IS NULL OR p.Lider = @Lider);
  SELECT COUNT(*) AS ResueltosConHistorialCompleto, SUM(CASE WHEN CambiosGrupo >= 1 THEN 1 ELSE 0 END) AS TicketsReasignados,
-  CAST(100.0 * SUM(CASE WHEN CambiosGrupo >= 1 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0) AS DECIMAL(5,2)) AS PorcentajeTicketsReasignados
+  CAST(100.0 * SUM(CASE WHEN CambiosGrupo >= 1 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0) AS DECIMAL(5,2)) AS PorcentajeTicketsReasignados,
+  SUM(CASE WHEN Regresos >= 1 THEN 1 ELSE 0 END) AS TicketsConRetornoGrupo,
+  SUM(CASE WHEN CambiosGrupo >= 1 AND SlaEvaluable = 1 THEN 1 ELSE 0 END) AS ReasignadosEvaluablesSLA,
+  SUM(CASE WHEN CambiosGrupo >= 1 AND SlaEvaluable = 1 AND SlaVencido = 1 THEN 1 ELSE 0 END) AS ReasignadosFueraSLA,
+  CAST(100.0 * SUM(CASE WHEN CambiosGrupo >= 1 AND SlaEvaluable = 1 AND SlaVencido = 1 THEN 1 ELSE 0 END)
+   / NULLIF(SUM(CASE WHEN CambiosGrupo >= 1 AND SlaEvaluable = 1 THEN 1 ELSE 0 END), 0) AS DECIMAL(5,2)) AS PorcentajeReasignadosFueraSLA
  FROM #TicketsPeriodo;
  SELECT TOP (10) Categoria, COUNT(*) AS TicketsResueltos, SUM(CASE WHEN CambiosGrupo >= 1 THEN 1 ELSE 0 END) AS TicketsReasignados,
   CAST(100.0 * SUM(CASE WHEN CambiosGrupo >= 1 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0) AS DECIMAL(5,2)) AS PorcentajeTicketsReasignados

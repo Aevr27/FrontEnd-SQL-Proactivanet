@@ -235,6 +235,9 @@ problemas, consulta:
 DASHBOARD.md
 ```
 
+Velocidad de carga y ajustes visuales de los tableros: `DASHBOARD.md` §1,
+«Velocidad de carga y ajustes visuales».
+
 ## Power BI
 
 Power BI puede conectarse en modo **Import** a:
@@ -254,15 +257,17 @@ En este repositorio:
   troubleshooting de los tableros IIS.
 - `CAMBIOS.md` — qué cambió en `main`, una línea por cambio.
 - `CLAUDE.md` — reglas de desarrollo y de documentación del código.
-- `efectividad/INSTALAR.md`, `orquestacion/INSTALAR.md`, `analisis/INSTALAR.md`,
-  `experiencia/INSTALAR_EFECTIVIDAD.md`, `experiencia/INSTALAR_TICKETS_REDUCE.md`
-  y `experiencia/INSTALAR_TI_A_TI.md` — instalación de esas piezas.
+- `analisis/INSTALAR.md` y `experiencia/INSTALAR_TI_A_TI.md` — instalación de esas
+  piezas (la de Efectividad y Orquestación está en `DASHBOARD.md` §4);
+  `experiencia/INSTALAR_TICKETS_REDUCE.md` es histórico.
 - `docs/AUTORIZACION_CENTRAL.md` — roles por módulo (Iniciativas, Incidentes, GLPI).
-- `docs/INCIDENTES_*.md` y `docs/HANDOFF_INCIDENTES_HISTORICO.md` — reglas y
-  despliegue de Incidentes.
+- `docs/INCIDENTES_*.md` y `docs/HANDOFF_INCIDENTES_HISTORICO.md` — preguntas
+  abiertas, diseño y referencia técnica de Incidentes; el estado vigente está en
+  `DASHBOARD.md` §3bis.
 - `docs/PRODUCTIVIDAD.md` — decisiones y encendido de Productividad.
-- `sql/docs/` — propuestas, preguntas abiertas y cutover de base de datos. Que
-  un documento esté ahí **no** significa que se haya aprobado o ejecutado.
+- `sql/docs/` — propuestas de diseño (ya implementadas salvo que su encabezado
+  diga otra cosa), preguntas abiertas y el cutover de Admin, que sigue abierto.
+  Qué está ejecutado lo dice `DASHBOARD.md` §4, no estos documentos.
 
 En el repositorio de integración: `AUTENTICACION.md`, `CORREO_BACKLOG.md` y
 `CORREO_QA.md`.
@@ -312,7 +317,7 @@ Los archivos locales y configuraciones sensibles están excluidos mediante
 ├── sql/                   (migraciones numeradas NN_*.sql y sus _rollback)
 │   ├── diag/              (diagnósticos de solo lectura que se corren en la VM)
 │   ├── fixes/             (correcciones sueltas fuera de la numeración)
-│   └── docs/              (propuestas y cutover de BD)
+│   └── docs/              (diseño, preguntas abiertas y cutover de BD)
 ├── tools/                 (pruebas y utilidades; no se despliega)
 ├── Web.config.ejemplo
 ├── README.md
