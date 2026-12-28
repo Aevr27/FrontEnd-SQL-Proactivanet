@@ -686,7 +686,7 @@ public static class IncidentesHttp
         var json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
         try
         {
-            r.Write(json.Serialize(trabajo()));
+            CompresionRespuesta.EscribirJson(context, json.Serialize(trabajo()));
         }
         catch (IncidentesError ex)
         {

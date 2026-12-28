@@ -127,7 +127,7 @@ public class Concentracion : ManejadorConsulta
         var cuerpo = json.Serialize(salida);
         medicion.Anotar("json", reloj.Elapsed, null);
         context.Response.AppendHeader("Server-Timing", medicion.ServerTiming());
-        context.Response.Write(cuerpo);
+        CompresionRespuesta.EscribirJson(context, cuerpo);
     }
 
     private static Dictionary<string, object> Salida(ConcentracionResultado r, Dictionary<string, object> cambios,

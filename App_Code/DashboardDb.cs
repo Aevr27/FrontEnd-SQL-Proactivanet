@@ -301,7 +301,7 @@ public static class DashboardHandler
         try
         {
             var salida = trabajo();
-            context.Response.Write(new JavaScriptSerializer().Serialize(salida));
+            CompresionRespuesta.EscribirJson(context, new JavaScriptSerializer().Serialize(salida));
         }
         catch (Exception ex)
         {

@@ -142,7 +142,7 @@ public static class DiagnosticoTiemposSmoke
         var exp = leer("handlers/experiencia.ashx");
         var iSer = exp.IndexOf("diag.Serializar(serializador, salida)", StringComparison.Ordinal);
         var iPon = exp.IndexOf("diag.Poner(context.Response)", StringComparison.Ordinal);
-        var iWri = exp.IndexOf("context.Response.Write(cuerpo)", StringComparison.Ordinal);
+        var iWri = exp.IndexOf("CompresionRespuesta.EscribirJson(context, cuerpo)", StringComparison.Ordinal);
         Check("W1 experiencia.ashx: serializa por la clase y pone el encabezado antes de escribir", true,
             iSer > 0 && iPon > iSer && iWri > iPon);
         Check("W2 experiencia.ashx: la compuerta es la llave + ?diag", true,

@@ -1,6 +1,6 @@
-// gzip de las respuestas JSON grandes, hecho por la aplicacion. Lo usan
-// analisis.ashx (de donde sale), admin_iniciativas_registro.ashx y
-// admin_iniciativas_catalogos.ashx.
+// gzip de las respuestas JSON, hecho por la aplicacion. Pasan por aqui las
+// envolturas comunes (DashboardHandler, IncidentesHttp, ProductividadHttp) y
+// las consultas que escriben su propio JSON.
 //
 // POR QUE AQUI Y NO EN IIS
 // ------------------------

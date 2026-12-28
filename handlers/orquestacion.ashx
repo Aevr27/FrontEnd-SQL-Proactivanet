@@ -40,7 +40,7 @@ public class OrquestacionHandler : ManejadorConsulta
     protected override void Atender(HttpContext context, JavaScriptSerializer json)
     {
         var detalle = context.Request.QueryString["detalle"] == "1";
-        context.Response.Write(json.Serialize(detalle
+        CompresionRespuesta.EscribirJson(context, json.Serialize(detalle
             ? OrquestacionQueries.Detalle()
             : OrquestacionQueries.Construir()));
     }

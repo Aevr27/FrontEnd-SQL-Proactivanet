@@ -37,6 +37,6 @@ public class EfectividadHandler : ManejadorConsulta
 
     protected override void Atender(HttpContext context, JavaScriptSerializer json)
     {
-        context.Response.Write(json.Serialize(EfectividadQueries.Construir()));
+        CompresionRespuesta.EscribirJson(context, json.Serialize(EfectividadQueries.Construir()));
     }
 }

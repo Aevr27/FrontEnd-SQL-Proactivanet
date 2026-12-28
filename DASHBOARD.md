@@ -40,12 +40,10 @@ Cada carpeta de módulo sigue funcionando también como página suelta (`backlog
 
 ### Velocidad de carga y ajustes visuales
 
-Revisión del 2026-12-28. **Pendiente de implementar** (hoy el código todavía no lo hace):
-
-- **Respuestas comprimidas:** hoy solo Análisis, Reasignaciones y el registro y catálogos de Iniciativas mandan su JSON con gzip. Se extiende a las demás consultas por `CompresionRespuesta.EscribirJson`. Referencia: el respaldo de Experiencia (`experiencia.mock.json`) baja de 1.64 MB a 0.27 MB. El tiempo ganado en la VM no está medido.
-- **Montaje de pestañas:** `moduloEmbebido()` pide hoja, HTML y script uno tras otro, y baja todo entero en cada visita. Pasará a pedirlos a la vez y a revalidar (304 si no cambiaron).
-- **Experiencia:** en ventanas de unos 1024 px o menos, la tabla «Detalle por categoría» se sale de la página. Las tablas de los paneles tendrán su propio desplazamiento horizontal.
-- **SLA › Personas con más tickets resueltos:** el periodo y el total se enciman en un mismo renglón; irán en dos.
+- **Respuestas comprimidas:** las consultas mandan su JSON con gzip si el navegador lo acepta (`CompresionRespuesta.EscribirJson`; menos de 1 KB va sin comprimir). Un handler nuevo que escriba su propio JSON debe usarlo también. Referencia: el respaldo de Experiencia (`experiencia.mock.json`) baja de 1.64 MB a 0.27 MB. El tiempo ganado en la VM no está medido.
+- **Montaje de pestañas:** `moduloEmbebido()` pide hoja, HTML y script a la vez y los revalida en cada carga de la página (304 si no cambiaron); un despliegue nuevo se ve sin forzar la recarga.
+- **Experiencia:** las tablas de los paneles tienen su propio desplazamiento horizontal; en ventanas angostas no ensanchan la página.
+- **SLA › Personas con más tickets resueltos:** el periodo va en su propio renglón, arriba del total.
 
 ### Agregar un handler o una pestaña
 
