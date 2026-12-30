@@ -75,7 +75,7 @@ th:not([aria-sort="none"]) .rea-orden span { opacity: 1; }
 /* ---- Modal ---- */
 .rea-modal {
   margin: auto;   /* el reset de dashboard.css quita el centrado nativo */
-  width: min(1300px, 88vw); min-height: min(600px, calc(100vh - 24px)); max-width: none; max-height: calc(100vh - 24px); padding: 0; overflow: hidden;
+  width: 96vw; height: calc(100vh - 24px); max-width: none; max-height: none; padding: 0; overflow: hidden;
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lg);
   color: var(--ink); background: var(--card);
 }
@@ -115,7 +115,7 @@ th:not([aria-sort="none"]) .rea-orden span { opacity: 1; }
 .rea-m-pista { color: var(--muted); font-size: 12.5px; }
 .rea-m-pista[hidden] { display: none; }
 
-.rea-datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 20px; margin: 0; padding: 4px 12px 12px; }
+.rea-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 20px; margin: 0; padding: 4px 12px 12px; }
 .rea-datos dt { font-size: 11px; font-weight: 700; color: var(--muted); }
 .rea-datos dd { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
 
@@ -182,13 +182,25 @@ th:not([aria-sort="none"]) .rea-orden span { opacity: 1; }
 .rea-mov-detalle[hidden] { display: none; }
 .rea-mov-detalle h4 { margin: 0; padding: 10px 12px 6px; font-size: 13.5px; }
 
+@media (min-width: 1400px) {
+  .rea-m-id h3 { font-size: 20px; }
+  .rea-m-linea, .rea-m-plegable summary, .rea-m-texto, .rea-m-resumen, .rea-mov-detalle h4 { font-size: 15px; }
+  .rea-m-hist h3 { font-size: 17px; }
+  .rea-m-pista, .rea-m-cuerpo .rea-datos dt { font-size: 13px; }
+  .rea-m-cuerpo .rea-datos dd { font-size: 15px; }
+  .rea-mov { width: 284px; }
+  .rea-mov-btn { padding: 16px; gap: 12px; font-size: 15.5px; }
+  .rea-mov-orden { font-size: 18px; }
+  .rea-mov-fecha { font-size: 14px; }
+  .rea-mov-tipo, .rea-regreso, .rea-mov-extremo small { font-size: 13.5px; }
+}
 @media (max-width: 1000px) {
   .rea-modal { width: calc(100vw - 32px); }
   .rea-m-cab { padding-inline: 18px; }
   .rea-m-cuerpo { padding: 0 18px 18px; }
 }
 @media (max-width: 700px) {
-  .rea-modal { width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+  .rea-modal { width: calc(100vw - 16px); height: calc(100vh - 16px); }
   .rea-m-cab { padding-inline: 14px; }
   .rea-m-cuerpo { padding: 0 14px 14px; }
   .rea-m-textos { grid-template-columns: minmax(0, 1fr); gap: 8px; }

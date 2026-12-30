@@ -280,7 +280,7 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
   var anchos = res.pop();
   Check('tamaños: nada desborda ni queda fuera (2, 10 y 80 movimientos, textos largos, sin datos)', [[], [], [], [], []], anchos.map(function (r) { return r.fallas; }));
   var cinco = function (v) { return [v, v, v, v, v]; }, de = function (k) { return anchos.map(function (r) { return r[k]; }); };
-  Check('tamaños: ancho del modal', [1300, 1202, 901, 736, 374], de('modal'));
+  Check('tamaños: ancho del modal', [1843, 1311, 983, 736, 374], de('modal'));
   Check('carril: con 10 movimientos hay pista y solo se puede avanzar', cinco([false, true, false]), de('inicio'));
   Check('carril: la flecha avanza (en telefono no se ve, pero funciona)', cinco(true), de('avanza'));
   Check('carril: al final solo se puede retroceder', cinco([false, true]), de('fin'));
