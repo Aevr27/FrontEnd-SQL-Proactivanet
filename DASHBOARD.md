@@ -43,7 +43,7 @@ Cada carpeta de módulo sigue funcionando también como página suelta (`backlog
 - **Respuestas comprimidas:** las consultas mandan su JSON con gzip si el navegador lo acepta (`CompresionRespuesta.EscribirJson`; menos de 1 KB va sin comprimir). Un handler nuevo que escriba su propio JSON debe usarlo también. Referencia: el respaldo de Experiencia (`experiencia.mock.json`) baja de 1.64 MB a 0.27 MB. El tiempo ganado en la VM no está medido.
 - **Montaje de pestañas:** `moduloEmbebido()` pide hoja, HTML y script a la vez y los revalida en cada carga de la página (304 si no cambiaron); un despliegue nuevo se ve sin forzar la recarga.
 - **Experiencia:** las tablas de los paneles tienen su propio desplazamiento horizontal; en ventanas angostas no ensanchan la página.
-- **SLA › Personas con más tickets resueltos:** el periodo va en su propio renglón, arriba del total.
+- **SLA › Personas con más tickets resueltos:** usa el mismo rango de fechas que el resto del tablero (o el SLOT) y lo escribe en su propio renglón, arriba del total. No lo mueven Técnicos ni los filtros por clic.
 
 ### Agregar un handler o una pestaña
 

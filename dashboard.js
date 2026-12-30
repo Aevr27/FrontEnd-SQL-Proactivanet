@@ -1005,39 +1005,11 @@ const TableroSla = (function () {
     return p;
   }
 
-  // Mismo rango de fechas, pero sin el filtro de Tecnicos: es lo que alimenta
-  // el ranking de personas con mas tickets cerrados.
+  // Lo que pide el ranking de personas: el rango y los filtros del tablero,
+  // sin el de Tecnicos (un top 10 acotado a los elegidos no es un top 10).
   function paramsSoloGrupos() {
     const p = paramsFiltros();
     p.delete('tecnicos');
-    return p;
-  }
-
-  // Ventana fija del ranking de personas: los ultimos 7 dias COMPLETOS, sin
-  // contar hoy. Hoy va a medias (el dia sigue corriendo), asi que incluirlo
-  // hunde el conteo de cerrados y el orden del ranking cambia segun la hora a
-  // la que se abra el tablero.
-  const DIAS_RANKING = 7;
-
-  function rangoRanking() {
-    // Con SLOT aplicado el ranking usa el periodo seleccionado, para que el
-    // numero signifique lo mismo en la grafica y en la tabla: del inicio del
-    // SLOT mas antiguo (N) al final del SLOT 0, que es ayer.
-    if (enModoSlot()) return rangoSlots(slotsAplicados);
-    const fin = new Date();
-    fin.setDate(fin.getDate() - 1);          // ayer: ultimo dia completo
-    const inicio = new Date(fin);
-    inicio.setDate(inicio.getDate() - (DIAS_RANKING - 1));
-    return { inicio: formatoFecha(inicio), fin: formatoFecha(fin) };
-  }
-
-  // El ranking NO sigue el rango de fechas del tablero: usa su propia ventana
-  // (rangoRanking) y solo hereda el filtro de Grupos.
-  function paramsRankingCerrados() {
-    const p = paramsSoloGrupos();
-    const r = rangoRanking();
-    p.set('fecha_inicio', r.inicio);
-    p.set('fecha_fin', r.fin);
     return p;
   }
 
@@ -1045,8 +1017,7 @@ const TableroSla = (function () {
   // El SLOT numera periodos rodantes hacia atras, y el numero crece cuanto
   // mas viejo es el periodo. Se cuentan desde AYER -el ultimo dia completo-,
   // no desde hoy: hoy va a medias (el dia sigue corriendo) y su valor no es
-  // comparable con el de un dia cerrado. Es la misma razon por la que el
-  // ranking lleva desde siempre su ventana solo hasta ayer.
+  // comparable con el de un dia cerrado.
   //
   //   SLOT 0 = ayer-30 .. ayer          (dias 1..31 atras desde hoy)
   //   SLOT 1 = ayer-60 .. ayer-31       (dias 32..61)
@@ -1094,8 +1065,8 @@ const TableroSla = (function () {
   }
 
   // Periodo ACUMULADO de N SLOTs: del inicio del SLOT N al fin del SLOT 0
-  // (ayer). Es lo que se escribe en las fechas al aplicar, lo que calienta la
-  // cache y lo que mide el ranking: un solo sitio para que no se desincronicen.
+  // (ayer). Es lo que se escribe en las fechas al aplicar y lo que calienta la
+  // cache: un solo sitio para que no se desincronicen.
   function rangoSlots(n) {
     return { inicio: slotRango(n).inicio, fin: slotRango(0).fin };
   }
@@ -2593,20 +2564,14 @@ const TableroSla = (function () {
     return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '');
   }
 
-  // Periodo activo del ranking, visible junto a la tabla: deja claro que esta
-  // tabla no responde al rango de fechas de los filtros de arriba.
+  // Periodo del ranking: el de las fechas del tablero. Con una fecha borrada el
+  // servidor pone la suya, y kpis.meta dice cual uso.
   function periodoRanking() {
-    const r = rangoRanking();
-    // El encabezado se decide por el modo. Antes miraba un `r.slots` que
-    // rangoRanking dejo de devolver cuando el SLOT paso a fijar el rango del
-    // tablero: siempre venia vacio, asi que la tabla decia "ultimos 7 dias
-    // completos" mientras contaba los 60 dias de dos SLOTs. Es el mismo texto
-    // que el pie de la tendencia, para que no haya dos formas de nombrar el
-    // mismo periodo.
-    const cab = enModoSlot()
-      ? `Periodo: ${resumenSlots(slotsAplicados)}`
-      : `Periodo: últimos ${DIAS_RANKING} días completos`;
-    return `${cab} · ${fechaLarga(r.inicio)} → ${fechaLarga(r.fin)}`;
+    const meta = (datos && datos.kpis && datos.kpis.meta) || {};
+    const inicio = document.getElementById('f-inicio').value || meta.periodoInicio;
+    const fin = document.getElementById('f-fin').value || meta.periodoFin;
+    const slot = enModoSlot() ? `${resumenSlots(slotsAplicados)} · ` : '';
+    return `Periodo: ${slot}${fechaLarga(inicio)} → ${fechaLarga(fin)}`;
   }
 
   function descripcionTopCerrados(totalCerrados, personas, mostradas) {
@@ -2640,7 +2605,7 @@ const TableroSla = (function () {
 
     if (!ranking.length) {
       cont.innerHTML = `<div class="vacio">Sin tickets resueltos en ${
-        enModoSlot() ? 'los SLOT seleccionados' : `los ultimos ${DIAS_RANKING} dias completos`
+        enModoSlot() ? 'los SLOT seleccionados' : 'el rango de fechas'
       } para estos grupos.</div>`;
       cap.innerHTML = descripcionTopCerrados(0, 0, 0);
       return;
@@ -3573,8 +3538,7 @@ const TableroSla = (function () {
   /* Un SLOT: las mismas peticiones de cargarTodo() menos `detalle` -que no se
      cachea y ademas se trocea-, en paralelo como alli. Se conserva el
      deduplicado de productividad comparando las querystrings REALES, igual
-     que arriba: en modo SLOT el ranking mide el mismo periodo, asi que sin
-     tecnicos seleccionados las dos salen identicas y se comparte la promesa. */
+     que en cargarTodo(). */
   async function calentarSlot(k) {
     const qs = conRangoDeSlot(paramsFiltros(), k).toString();
     const qsGrupos = conRangoDeSlot(paramsSoloGrupos(), k).toString();
@@ -3661,7 +3625,7 @@ const TableroSla = (function () {
     if (fondo) purgarCacheSla();
     else estadoCargando('estado-carga');
     const qs = paramsFiltros().toString();
-    const qsGrupos = paramsRankingCerrados().toString();
+    const qsGrupos = paramsSoloGrupos().toString();
 
     /* El cruce va APARTE del allSettled de abajo, con su propio manejo de
        error: depende de dbo.usp_Dash_CargaCombinada, que un servidor que
@@ -3695,16 +3659,12 @@ const TableroSla = (function () {
     ).catch(e => console.error(e));
 
     /* El ranking de personas (topCerrados) pide el MISMO productividad.ashx
-       que la grafica, solo que con su propio rango y sin el filtro de
-       tecnicos. En modo SLOT los dos rangos coinciden -rangoRanking() con
-       SLOT devuelve justo el rango del tablero-, asi que sin tecnicos
-       seleccionados las dos querystrings salen identicas y se pedia dos
-       veces la consulta mas cara del tablero.
+       que la grafica, solo que sin el filtro de tecnicos. Sin tecnicos
+       seleccionados las dos querystrings salen identicas, y pedirlas por
+       separado repetiria la consulta mas cara del tablero.
 
-       La comparacion es entre las querystrings REALES, no contra
-       enModoSlot(): si manana cambia rangoRanking() o el reparto de
-       filtros, esto sigue siendo correcto solo. Cuando difieren se hacen
-       las dos peticiones de siempre.
+       La comparacion es entre las querystrings REALES: si manana cambia el
+       reparto de filtros, esto sigue siendo correcto solo.
 
        Las dos ramas comparten el MISMO array. Es seguro: renderProductividad
        copia con slice+map antes de tocar nada y renderTopCerrados ordena el
