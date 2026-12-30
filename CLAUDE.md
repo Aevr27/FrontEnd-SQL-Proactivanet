@@ -79,8 +79,9 @@ Distinguir comportamiento implementado de comportamiento propuesto. Nunca
 inventar esquema, comportamiento de API ni reglas de negocio; lo no verificado
 se marca como no verificado.
 
-**Proporcionalidad:** la documentación crece con la complejidad y el riesgo. No
-hay proporción mínima de comentarios ni meta de reducción.
+**Proporcionalidad:** la documentación crece con la complejidad y el riesgo, y va
+lo más resumida posible sin perder información crucial (advertencias, pasos
+obligatorios, límites, lo no verificado). No hay proporción mínima de comentarios.
 
 **Pruebas:** si una prueba demuestra el comportamiento, preferirla a un
 comentario largo. En pruebas, comentar sólo por qué importa un escenario inusual.

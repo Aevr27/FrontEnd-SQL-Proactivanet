@@ -130,7 +130,8 @@ function sonda() {
         R.modal = [$('modal').open, txt($('m-titulo')), txt(c.querySelector('h3')), qa('.rea-m-id .pill').map(txt), qa('.rea-m-linea').map(txt), txt(c.querySelector('.rea-m-resumen'))];
         R.escape = [c.querySelectorAll('script, img, b').length, txt(c.querySelector('.rea-m-texto')), window.__xss === undefined];
         R.fechas = qa('.rea-m-plegable .rea-datos dd').map(txt);
-        R.movs = qa('.rea-mov').map(function (m) { return m.className.replace('rea-mov rea-mov-', '') + '|' + txt(m.querySelector('.rea-mov-tipo')) + '|' + !!m.querySelector('.rea-regreso'); });
+        R.movs = qa('.rea-mov').map(function (m, i) { var d = qa('.rea-mov-detalle')[i]; return m.className.replace('rea-mov rea-mov-', '') + '|' + txt(d.querySelector('.rea-mov-tipo')) + '|' + !!d.querySelector('.rea-regreso') + '|' + !!m.querySelector('.rea-mov-marca'); });
+        R.circulo = [txt(qa('.rea-mov-btn')[4]), qa('.rea-mov-btn')[4].title, qa('.rea-leyenda > span').map(txt)];
         var mb = qa('.rea-mov-btn'); mb[1].click(); mb[4].click();
         R.unoAbierto = [mb.map(function (x) { return x.getAttribute('aria-expanded'); }).join(), qa('.rea-mov-detalle').filter(function (d) { return !d.hidden; }).length];
         R.detalleMov = qa('.rea-mov-detalle')[4].querySelectorAll('dd').length + '|' + txt(qa('.rea-mov-detalle')[4].querySelector('dd'));
@@ -145,7 +146,7 @@ function sonda() {
         c.querySelector('[data-reintentar]').click(); await hasta(function () { return c.querySelector('.rea-mov'); });
         R.reintento = c.querySelectorAll('.rea-mov').length; await cerrar();
         // Regresos que no cuadran.
-        await abrir(3); R.sinMarcas = [c.querySelectorAll('.rea-regreso').length, !!c.querySelector('.rea-aviso'), txt(c.querySelector('.rea-m-resumen'))]; await cerrar();
+        await abrir(3); R.sinMarcas = [c.querySelectorAll('.rea-regreso, .rea-mov-marca').length, !!c.querySelector('.rea-aviso'), txt(c.querySelector('.rea-m-resumen'))]; await cerrar();
         // Respuesta vieja: se cierra el 4 antes de que llegue y se abre el 1.
         boton('INC 2026-000004').click(); R.cargando = txt(c.querySelector('[role=status]')); await cerrar();
         await abrir(1); await espera(500); R.vieja = txt(c.querySelector('h3')).slice(0, 15); await cerrar();
@@ -198,15 +199,81 @@ function sonda() {
   })();
 }
 
+// El modal a varios tamaños de ventana: un iframe por tamaño, porque las media
+// queries y vw/vh responden a el. Ticket 1 = 2 movimientos, 2 = 10, 3 = 80 y
+// textos largos, 4 = sin datos opcionales.
+function sondaAnchos() {
+  var R = [], espera = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+  var LARGO = Array(120).join('texto largo de prueba ') + Array(300).join('x');
+  function detalle(D, n) {
+    var d = JSON.parse(JSON.stringify(D)), base = d.movimientos, total = [0, 2, 10, 80, 1][n];
+    d.movimientos = Array.from({ length: total }, function (_, i) { var m = JSON.parse(JSON.stringify(base[i % 5])); m.Orden = i + 1; return m; });
+    if (n === 3) {
+      d.ticket.Titulo = d.ticket.Descripcion = d.ticket.SolucionUsuario = d.ticket.Categoria = LARGO;
+      d.movimientos[1].GrupoOrigen = d.movimientos[1].GrupoDestino = Array(12).join('GRUPO_SIN_ESPACIOS');
+    }
+    if (n === 4) { d.ticket = { CodigoTicket: 'INC' }; d.resumen = null; d.movimientos = [{ Clase: 'otro' }]; }
+    return d;
+  }
+  (async function () {
+    for (var tam of [[1920, 1080], [1366, 768], [1024, 768], [768, 1024], [390, 844]]) {
+      var f = document.createElement('iframe');
+      f.style.cssText = 'border:0;width:' + tam[0] + 'px;height:' + tam[1] + 'px'; f.src = '__banco_anchos.html';
+      document.body.appendChild(f);
+      for (var t = 0; t < 250 && !(f.contentDocument && f.contentDocument.querySelector('.rea-ticket')); t++) await espera(20);
+      var w = f.contentWindow, doc = f.contentDocument, fetchBase = w.fetch, r = { tam: tam.join('x'), fallas: [] };
+      w.fetch = function (u) {
+        var n = Number((/detalle.*(\d)$/.exec(String(u)) || [])[1]);
+        if (!n) return fetchBase.apply(w, arguments);
+        return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(JSON.stringify(detalle(w.__D, n))); } });
+      };
+      for (var n = 1; n <= 4; n++) {
+        doc.querySelectorAll('.rea-ticket')[n - 1].click();
+        for (t = 0; t < 100 && !doc.querySelector('.rea-mov'); t++) await espera(20);
+        var modal = doc.getElementById('rea-modal'), c = doc.getElementById('rea-m-cuerpo'), caja = modal.getBoundingClientRect();
+        doc.querySelectorAll('.rea-m-plegable').forEach(function (p) { p.open = true; });
+        var movs = doc.querySelectorAll('.rea-mov-btn'); movs[movs.length - 1].click();
+        [modal, c].concat(Array.from(c.querySelectorAll('*'))).forEach(function (el) {
+          // La marca de regreso sobresale del circulo a proposito.
+          if (!el.matches('.rea-mov-nodo') && el.scrollWidth > el.clientWidth + 1 && el.clientWidth) r.fallas.push(n + ':desborda ' + (el.className || el.tagName));
+        });
+        var ultimo = doc.getElementById(movs[movs.length - 1].getAttribute('aria-controls'));
+        ultimo.scrollIntoView({ block: 'end' }); caja = modal.getBoundingClientRect();
+        if (ultimo.hidden || ultimo.getBoundingClientRect().bottom > caja.bottom + 1) r.fallas.push(n + ':ultimo detalle fuera de vista');
+        if (caja.left < 0 || caja.top < 0 || caja.right > tam[0] || caja.bottom > tam[1]) r.fallas.push(n + ':modal fuera de la ventana');
+        if (n === 2) {
+          r.modal = Math.round(caja.width);
+          var p = doc.querySelectorAll('.rea-m-textos > .rea-m-plegable');
+          r.dosColumnas = Math.abs(p[0].getBoundingClientRect().top - p[1].getBoundingClientRect().top) < 1;
+          var filas = {}; movs.forEach(function (m) { filas[Math.round(m.getBoundingClientRect().top)] = 1; });
+          r.filas = Object.keys(filas).length;
+        }
+        modal.close(); await espera(40);
+      }
+      R.push(r); f.remove();
+    }
+    var pre = document.createElement('pre'); pre.id = '__res'; pre.textContent = JSON.stringify(R); document.body.appendChild(pre);
+  })().catch(function (e) { var pre = document.createElement('pre'); pre.id = '__res'; pre.textContent = JSON.stringify([{ fallas: [String(e.stack)] }]); document.body.appendChild(pre); });
+}
+
 var U = '/reasignaciones/__banco.html', paginas = {};
+paginas['/reasignaciones/__banco_anchos.html'] = Banco.pagina('reasignaciones/reasignaciones.html', 'reasignaciones.js',
+  STUB.replace('real = window.fetch;', 'real = window.fetch; window.__D = D;'), function () {});
+paginas['/reasignaciones/__anchos.html'] = '<!DOCTYPE html><meta charset="utf-8"><body><script>(' + sondaAnchos + ')();</script></body>';
 paginas[U] = Banco.pagina('reasignaciones/reasignaciones.html', 'reasignaciones.js', STUB, sonda);
 paginas['/__banco_dash.html'] = Banco.pagina('dashboard.html', 'dashboard.js', STUB, sonda);
 module.exports = { BASE: BASE, DETALLE: DETALLE, STUB: STUB, paginas: paginas };
 if (require.main !== module) return;
 
-Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#reasignaciones'], 60000).then(function (res) {
+Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#reasignaciones', '/reasignaciones/__anchos.html'], 60000).then(function (res) {
   if (res.some(function (r) { return !r; })) { console.log('FAIL  la sonda no devolvio resultado: ' + res.map(Boolean)); process.exit(1); }
   var o = res[0], f = res[1], v = res[2], d = res[3], P1 = '1–25 de 60 tickets · página 1 de 3';
+  var anchos = res.pop();
+  Check('tamaños: nada desborda ni queda fuera (2, 10 y 80 movimientos, textos largos, sin datos)', [[], [], [], [], []], anchos.map(function (r) { return r.fallas; }));
+  var de = function (k) { return anchos.map(function (r) { return r[k]; }); };
+  Check('tamaños: ancho del modal', [1843, 1311, 983, 736, 374], de('modal'));
+  Check('tamaños: 10 circulos en un renglon; en telefono pasan a varios', [1, 1, 1, 2, 3], de('filas'));
+  Check('tamaños: descripcion y solucion lado a lado salvo en telefono', [true, true, true, true, false], anchos.map(function (r) { return r.dosColumnas; }));
   res.forEach(function (r, i) { Check('pagina ' + (i + 1) + ': sin excepciones ni errores de JavaScript', [undefined, []], [r.excepcion, r.errores]); });
 
   Check('KPI', ['50.00 %', '30 de 60 con historial completo'], o.kpi);
@@ -226,8 +293,10 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
     ['Categoría: /Redes', 'Grupo inicial → grupo final: Soporte AMS → Soporte RETO'], '5 movimientos · 3 cambios de grupo · 1 regreso'], o.modal);
   Check('modal: descripcion y solucion como texto', [0, '<script>window.__xss=1</script>\nlinea 2', true], o.escape);
   Check('modal: fechas, NULL como guion', ['07/12/2026 09:00', '—', '14/12/2026 18:00', '—'], o.fechas);
-  Check('modal: tipos distinguidos y regreso marcado', ['inicial|Asignación inicial|false', 'grupo|Reasignación de grupo|false', 'tecnico|Reasignación de técnico|false',
-    'escalamiento|Escalamiento|false', 'grupo|Reasignación de grupo|true'], o.movs);
+  Check('modal: tipos distinguidos y regreso marcado', ['inicial|Asignación inicial|false|false', 'grupo|Reasignación de grupo|false|false', 'tecnico|Reasignación de técnico|false|false',
+    'escalamiento|Escalamiento|false|false', 'grupo|Reasignación de grupo|true|true'], o.movs);
+  Check('modal: el circulo lleva numero y fecha; tipo y ruta en title y leyenda', ['05↩07/12/2026 15:00', 'Reasignación de grupo: Campo → Soporte RETO (regreso)',
+    ['Asignación inicial', 'Reasignación de grupo', 'Reasignación de técnico', 'Escalamiento', '↩Regreso']], o.circulo);
   Check('modal: un solo movimiento abierto', ['false,false,false,false,true', 1], o.unoAbierto);
   Check('modal: detalle del movimiento; segundo clic lo cierra', ['6|M. Mendoza', 0], [o.detalleMov, o.todosCerrados]);
   Check('modal: desplazamiento interno, dentro de la ventana', ['auto', true], o.desborde);

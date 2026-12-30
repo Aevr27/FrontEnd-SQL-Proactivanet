@@ -211,7 +211,8 @@
       orden: numero(m.Orden) === null ? NULO : ('0' + m.Orden).slice(-Math.max(2, String(m.Orden).length)),
       fecha: fechaHora(m.FechaEvento),
       tipo: TIPOS[m.Clase] || oGuion(m.TipoCambio),
-      ruta: m.Clase === 'inicial' ? oGuion(destino) : oGuion(origen) + ' → ' + oGuion(destino),
+      origen: oGuion(origen),
+      destino: oGuion(destino),
       regreso: m.EsRegreso === true,
       detalle: [
         ['Responsable', oGuion(m.RealizadoPor)],
@@ -456,11 +457,12 @@
     $('m-cuerpo').innerHTML =
       '<div class="rea-m-id"><h3>' + esc(oGuion(t.CodigoTicket) + (titulo ? ' · ' + titulo : '')) + '</h3>' +
         '<span class="pill neutro">' + esc(oGuion(t.Estado)) + '</span>' + pill(t.EstadoSLA) + '</div>' +
-      linea('Categoría', oGuion(t.Categoria)) +
+      '<div class="rea-m-meta">' + linea('Categoría', oGuion(t.Categoria)) +
       // El detalle no trae el grupo inicial: es el de la fila elegida.
-      linea('Grupo inicial → grupo final', oGuion(fila.GrupoInicial) + ' → ' + oGuion(fila.GrupoFinal)) +
+      linea('Grupo inicial → grupo final', oGuion(fila.GrupoInicial) + ' → ' + oGuion(fila.GrupoFinal)) + '</div>' +
+      '<div class="rea-m-textos">' +
       plegable('Descripción', '<div class="rea-m-texto">' + esc(oGuion(t.Descripcion)) + '</div>') +
-      plegable('Solución registrada', '<div class="rea-m-texto">' + esc(oGuion(t.SolucionUsuario)) + '</div>') +
+      plegable('Solución registrada', '<div class="rea-m-texto">' + esc(oGuion(t.SolucionUsuario)) + '</div>') + '</div>' +
       plegable('Fechas del ticket', datos([
         ['Registro', fechaHora(t.FechaRegistro)],
         ['Resolución estimada', fechaHora(t.FechaEstimadaResolucion)],
@@ -470,22 +472,47 @@
       '<p class="rea-m-resumen">' + esc(resumenMovimientos(d.resumen)) + '</p>' +
       (d.regresosCoinciden === false
         ? '<div class="rea-aviso">No se pudo identificar qué movimientos son regresos; el total es el registrado en la base.</div>' : '') +
-      '<h3 class="rea-m-hist">Historial de movimientos</h3>' +
-      (movimientos.length ? '<ol class="rea-linea">' + movimientos.map(htmlMovimiento).join('') + '</ol>'
+      '<div class="rea-m-hist"><h3>Historial de movimientos</h3>' +
+        (movimientos.length ? '<span class="rea-m-pista">Clic en un círculo para ver su detalle</span>' : '') + '</div>' +
+      (movimientos.length ? htmlLinea(movimientos)
         : '<div class="vacio">Este ticket no tiene movimientos cargados.</div>');
     $('m-cuerpo').scrollTop = 0;
   }
 
-  function htmlMovimiento(m, i) {
-    var v = vistaMovimiento(m);
-    return '<li class="rea-mov rea-mov-' + v.clase + '"><div class="rea-mov-caja">' +
-      '<button type="button" class="rea-mov-btn" aria-expanded="false" aria-controls="rea-mov-' + i + '">' +
-        '<span class="rea-mov-orden">' + esc(v.orden) + '</span>' +
-        '<span class="rea-mov-fecha">' + esc(v.fecha) + '</span>' +
-        '<span class="rea-mov-tipo">' + esc(v.tipo) + '</span>' +
-        '<span class="rea-mov-ruta">' + esc(v.ruta) + (v.regreso ? '<span class="rea-regreso">Regreso</span>' : '') + '</span>' +
-        '<span class="rea-mov-flecha" aria-hidden="true">▾</span></button>' +
-      '<div class="rea-mov-detalle" id="rea-mov-' + i + '" hidden>' + datos(v.detalle) + '</div></div></li>';
+  // Los detalles van fuera de la linea: abiertos usan todo el ancho del modal.
+  function htmlLinea(movimientos) {
+    var vistas = movimientos.map(vistaMovimiento);
+    return htmlLeyenda(vistas) + '<ol class="rea-linea" style="--rea-n:' + vistas.length + '">' + vistas.map(htmlMovimiento).join('') + '</ol>' +
+      vistas.map(htmlDetalle).join('');
+  }
+
+  // El circulo solo lleva color: la leyenda dice que tipo es cada uno.
+  function htmlLeyenda(vistas) {
+    var vistos = {};
+    return '<div class="rea-leyenda">' + vistas.filter(function (v) {
+      var nuevo = !vistos[v.tipo]; vistos[v.tipo] = true; return nuevo;
+    }).map(function (v) { return '<span class="rea-mov-' + v.clase + '"><i></i>' + esc(v.tipo) + '</span>'; }).join('') +
+      (vistas.some(function (v) { return v.regreso; }) ? '<span><span class="rea-mov-marca">↩</span>Regreso</span>' : '') + '</div>';
+  }
+
+  function rutaMovimiento(v) {
+    return v.clase === 'inicial' && v.origen === NULO ? v.destino : v.origen + ' → ' + v.destino;
+  }
+
+  function htmlMovimiento(v, i) {
+    var resumen = v.tipo + ': ' + rutaMovimiento(v) + (v.regreso ? ' (regreso)' : '');
+    return '<li class="rea-mov rea-mov-' + v.clase + '">' +
+      '<button type="button" class="rea-mov-btn" aria-expanded="false" aria-controls="rea-mov-' + i + '" title="' + esc(resumen) + '"' +
+        ' aria-label="' + esc('Movimiento ' + v.orden + ', ' + v.fecha + '. ' + resumen) + '">' +
+        '<span class="rea-mov-nodo">' + esc(v.orden) + (v.regreso ? '<span class="rea-mov-marca">↩</span>' : '') + '</span>' +
+        '<span class="rea-mov-fecha">' + esc(v.fecha) + '</span></button></li>';
+  }
+
+  function htmlDetalle(v, i) {
+    return '<div class="rea-mov-detalle rea-mov-' + v.clase + '" id="rea-mov-' + i + '" hidden>' +
+      '<div class="rea-mov-cab"><h4>Movimiento ' + esc(v.orden) + '</h4><span>' + esc(v.fecha) + '</span>' +
+        '<span class="rea-mov-tipo">' + esc(v.tipo) + '</span><span class="rea-mov-ruta">' + esc(rutaMovimiento(v)) + '</span>' +
+        (v.regreso ? '<span class="rea-regreso">Regreso</span>' : '') + '</div>' + datos(v.detalle) + '</div>';
   }
 
   function alternarMovimiento(boton) {
@@ -493,7 +520,9 @@
     $('m-cuerpo').querySelectorAll('.rea-mov-btn').forEach(function (b) {
       var abierto = abrir && b === boton;
       b.setAttribute('aria-expanded', String(abierto));
-      document.getElementById(b.getAttribute('aria-controls')).hidden = !abierto;
+      var detalle = document.getElementById(b.getAttribute('aria-controls'));
+      detalle.hidden = !abierto;
+      if (abierto) detalle.scrollIntoView({ block: 'nearest' });
     });
   }
 
