@@ -130,7 +130,8 @@ function sonda() {
         R.modal = [$('modal').open, txt($('m-titulo')), txt(c.querySelector('h3')), qa('.rea-m-id .pill').map(txt), qa('.rea-m-linea').map(txt), txt(c.querySelector('.rea-m-resumen'))];
         R.escape = [c.querySelectorAll('script, img, b').length, txt(c.querySelector('.rea-m-texto')), window.__xss === undefined];
         R.fechas = qa('.rea-m-plegable .rea-datos dd').map(txt);
-        R.movs = qa('.rea-mov').map(function (m) { return m.className.replace('rea-mov rea-mov-', '') + '|' + txt(m.querySelector('.rea-mov-tipo')) + '|' + !!m.querySelector('.rea-regreso'); });
+        R.movs = qa('.rea-mov').map(function (m, i) { var d = qa('.rea-mov-detalle')[i]; return m.className.replace('rea-mov rea-mov-', '') + '|' + txt(d.querySelector('.rea-mov-tipo')) + '|' + !!d.querySelector('.rea-regreso') + '|' + !!m.querySelector('.rea-mov-marca'); });
+        R.circulo = [txt(qa('.rea-mov-btn')[4]), qa('.rea-mov-btn')[4].title, qa('.rea-leyenda > span').map(txt)];
         var mb = qa('.rea-mov-btn'); mb[1].click(); mb[4].click();
         R.unoAbierto = [mb.map(function (x) { return x.getAttribute('aria-expanded'); }).join(), qa('.rea-mov-detalle').filter(function (d) { return !d.hidden; }).length];
         R.detalleMov = qa('.rea-mov-detalle')[4].querySelectorAll('dd').length + '|' + txt(qa('.rea-mov-detalle')[4].querySelector('dd'));
@@ -145,7 +146,7 @@ function sonda() {
         c.querySelector('[data-reintentar]').click(); await hasta(function () { return c.querySelector('.rea-mov'); });
         R.reintento = c.querySelectorAll('.rea-mov').length; await cerrar();
         // Regresos que no cuadran.
-        await abrir(3); R.sinMarcas = [c.querySelectorAll('.rea-regreso').length, !!c.querySelector('.rea-aviso'), txt(c.querySelector('.rea-m-resumen'))]; await cerrar();
+        await abrir(3); R.sinMarcas = [c.querySelectorAll('.rea-regreso, .rea-mov-marca').length, !!c.querySelector('.rea-aviso'), txt(c.querySelector('.rea-m-resumen'))]; await cerrar();
         // Respuesta vieja: se cierra el 4 antes de que llegue y se abre el 1.
         boton('INC 2026-000004').click(); R.cargando = txt(c.querySelector('[role=status]')); await cerrar();
         await abrir(1); await espera(500); R.vieja = txt(c.querySelector('h3')).slice(0, 15); await cerrar();
@@ -233,29 +234,19 @@ function sondaAnchos() {
         doc.querySelectorAll('.rea-m-plegable').forEach(function (p) { p.open = true; });
         var movs = doc.querySelectorAll('.rea-mov-btn'); movs[movs.length - 1].click();
         [modal, c].concat(Array.from(c.querySelectorAll('*'))).forEach(function (el) {
-          if (!el.matches('.rea-carril') && el.scrollWidth > el.clientWidth + 1 && el.clientWidth) r.fallas.push(n + ':desborda ' + (el.className || el.tagName));
+          // La marca de regreso sobresale del circulo a proposito.
+          if (!el.matches('.rea-mov-nodo') && el.scrollWidth > el.clientWidth + 1 && el.clientWidth) r.fallas.push(n + ':desborda ' + (el.className || el.tagName));
         });
         var ultimo = doc.getElementById(movs[movs.length - 1].getAttribute('aria-controls'));
         ultimo.scrollIntoView({ block: 'end' }); caja = modal.getBoundingClientRect();
         if (ultimo.hidden || ultimo.getBoundingClientRect().bottom > caja.bottom + 1) r.fallas.push(n + ':ultimo detalle fuera de vista');
         if (caja.left < 0 || caja.top < 0 || caja.right > tam[0] || caja.bottom > tam[1]) r.fallas.push(n + ':modal fuera de la ventana');
-        if (n === 1) r.pocos = doc.querySelector('.rea-m-pista').hidden;
         if (n === 2) {
           r.modal = Math.round(caja.width);
           var p = doc.querySelectorAll('.rea-m-textos > .rea-m-plegable');
           r.dosColumnas = Math.abs(p[0].getBoundingClientRect().top - p[1].getBoundingClientRect().top) < 1;
-          var carril = doc.querySelector('.rea-carril'), nav = doc.querySelectorAll('.rea-carril-btn');
-          var estado = function () { return [nav[0].disabled, nav[1].disabled]; };
-          carril.scrollLeft = 0; await espera(60); r.inicio = [doc.querySelector('.rea-m-pista').hidden].concat(estado());
-          nav[1].click(); await espera(900); r.avanza = carril.scrollLeft > 100;
-          // A mano: con el reloj virtual de Chrome el iframe no recibe cuadros ni su scroll.
-          carril.scrollLeft = 1e6; carril.dispatchEvent(new w.Event('scroll')); r.fin = estado();
-          // Arrastrar con el raton desliza y no abre la tarjeta; un clic normal si.
-          var pt = function (tipo, x) { movs[0].dispatchEvent(new w.PointerEvent(tipo, { bubbles: true, pointerType: 'mouse', button: 0, clientX: x })); };
-          var abierta = movs[0].getAttribute('aria-expanded');
-          carril.scrollLeft = 0; pt('pointerdown', 200); pt('pointermove', 120); pt('pointerup', 120); movs[0].click();
-          r.arrastre = [carril.scrollLeft, movs[0].getAttribute('aria-expanded') === abierta];
-          await espera(20); movs[0].click(); r.arrastre.push(movs[0].getAttribute('aria-expanded'));
+          var filas = {}; movs.forEach(function (m) { filas[Math.round(m.getBoundingClientRect().top)] = 1; });
+          r.filas = Object.keys(filas).length;
         }
         modal.close(); await espera(40);
       }
@@ -279,13 +270,9 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
   var o = res[0], f = res[1], v = res[2], d = res[3], P1 = '1–25 de 60 tickets · página 1 de 3';
   var anchos = res.pop();
   Check('tamaños: nada desborda ni queda fuera (2, 10 y 80 movimientos, textos largos, sin datos)', [[], [], [], [], []], anchos.map(function (r) { return r.fallas; }));
-  var cinco = function (v) { return [v, v, v, v, v]; }, de = function (k) { return anchos.map(function (r) { return r[k]; }); };
+  var de = function (k) { return anchos.map(function (r) { return r[k]; }); };
   Check('tamaños: ancho del modal', [1843, 1311, 983, 736, 374], de('modal'));
-  Check('carril: con 10 movimientos hay pista y solo se puede avanzar', cinco([false, true, false]), de('inicio'));
-  Check('carril: la flecha avanza (en telefono no se ve, pero funciona)', cinco(true), de('avanza'));
-  Check('carril: al final solo se puede retroceder', cinco([false, true]), de('fin'));
-  Check('carril: arrastrar desliza sin abrir la tarjeta; el clic la abre', cinco([80, true, 'true']), de('arrastre'));
-  Check('carril: con 2 movimientos sin pista, salvo en telefono', [true, true, true, true, false], de('pocos'));
+  Check('tamaños: 10 circulos en un renglon; en telefono pasan a varios', [1, 1, 1, 2, 3], de('filas'));
   Check('tamaños: descripcion y solucion lado a lado salvo en telefono', [true, true, true, true, false], anchos.map(function (r) { return r.dosColumnas; }));
   res.forEach(function (r, i) { Check('pagina ' + (i + 1) + ': sin excepciones ni errores de JavaScript', [undefined, []], [r.excepcion, r.errores]); });
 
@@ -306,8 +293,10 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
     ['Categoría: /Redes', 'Grupo inicial → grupo final: Soporte AMS → Soporte RETO'], '5 movimientos · 3 cambios de grupo · 1 regreso'], o.modal);
   Check('modal: descripcion y solucion como texto', [0, '<script>window.__xss=1</script>\nlinea 2', true], o.escape);
   Check('modal: fechas, NULL como guion', ['07/12/2026 09:00', '—', '14/12/2026 18:00', '—'], o.fechas);
-  Check('modal: tipos distinguidos y regreso marcado', ['inicial|Asignación inicial|false', 'grupo|Reasignación de grupo|false', 'tecnico|Reasignación de técnico|false',
-    'escalamiento|Escalamiento|false', 'grupo|Reasignación de grupo|true'], o.movs);
+  Check('modal: tipos distinguidos y regreso marcado', ['inicial|Asignación inicial|false|false', 'grupo|Reasignación de grupo|false|false', 'tecnico|Reasignación de técnico|false|false',
+    'escalamiento|Escalamiento|false|false', 'grupo|Reasignación de grupo|true|true'], o.movs);
+  Check('modal: el circulo lleva numero y fecha; tipo y ruta en title y leyenda', ['05↩07/12/2026 15:00', 'Reasignación de grupo: Campo → Soporte RETO (regreso)',
+    ['Asignación inicial', 'Reasignación de grupo', 'Reasignación de técnico', 'Escalamiento', '↩Regreso']], o.circulo);
   Check('modal: un solo movimiento abierto', ['false,false,false,false,true', 1], o.unoAbierto);
   Check('modal: detalle del movimiento; segundo clic lo cierra', ['6|M. Mendoza', 0], [o.detalleMov, o.todosCerrados]);
   Check('modal: desplazamiento interno, dentro de la ventana', ['auto', true], o.desborde);

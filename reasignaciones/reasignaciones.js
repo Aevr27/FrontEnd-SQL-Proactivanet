@@ -213,9 +213,6 @@
       tipo: TIPOS[m.Clase] || oGuion(m.TipoCambio),
       origen: oGuion(origen),
       destino: oGuion(destino),
-      // Entre tecnicos, el grupo va aparte: sin el no se sabe donde ocurrio.
-      grupoOrigen: tecnico ? texto(m.GrupoOrigen).trim() : '',
-      grupoDestino: tecnico ? texto(m.GrupoDestino).trim() : '',
       regreso: m.EsRegreso === true,
       detalle: [
         ['Responsable', oGuion(m.RealizadoPor)],
@@ -476,86 +473,46 @@
       (d.regresosCoinciden === false
         ? '<div class="rea-aviso">No se pudo identificar qué movimientos son regresos; el total es el registrado en la base.</div>' : '') +
       '<div class="rea-m-hist"><h3>Historial de movimientos</h3>' +
-        '<span class="rea-m-pista" hidden>↔ Desliza para ver los ' + entero(movimientos.length) + ' movimientos</span></div>' +
+        (movimientos.length ? '<span class="rea-m-pista">Clic en un círculo para ver su detalle</span>' : '') + '</div>' +
       (movimientos.length ? htmlLinea(movimientos)
         : '<div class="vacio">Este ticket no tiene movimientos cargados.</div>');
     $('m-cuerpo').scrollTop = 0;
-    var carril = $('m-cuerpo').querySelector('.rea-carril');
-    if (!carril) return;
-    carril.addEventListener('scroll', function () { ajustarCarril(carril); });
-    new ResizeObserver(function () { ajustarCarril(carril); }).observe(carril);
-    ajustarCarril(carril);
   }
 
-  function flechaCarril(sentido, rotulo, signo) {
-    return '<button type="button" class="rea-carril-btn" data-carril="' + sentido + '" aria-label="' + rotulo + '">' + signo + '</button>';
-  }
-
-  // Los detalles van fuera del carril: abiertos usan todo el ancho del modal.
+  // Los detalles van fuera de la linea: abiertos usan todo el ancho del modal.
   function htmlLinea(movimientos) {
     var vistas = movimientos.map(vistaMovimiento);
-    return '<div class="rea-carril-caja">' + flechaCarril(-1, 'Movimientos anteriores', '‹') +
-      '<div class="rea-carril"><ol class="rea-linea">' + vistas.map(htmlMovimiento).join('') + '</ol></div>' +
-      flechaCarril(1, 'Movimientos siguientes', '›') + '</div>' + vistas.map(htmlDetalle).join('');
+    return htmlLeyenda(vistas) + '<ol class="rea-linea" style="--rea-n:' + vistas.length + '">' + vistas.map(htmlMovimiento).join('') + '</ol>' +
+      vistas.map(htmlDetalle).join('');
   }
 
-  function extremo(nombre, grupo, flecha) {
-    return '<span class="rea-mov-extremo">' + esc(nombre) + (flecha ? ' →' : '') + (grupo ? '<small>' + esc(grupo) + '</small>' : '') + '</span>';
+  // El circulo solo lleva color: la leyenda dice que tipo es cada uno.
+  function htmlLeyenda(vistas) {
+    var vistos = {};
+    return '<div class="rea-leyenda">' + vistas.filter(function (v) {
+      var nuevo = !vistos[v.tipo]; vistos[v.tipo] = true; return nuevo;
+    }).map(function (v) { return '<span class="rea-mov-' + v.clase + '"><i></i>' + esc(v.tipo) + '</span>'; }).join('') +
+      (vistas.some(function (v) { return v.regreso; }) ? '<span><span class="rea-mov-marca">↩</span>Regreso</span>' : '') + '</div>';
+  }
+
+  function rutaMovimiento(v) {
+    return v.clase === 'inicial' && v.origen === NULO ? v.destino : v.origen + ' → ' + v.destino;
   }
 
   function htmlMovimiento(v, i) {
-    var sinOrigen = v.clase === 'inicial' && v.origen === NULO;
-    return '<li class="rea-mov rea-mov-' + v.clase + '"><span class="rea-mov-nodo" aria-hidden="true">' + esc(v.orden) + '</span>' +
-      '<button type="button" class="rea-mov-btn" aria-expanded="false" aria-controls="rea-mov-' + i + '">' +
-        '<span class="rea-mov-cab"><span class="rea-mov-orden">' + esc(v.orden) + '</span>' +
-          '<span class="rea-mov-fecha">' + esc(v.fecha) + '</span>' +
-          '<span class="rea-mov-flecha" aria-hidden="true">▾</span></span>' +
-        '<span class="rea-mov-tipo">' + esc(v.tipo) + '</span>' +
-        '<span class="rea-mov-ruta">' + (sinOrigen ? '' : extremo(v.origen, v.grupoOrigen, true)) + extremo(v.destino, v.grupoDestino) + '</span>' +
-        (v.regreso ? '<span class="rea-regreso">Regreso</span>' : '') + '</button></li>';
+    var resumen = v.tipo + ': ' + rutaMovimiento(v) + (v.regreso ? ' (regreso)' : '');
+    return '<li class="rea-mov rea-mov-' + v.clase + '">' +
+      '<button type="button" class="rea-mov-btn" aria-expanded="false" aria-controls="rea-mov-' + i + '" title="' + esc(resumen) + '"' +
+        ' aria-label="' + esc('Movimiento ' + v.orden + ', ' + v.fecha + '. ' + resumen) + '">' +
+        '<span class="rea-mov-nodo">' + esc(v.orden) + (v.regreso ? '<span class="rea-mov-marca">↩</span>' : '') + '</span>' +
+        '<span class="rea-mov-fecha">' + esc(v.fecha) + '</span></button></li>';
   }
 
   function htmlDetalle(v, i) {
     return '<div class="rea-mov-detalle rea-mov-' + v.clase + '" id="rea-mov-' + i + '" hidden>' +
-      '<h4>Movimiento ' + esc(v.orden) + ' · ' + esc(v.tipo) + '</h4>' + datos(v.detalle) + '</div>';
-  }
-
-  function ajustarCarril(carril) {
-    if (!carril.isConnected) return;   // el observador avisa una vez mas al vaciar el modal
-    var resto = carril.scrollWidth - carril.clientWidth, cabe = resto <= 1;
-    var botones = carril.parentNode.querySelectorAll('.rea-carril-btn');
-    carril.parentNode.classList.toggle('cabe', cabe);
-    $('m-cuerpo').querySelector('.rea-m-pista').hidden = cabe;
-    botones[0].disabled = carril.scrollLeft <= 1;
-    botones[1].disabled = carril.scrollLeft >= resto - 1;
-  }
-
-  function moverCarril(boton) {
-    var carril = boton.parentNode.querySelector('.rea-carril');
-    var quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    carril.scrollBy({ left: Number(boton.dataset.carril) * carril.clientWidth * .8, behavior: quieto ? 'auto' : 'smooth' });
-  }
-
-  // Con el dedo el navegador ya desliza; esto es solo para el raton.
-  var arrastrado = false;
-  function arrastrarCarril(ev) {
-    var linea = ev.target.closest('.rea-linea');
-    if (!linea || ev.pointerType !== 'mouse' || ev.button !== 0) return;
-    var carril = linea.parentNode, x = ev.clientX, inicio = carril.scrollLeft;
-    function mover(e) {
-      if (Math.abs(e.clientX - x) > 5) arrastrado = true;
-      if (arrastrado) carril.scrollLeft = inicio + x - e.clientX;
-    }
-    function soltar() {
-      document.removeEventListener('pointermove', mover);
-      document.removeEventListener('pointerup', soltar);
-      document.removeEventListener('pointercancel', soltar);
-      // El click llega despues de pointerup: hasta entonces no debe abrir la tarjeta.
-      setTimeout(function () { arrastrado = false; }, 0);
-    }
-    document.addEventListener('pointermove', mover);
-    document.addEventListener('pointerup', soltar);
-    document.addEventListener('pointercancel', soltar);
+      '<div class="rea-mov-cab"><h4>Movimiento ' + esc(v.orden) + '</h4><span>' + esc(v.fecha) + '</span>' +
+        '<span class="rea-mov-tipo">' + esc(v.tipo) + '</span><span class="rea-mov-ruta">' + esc(rutaMovimiento(v)) + '</span>' +
+        (v.regreso ? '<span class="rea-regreso">Regreso</span>' : '') + '</div>' + datos(v.detalle) + '</div>';
   }
 
   function alternarMovimiento(boton) {
@@ -750,11 +707,7 @@
     $('m-cerrar').addEventListener('click', function () { $('modal').close(); });
     $('modal').addEventListener('click', function (ev) { if (ev.target === this) this.close(); });
     $('modal').addEventListener('close', alCerrarModal);
-    $('m-cuerpo').addEventListener('pointerdown', arrastrarCarril);
     $('m-cuerpo').addEventListener('click', function (ev) {
-      if (arrastrado) return;
-      var flecha = ev.target.closest('.rea-carril-btn');
-      if (flecha) { moverCarril(flecha); return; }
       var mov = ev.target.closest('.rea-mov-btn');
       if (mov) alternarMovimiento(mov);
       else if (ev.target.closest('[data-reintentar]')) pedirDetalle();

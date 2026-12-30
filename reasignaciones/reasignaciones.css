@@ -110,89 +110,79 @@ th:not([aria-sort="none"]) .rea-orden span { opacity: 1; }
   margin: 14px 0; padding: 9px 12px; border-radius: var(--radius-sm);
   background: var(--g-50); font-size: 13.5px; font-weight: 700;
 }
-.rea-m-hist { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 20px; margin: 0 0 12px; }
+.rea-m-hist { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 20px; margin: 0 0 8px; }
 .rea-m-hist h3 { margin: 0; font-size: 15px; }
 .rea-m-pista { color: var(--muted); font-size: 12.5px; }
-.rea-m-pista[hidden] { display: none; }
 
 .rea-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 20px; margin: 0; padding: 4px 12px 12px; }
 .rea-datos dt { font-size: 11px; font-weight: 700; color: var(--muted); }
 .rea-datos dd { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
 
-/* Las flechas se ocultan sin soltar su sitio: si no, el ancho del carril
-   cambiaria al ocultarlas y podria volver a desbordar. */
-.rea-carril-caja { display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; gap: 8px; align-items: start; }
-.rea-carril-caja.cabe .rea-carril-btn { visibility: hidden; }
-.rea-carril-btn {
-  width: 32px; height: 32px; margin-top: 3px; padding: 0 0 3px; border: 1px solid var(--line); border-radius: var(--radius-sm);
-  background: #fff; color: inherit; font-size: 20px; line-height: 1; cursor: pointer;
-}
-.rea-carril-btn:hover:not(:disabled) { background: var(--g-50); }
-.rea-carril-btn:disabled { opacity: .35; cursor: default; }
-.rea-carril-btn:focus-visible { outline: none; box-shadow: var(--ring); }
-.rea-carril { overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 12px; }
-.rea-linea { display: flex; width: max-content; list-style: none; margin: 0; padding: 0; user-select: none; }
-.rea-carril-caja:not(.cabe) .rea-linea { cursor: grab; }
+.rea-leyenda { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 18px; font-size: 13px; color: var(--muted); }
+.rea-leyenda > span { display: inline-flex; align-items: center; gap: 7px; }
+.rea-leyenda i { width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--rea-tono); border-radius: 50%; background: var(--rea-fondo); }
 
-.rea-mov {
-  position: relative; box-sizing: border-box; flex: none; width: 232px; padding: 0 6px;
-  display: flex; flex-direction: column; align-items: center;
+/* Se reparten el ancho y, si no caben, siguen en otro renglon: nunca hay
+   desplazamiento horizontal. El tope evita que dos circulos queden en las orillas. */
+.rea-linea {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); row-gap: 18px;
+  max-width: calc(var(--rea-n) * 220px); list-style: none; margin: 0; padding: 0;
 }
-.rea-mov, .rea-mov-detalle { --rea-tono: var(--muted-2); --rea-fondo: var(--bg-2); }
-.rea-mov::before { content: ''; position: absolute; top: 18px; left: 0; right: 0; height: 2px; background: #8fb7dc; }
+.rea-mov { position: relative; min-width: 0; --rea-nodo: 46px; }
+.rea-mov, .rea-mov-detalle, .rea-leyenda > span { --rea-tono: var(--muted-2); --rea-fondo: var(--bg-2); }
+.rea-mov::before { content: ''; position: absolute; top: calc(var(--rea-nodo) / 2 - 1px); left: 0; right: 0; height: 2px; background: #8fb7dc; }
 .rea-mov:first-child::before { left: 50%; }
 .rea-mov:last-child::before { right: 50%; }
 .rea-mov:not(:last-child)::after {
-  content: ''; position: absolute; top: 15px; right: 3px; width: 8px; height: 8px; box-sizing: border-box;
+  content: ''; position: absolute; top: calc(var(--rea-nodo) / 2 - 4px); right: 2px; width: 8px; height: 8px; box-sizing: border-box;
   border: solid #1d6fb8; border-width: 2px 2px 0 0; transform: rotate(45deg);
 }
-.rea-mov-nodo {
-  position: relative; z-index: 1; box-sizing: border-box; min-width: 38px; height: 38px; margin-bottom: 10px; padding: 0 6px;
-  display: grid; place-items: center; border: 2px solid var(--rea-tono); border-radius: 19px;
-  background: var(--rea-fondo); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
-}
-/* El tipo siempre va escrito; el color solo ayuda a recorrer la linea. */
-.rea-mov-inicial { --rea-tono: var(--g-600); --rea-fondo: var(--g-100); }
-.rea-mov-grupo { --rea-tono: #1d6fb8; --rea-fondo: #e6f1fb; }
-.rea-mov-tecnico { --rea-tono: #6b7280; --rea-fondo: #eef0f3; }
-.rea-mov-escalamiento { --rea-tono: #d97706; --rea-fondo: #fdf3e3; }
+.rea-mov-inicial.rea-mov-inicial { --rea-tono: var(--g-600); --rea-fondo: var(--g-100); }
+.rea-mov-grupo.rea-mov-grupo { --rea-tono: #1d6fb8; --rea-fondo: #e6f1fb; }
+.rea-mov-tecnico.rea-mov-tecnico { --rea-tono: #6b7280; --rea-fondo: #eef0f3; }
+.rea-mov-escalamiento.rea-mov-escalamiento { --rea-tono: #d97706; --rea-fondo: #fdf3e3; }
 .rea-mov-btn {
-  flex: 1; box-sizing: border-box; width: 100%; padding: 11px 12px 12px; cursor: pointer; text-align: left;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 9px;
-  border: 1px solid color-mix(in srgb, var(--rea-tono) 45%, #fff); border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--rea-fondo) 35%, #fff); color: inherit; font: inherit; font-size: 13.5px;
+  position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 5px;
+  width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
 }
-.rea-mov-btn:hover { border-color: var(--rea-tono); }
-.rea-mov-btn[aria-expanded="true"] { border-color: var(--rea-tono); box-shadow: inset 0 0 0 1px var(--rea-tono); }
-.rea-mov-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.rea-mov-cab { display: flex; align-items: center; gap: 8px; width: 100%; }
-.rea-mov-orden { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.rea-mov-fecha { white-space: nowrap; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.rea-mov-nodo {
+  position: relative; box-sizing: border-box; min-width: var(--rea-nodo); height: var(--rea-nodo); padding: 0 6px;
+  display: grid; place-items: center; border: 2px solid var(--rea-tono); border-radius: calc(var(--rea-nodo) / 2);
+  background: var(--rea-fondo); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; transition: box-shadow .15s ease;
+}
+.rea-mov-btn:hover .rea-mov-nodo { box-shadow: 0 0 0 4px var(--rea-fondo); }
+.rea-mov-btn[aria-expanded="true"] .rea-mov-nodo { background: var(--rea-tono); color: #fff; box-shadow: 0 0 0 4px var(--rea-fondo); }
+.rea-mov-btn:focus-visible { outline: none; }
+.rea-mov-btn:focus-visible .rea-mov-nodo { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* Ancho de la fecha sola: la hora baja al segundo renglon. */
+.rea-mov-fecha { max-width: 80px; text-align: center; font-size: 12.5px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.rea-mov-marca {
+  display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: #991b1b; color: #fff; font-size: 11px; line-height: 1;
+}
+.rea-mov-nodo .rea-mov-marca { position: absolute; top: -6px; right: -6px; }
+.rea-mov-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px 6px; font-size: 13.5px; }
+.rea-mov-cab h4 { margin: 0; font-size: inherit; }
 .rea-mov-tipo { padding: 2px 9px; border-radius: var(--radius-pill); background: var(--rea-fondo); font-size: 12px; font-weight: 700; }
-.rea-mov-ruta { display: grid; gap: 3px; width: 100%; }
-.rea-mov-extremo { min-width: 0; overflow-wrap: anywhere; }
-.rea-mov-extremo small { display: block; color: var(--muted); font-size: 11.5px; }
+.rea-mov-ruta { min-width: 0; overflow-wrap: anywhere; }
 .rea-regreso {
   padding: 2px 9px; border-radius: var(--radius-pill);
   background: #fce9e9; color: #991b1b; font-size: 11.5px; font-weight: 700;
 }
-.rea-mov-flecha { margin-left: auto; font-size: 18px; line-height: 1; transition: transform .15s ease; }
-.rea-mov-btn[aria-expanded="true"] .rea-mov-flecha { transform: rotate(180deg); }
-.rea-mov-detalle { margin-top: 8px; border: 1px solid var(--line); border-left: 3px solid var(--rea-tono); border-radius: var(--radius-sm); }
+.rea-mov-detalle { margin-top: 18px; border: 1px solid var(--line); border-left: 3px solid var(--rea-tono); border-radius: var(--radius-sm); }
 .rea-mov-detalle[hidden] { display: none; }
-.rea-mov-detalle h4 { margin: 0; padding: 10px 12px 6px; font-size: 13.5px; }
 
 @media (min-width: 1400px) {
   .rea-m-id h3 { font-size: 20px; }
-  .rea-m-linea, .rea-m-plegable summary, .rea-m-texto, .rea-m-resumen, .rea-mov-detalle h4 { font-size: 15px; }
+  .rea-m-linea, .rea-m-plegable summary, .rea-m-texto, .rea-m-resumen, .rea-mov-cab { font-size: 15px; }
   .rea-m-hist h3 { font-size: 17px; }
-  .rea-m-pista, .rea-m-cuerpo .rea-datos dt { font-size: 13px; }
+  .rea-m-pista, .rea-leyenda, .rea-m-cuerpo .rea-datos dt { font-size: 13px; }
   .rea-m-cuerpo .rea-datos dd { font-size: 15px; }
-  .rea-mov { width: 284px; }
-  .rea-mov-btn { padding: 16px; gap: 12px; font-size: 15.5px; }
-  .rea-mov-orden { font-size: 18px; }
-  .rea-mov-fecha { font-size: 14px; }
-  .rea-mov-tipo, .rea-regreso, .rea-mov-extremo small { font-size: 13.5px; }
+  .rea-linea { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
+  .rea-mov { --rea-nodo: 60px; }
+  .rea-mov-nodo { font-size: 19px; }
+  .rea-mov-fecha { max-width: 96px; font-size: 14.5px; }
+  .rea-mov-tipo, .rea-regreso { font-size: 13.5px; }
 }
 @media (max-width: 1000px) {
   .rea-modal { width: calc(100vw - 32px); }
@@ -204,11 +194,8 @@ th:not([aria-sort="none"]) .rea-orden span { opacity: 1; }
   .rea-m-cab { padding-inline: 14px; }
   .rea-m-cuerpo { padding: 0 14px 14px; }
   .rea-m-textos { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  /* Con el dedo se desliza: las flechas solo quitarian ancho. */
-  .rea-carril-caja { grid-template-columns: minmax(0, 1fr); }
-  .rea-carril-btn { display: none; }
   .rea-campo:first-child, .rea-campo input[type="search"] { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rea-switch input, .rea-switch input::after, .rea-mov-flecha { transition: none; }
+  .rea-switch input, .rea-switch input::after, .rea-mov-nodo { transition: none; }
 }
