@@ -233,20 +233,29 @@ function sondaAnchos() {
         doc.querySelectorAll('.rea-m-plegable').forEach(function (p) { p.open = true; });
         var movs = doc.querySelectorAll('.rea-mov-btn'); movs[movs.length - 1].click();
         [modal, c].concat(Array.from(c.querySelectorAll('*'))).forEach(function (el) {
-          if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth) r.fallas.push(n + ':desborda ' + (el.className || el.tagName));
+          if (!el.matches('.rea-carril') && el.scrollWidth > el.clientWidth + 1 && el.clientWidth) r.fallas.push(n + ':desborda ' + (el.className || el.tagName));
         });
-        var ultimo = c.querySelector('.rea-mov:last-child .rea-mov-detalle');
-        ultimo.scrollIntoView({ block: 'end' });
+        var ultimo = doc.getElementById(movs[movs.length - 1].getAttribute('aria-controls'));
+        ultimo.scrollIntoView({ block: 'end' }); caja = modal.getBoundingClientRect();
         if (ultimo.hidden || ultimo.getBoundingClientRect().bottom > caja.bottom + 1) r.fallas.push(n + ':ultimo detalle fuera de vista');
         if (caja.left < 0 || caja.top < 0 || caja.right > tam[0] || caja.bottom > tam[1]) r.fallas.push(n + ':modal fuera de la ventana');
+        if (n === 1) r.pocos = doc.querySelector('.rea-m-pista').hidden;
         if (n === 2) {
-          r.modal = [Math.round(caja.width), Math.round(caja.height)];
-          var p = doc.querySelectorAll('.rea-m-textos > .rea-m-plegable'), X = function (el) { return Math.round(el.getBoundingClientRect().left); };
+          r.modal = Math.round(caja.width);
+          var p = doc.querySelectorAll('.rea-m-textos > .rea-m-plegable');
           r.dosColumnas = Math.abs(p[0].getBoundingClientRect().top - p[1].getBoundingClientRect().top) < 1;
-          var enc = doc.querySelector('.rea-mov-enc'), fila = movs[4];
-          r.alineado = w.getComputedStyle(enc).display === 'none' ? null : [
-            [0, '.rea-mov-orden'], [1, '.rea-mov-fecha'], [2, '.rea-mov-tipo'], [3, '.rea-mov-extremo'], [5, '.rea-mov-a + .rea-mov-extremo'],
-          ].every(function (x) { return Math.abs(X(enc.children[x[0]]) - X(fila.querySelector(x[1]))) <= 1; });
+          var carril = doc.querySelector('.rea-carril'), nav = doc.querySelectorAll('.rea-carril-btn');
+          var estado = function () { return [nav[0].disabled, nav[1].disabled]; };
+          carril.scrollLeft = 0; await espera(60); r.inicio = [doc.querySelector('.rea-m-pista').hidden].concat(estado());
+          nav[1].click(); await espera(900); r.avanza = carril.scrollLeft > 100;
+          // A mano: con el reloj virtual de Chrome el iframe no recibe cuadros ni su scroll.
+          carril.scrollLeft = 1e6; carril.dispatchEvent(new w.Event('scroll')); r.fin = estado();
+          // Arrastrar con el raton desliza y no abre la tarjeta; un clic normal si.
+          var pt = function (tipo, x) { movs[0].dispatchEvent(new w.PointerEvent(tipo, { bubbles: true, pointerType: 'mouse', button: 0, clientX: x })); };
+          var abierta = movs[0].getAttribute('aria-expanded');
+          carril.scrollLeft = 0; pt('pointerdown', 200); pt('pointermove', 120); pt('pointerup', 120); movs[0].click();
+          r.arrastre = [carril.scrollLeft, movs[0].getAttribute('aria-expanded') === abierta];
+          await espera(20); movs[0].click(); r.arrastre.push(movs[0].getAttribute('aria-expanded'));
         }
         modal.close(); await espera(40);
       }
@@ -270,9 +279,14 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
   var o = res[0], f = res[1], v = res[2], d = res[3], P1 = '1–25 de 60 tickets · página 1 de 3';
   var anchos = res.pop();
   Check('tamaños: nada desborda ni queda fuera (2, 10 y 80 movimientos, textos largos, sin datos)', [[], [], [], [], []], anchos.map(function (r) { return r.fallas; }));
-  Check('tamaños: ancho y alto del modal', [[1300, 1056], [1202, 744], [901, 744], [736, 1000], [374, 828]], anchos.map(function (r) { return r.modal; }));
+  var cinco = function (v) { return [v, v, v, v, v]; }, de = function (k) { return anchos.map(function (r) { return r[k]; }); };
+  Check('tamaños: ancho del modal', [1300, 1202, 901, 736, 374], de('modal'));
+  Check('carril: con 10 movimientos hay pista y solo se puede avanzar', cinco([false, true, false]), de('inicio'));
+  Check('carril: la flecha avanza (en telefono no se ve, pero funciona)', cinco(true), de('avanza'));
+  Check('carril: al final solo se puede retroceder', cinco([false, true]), de('fin'));
+  Check('carril: arrastrar desliza sin abrir la tarjeta; el clic la abre', cinco([80, true, 'true']), de('arrastre'));
+  Check('carril: con 2 movimientos sin pista, salvo en telefono', [true, true, true, true, false], de('pocos'));
   Check('tamaños: descripcion y solucion lado a lado salvo en telefono', [true, true, true, true, false], anchos.map(function (r) { return r.dosColumnas; }));
-  Check('tamaños: encabezado de columnas alineado; oculto en tableta y telefono', [true, true, true, null, null], anchos.map(function (r) { return r.alineado; }));
   res.forEach(function (r, i) { Check('pagina ' + (i + 1) + ': sin excepciones ni errores de JavaScript', [undefined, []], [r.excepcion, r.errores]); });
 
   Check('KPI', ['50.00 %', '30 de 60 con historial completo'], o.kpi);
