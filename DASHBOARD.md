@@ -255,6 +255,7 @@ Gestión de incidentes (`incidentes/`, `handlers/incidentes_*.ashx`, `App_Code/I
 - **Lista:** páginas de 100, filtros por severidad, estado, tipo, aplicación y «Registrado por» (equipo / supervisores), periodo de hasta 400 días. Las fechas del Excel se muestran como están guardadas, sin zona; las contraseñas se tapan en el servidor (`App_Code/OcultarClaves.cs`). «Descargar Excel» baja lo filtrado con las columnas de la hoja «Masivo».
 - **Edición:** concurrencia por versión (409 `Desactualizado`). «Qué se afectó» se puede cambiar; lo que se quita queda retirado, no borrado.
 - **Se reporta a Dirección:** lo marca el equipo; el resaltado amarillo de la lista lo ve todo el que entra, pero quién y cuándo solo el equipo.
+- **Notificación para Teams:** en el detalle de lo capturado, solo para `COORDINADOR` y `ADMIN`. Arma el texto (Inicio, Seguimiento, Fin o Informativo) con el detalle ya cargado; no guarda nada ni cambia el incidente. Formatos y copia al portapapeles: `assets/js/notificacion-incidentes.js`.
 - **Causa de Modo Autónomo:** se ofrece con Modo Autónomo, Sucursal Aislada y Servidor TDA; los valores salen de `crit.Causa`. Ehub y AGLSEHUBDB se suman solo con `sql/86`.
 - **Causa raíz y atribución:** componente, proveedor, minutos, transacciones, SLA y RCA del proveedor (`handlers/incidentes_causa.ashx`). Sus objetos `inc.usp_Causa_*` **no los crea ningún script de este repositorio**; si faltan, el handler responde 501 y la sección se oculta.
 

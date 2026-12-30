@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="../assets/css/datos-info.css">
   <script src="../assets/js/datos-info.js"></script>
   <script src="../assets/js/refresco-auto.js"></script>
+  <script src="../assets/js/notificacion-incidentes.js"></script>
   <link rel="stylesheet" href="../assets/css/boton.css">
   <link rel="stylesheet" href="../dashboard.css">
   <link rel="stylesheet" href="incidentes.css">
@@ -404,6 +405,34 @@
         </table>
       </div>
     </section>
+
+    <!-- Notificacion para Teams: se arma del detalle ya cargado y no guarda
+         nada. Lo que se copia es exactamente lo que dice el cuadro. -->
+    <dialog class="inc-notif" id="inc-notif" aria-labelledby="inc-notif-tit">
+      <div class="inc-cab">
+        <h3 id="inc-notif-tit">Notificación para Teams</h3>
+        <button type="button" class="btn linea chico" id="inc-notif-cerrar">Cerrar</button>
+      </div>
+      <p class="inc-notif-aviso" id="inc-notif-aviso" role="status" hidden></p>
+      <fieldset class="inc-notif-tipos" id="inc-notif-tipos">
+        <legend>Tipo de notificación <span class="inc-nota">(no cambia el estado del incidente)</span></legend>
+        <label><input type="radio" name="inc-notif-tipo" value="INICIO"> Inicio</label>
+        <label><input type="radio" name="inc-notif-tipo" value="SEGUIMIENTO"> Seguimiento</label>
+        <label><input type="radio" name="inc-notif-tipo" value="FIN"> Fin</label>
+        <label><input type="radio" name="inc-notif-tipo" value="INFORMATIVO"> Informativo</label>
+      </fieldset>
+      <div class="inc-notif-opciones">
+        <span id="inc-notif-sev"></span>
+        <label id="inc-notif-impacto-campo"><input type="checkbox" id="inc-notif-impacto"> Incluir Impacto</label>
+      </div>
+      <label class="inc-nota" for="inc-notif-texto">Se copia tal como está aquí; puedes cambiar, agregar o borrar lo que quieras.</label>
+      <textarea id="inc-notif-texto" rows="20" spellcheck="true" lang="es"></textarea>
+      <div class="inc-form-acciones">
+        <button type="button" class="btn" id="inc-notif-copiar">Copiar notificación</button>
+        <button type="button" class="btn linea" id="inc-notif-restablecer" title="Descarta lo escrito y vuelve a lo registrado">Restablecer</button>
+        <p class="inc-msg" id="inc-notif-msg" role="status"></p>
+      </div>
+    </dialog>
 
   </div>
 </div>
