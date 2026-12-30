@@ -75,7 +75,7 @@ th:not([aria-sort="none"]) .rea-orden span { opacity: 1; }
 /* ---- Modal ---- */
 .rea-modal {
   margin: auto;   /* el reset de dashboard.css quita el centrado nativo */
-  width: min(1300px, 88vw); height: 88vh; max-width: none; max-height: none; padding: 0; overflow: hidden;
+  width: min(1300px, 88vw); height: calc(100vh - 24px); max-width: none; max-height: none; padding: 0; overflow: hidden;
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lg);
   color: var(--ink); background: var(--card);
 }
@@ -143,7 +143,7 @@ th:not([aria-sort="none"]) .rea-orden span { opacity: 1; }
   color: var(--muted); font-size: 11.5px; font-weight: 700;
 }
 .rea-mov-btn {
-  width: 100%; padding: 9px 12px; border: 0; background: #fff; color: inherit; font: inherit; font-size: 13px;
+  width: 100%; padding: 7px 12px; border: 0; background: #fff; color: inherit; font: inherit; font-size: 13px;
   text-align: left; cursor: pointer;
 }
 .rea-mov-btn:hover, .rea-mov-btn[aria-expanded="true"] { background: var(--g-50); }
@@ -166,7 +166,7 @@ th:not([aria-sort="none"]) .rea-orden span { opacity: 1; }
 
 /* Sin ancho para ocho columnas: origen y destino bajan a un segundo renglon. */
 @media (max-width: 1000px) {
-  .rea-modal { width: calc(100vw - 32px); height: calc(100vh - 32px); }
+  .rea-modal { width: calc(100vw - 32px); }
   .rea-m-cab { padding-inline: 18px; }
   .rea-m-cuerpo { padding: 0 18px 18px; }
   .rea-mov-enc { display: none; }

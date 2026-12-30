@@ -270,7 +270,7 @@ Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#re
   var o = res[0], f = res[1], v = res[2], d = res[3], P1 = '1–25 de 60 tickets · página 1 de 3';
   var anchos = res.pop();
   Check('tamaños: nada desborda ni queda fuera (2, 10 y 80 movimientos, textos largos, sin datos)', [[], [], [], [], []], anchos.map(function (r) { return r.fallas; }));
-  Check('tamaños: ancho y alto del modal', [[1300, 950], [1202, 676], [901, 676], [736, 992], [374, 828]], anchos.map(function (r) { return r.modal; }));
+  Check('tamaños: ancho y alto del modal', [[1300, 1056], [1202, 744], [901, 744], [736, 1000], [374, 828]], anchos.map(function (r) { return r.modal; }));
   Check('tamaños: descripcion y solucion lado a lado salvo en telefono', [true, true, true, true, false], anchos.map(function (r) { return r.dosColumnas; }));
   Check('tamaños: encabezado de columnas alineado; oculto en tableta y telefono', [true, true, true, null, null], anchos.map(function (r) { return r.alineado; }));
   res.forEach(function (r, i) { Check('pagina ' + (i + 1) + ': sin excepciones ni errores de JavaScript', [undefined, []], [r.excepcion, r.errores]); });
