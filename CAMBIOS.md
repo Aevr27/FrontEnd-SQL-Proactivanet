@@ -4,6 +4,7 @@ Una línea por cambio fusionado a `main`, lo más nuevo arriba. Regla y formato:
 `CLAUDE.md` § Registro de cambios en main. "directo" = commit en `main` sin PR.
 Antes del 2026-12-08 se reconstruyó desde el historial de git.
 
+- 2026-12-30 · PR #85 · Calidad de información › Reasignaciones: la ventana «Trazabilidad del ticket» ocupa casi toda la pantalla y muestra los movimientos como círculos con su fecha, sin barra horizontal; clic en un círculo para ver su detalle
 - 2026-12-30 · PR #84 · SLA: «Personas con más tickets resueltos» ya usa las mismas fechas que el resto del tablero, en lugar de mostrar siempre los últimos 7 días
 - 2026-12-30 · PR #83 · Incidentes: botón para copiar la notificación de Teams (inicio, seguimiento, fin o informativo) ya llena con los datos del incidente; se puede editar antes de copiar
 - 2026-12-28 · PR #82 · Calidad de información › Reasignaciones: volver a un rango de fechas ya visto o cambiar un filtro es casi inmediato; «Actualizar» siempre trae los datos más recientes
