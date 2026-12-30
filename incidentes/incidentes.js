@@ -500,6 +500,59 @@
     return c;
   }
 
+  // ----- Notificacion para Teams (assets/js/notificacion-incidentes.js).
+
+  // Tipo con el que se abre el dialogo; la persona puede elegir otro sin que
+  // cambie el incidente. reciente = registrado en esta sesion y sin editar.
+  // Un cancelado no tiene formato propio: Informativo es el que no afirma que
+  // siga abierto ni que se haya resuelto.
+  function tipoNotificacion(estado, reciente) {
+    if (estado === 'RESUELTO' || estado === 'CERRADO') return 'FIN';
+    if (estado === 'CANCELADO') return 'INFORMATIVO';
+    return reciente ? 'INICIO' : 'SEGUIMIENTO';
+  }
+
+  // "aaaa-mm-ddThh:mm" -> "13:20hrs"; con la fecha si no es del dia `hoy`.
+  function horaNotificacion(local, hoy) {
+    if (!local) return '';
+    return (local.slice(0, 10) === hoy.slice(0, 10) ? '' : diaTexto(local) + ' ') + local.slice(11, 16) + 'hrs';
+  }
+
+  function lugarNotificacion(i, afectados) {
+    var n = Number(i.CantidadSucursales) || 0, partes = [];
+    if (i.Ubicacion) partes.push(i.Ubicacion);
+    else (afectados || []).forEach(function (a) {
+      if (a.Tipo !== 'SUCURSAL' || !n) partes.push(tipoAfectado(a.Tipo) + (a.Clave ? ' ' + a.Clave : ''));
+    });
+    if (n) partes.push(n + (n === 1 ? ' sucursal' : ' sucursales'));
+    return partes.join(', ');
+  }
+
+  // Detalle de incidentes_detalle -> datos de NotificacionIncidentes. No hay
+  // un campo de avances: salen solo de lo registrado (aviso al IM, war room,
+  // monitoreo y solucion); lo demas lo escribe la persona en la vista previa.
+  function datosNotificacion(d, ahoraMs) {
+    var i = d.incidente, hoy = ahoraMexicoLocal(ahoraMs), avances = [];
+    var hora = function (iso) { return horaNotificacion(utcALocal(iso), hoy); };
+    if (i.AvisoImUtc) avances.push('Se da aviso al Incident Manager: ' + hora(i.AvisoImUtc) + '.');
+    if (i.WarRoomUtc) avances.push('Se sube a WR para la revisión del incidente: ' + hora(i.WarRoomUtc) + '.');
+    if (i.Estado === 'MITIGADO') avances.push('El incidente se encuentra en monitoreo.');
+    String(i.Solucion || '').split(/\r?\n/).forEach(function (l) {
+      l = l.replace(/^\s*[•*-]\s+/, '').trim();
+      if (l) avances.push(l);
+    });
+    return {
+      severidad: i.Severidad,
+      valores: {
+        aplicacion: i.Aplicacion, ticket: i.TicketPadre, lugar: lugarNotificacion(i, d.afectados), notifico: i.QuienNotifico,
+        inicio: hora(i.InicioImpactoUtc), fin: hora(i.FinImpactoUtc),
+        descripcion: String(i.Descripcion || i.Titulo || '').replace(/\r\n/g, '\n'),
+        impacto: String(i.ImpactoNegocio || '').replace(/\r\n/g, '\n').trim(),
+        avances: avances, estatus: horaNotificacion(hoy, hoy),
+      },
+    };
+  }
+
   // Solo una liga https se pinta como enlace (la base tambien lo exige).
   function ligaSegura(v) { return typeof v === 'string' && /^https:\/\/[^\s<>"']+$/i.test(v); }
 
@@ -520,6 +573,7 @@
     CAMPOS_CAMBIO: CAMPOS_CAMBIO, ESTADOS: ESTADOS,
     CAUSA_OPCIONES: CAUSA_OPCIONES, CAMPOS_CAUSA: CAMPOS_CAUSA, rotuloCausa: rotuloCausa, diaCausa: diaCausa,
     valoresCausa: valoresCausa, cambiosCausa: cambiosCausa, ligaSegura: ligaSegura,
+    tipoNotificacion: tipoNotificacion, datosNotificacion: datosNotificacion,
   };
 
   // ============================================================ 2. tablero
@@ -860,8 +914,9 @@
     if (i.CausaModoAutonomo !== undefined && (i.CausaModoAutonomo || aplicacionModoAutonomo(i.Aplicacion, fuentesListas.ehub))) {
       campos.splice(7, 0, ['Causa de Modo Autónomo', esc(i.CausaModoAutonomo || NULO)]);
     }
-    var html = i.PuedeEditar
-      ? '<p class="inc-acciones-det"><button type="button" class="btn chico" data-editar-cap="' + esc(i.IdIncidente) + '">Editar</button></p>' : '';
+    var acciones = (puedeNotificarTeams() ? '<button type="button" class="btn" data-teams="' + esc(i.IdIncidente) + '">Copiar formato para notificación de Teams</button>' : '') +
+      (i.PuedeEditar ? '<button type="button" class="btn chico" data-editar-cap="' + esc(i.IdIncidente) + '">Editar</button>' : '');
+    var html = acciones ? '<p class="inc-acciones-det">' + acciones + '</p>' : '';
     html += '<dl class="inc-campos">' + campos.map(function (c) { return '<dt>' + c[0] + '</dt><dd>' + c[1] + '</dd>'; }).join('') + '</dl>';
     html += '<h4>Descripción</h4><p class="inc-texto">' + esc(i.Descripcion || NULO) + '</p>';
     html += '<h4>Solución</h4><p class="inc-texto">' + esc(i.Solucion || NULO) + '</p>';
@@ -1016,6 +1071,7 @@
       restringido: veBitacora() && $('al-restr').checked ? '1' : '0', afectados: afectadosJson(elegidos('al-afectados')),
     }).then(function (r) {
       var d = r.datos || {};
+      recienRegistrado = d.idIncidente;
       $('alta-form').reset();
       limpiarAlta();
       $('alta').hidden = true;
@@ -1176,6 +1232,7 @@
     $('al-enviar').disabled = true;
     msgAlta('Guardando…');
     return enviar(API_GUARDAR + '?accion=editar', { id: id, version: edicion.version, cambios: JSON.stringify(cambios) }).then(function () {
+      if (recienRegistrado === id) recienRegistrado = null;
       salirEdicion();
       $('alta').hidden = true;
       var ok = $('alta-ok');
@@ -1208,6 +1265,104 @@
       msg.textContent = err.message;
       msg.classList.add('inc-msg-error');
     });
+  }
+
+  // ------------------------------------------ notificacion para Teams
+  // Solo lee el detalle ya cargado: no pide ni guarda nada en el servidor.
+  // El dialogo va fuera del detalle porque el refresco automatico lo repinta.
+  // borradores: por incidente y solo mientras la pagina siga abierta, para no
+  // perder lo escrito al cerrar el dialogo o al pasar de Inicio a Seguimiento.
+  var recienRegistrado = null;
+  var borradores = {}, notif = null;   // { d, version, tipo, datos, cambios, texto, impacto }
+
+  function puedeNotificarTeams() { return !!raiz.NotificacionIncidentes && veBitacora(); }
+
+  function pintarNotificacion() {
+    var N = raiz.NotificacionIncidentes, i = notif.d.incidente, s = N.severidad(i.Severidad), avisos = [];
+    notif.texto = N.generar(notif.tipo, notif.datos, notif.cambios);
+    $('notif-texto').value = notif.texto;
+    $('notif-tit').textContent = 'Notificación para Teams · ' + i.Folio;
+    Array.prototype.forEach.call($('notif').querySelectorAll('[name="inc-notif-tipo"]'), function (r) { r.checked = r.value === notif.tipo; });
+    $('notif-sev').textContent = N.PLANTILLAS[notif.tipo].indicador ? 'Informativo: no lleva severidad.'
+      : 'Severidad del incidente: ' + (s ? s.indicador + ' ' + s.nombre : 'sin identificar');
+    if (i.Restringido) avisos.push('Este incidente es restringido: revisa quién está en el grupo antes de pegarlo.');
+    if (!s && !N.PLANTILLAS[notif.tipo].indicador) avisos.push('La severidad no se reconoce, así que el título va sin indicador. Corrígela en el incidente.');
+    if (cancelado(i.Estado)) avisos.push('El incidente está cancelado.');
+    $('notif-aviso').textContent = avisos.join(' ');
+    $('notif-aviso').hidden = !avisos.length;
+    $('notif-impacto-campo').hidden = N.PLANTILLAS[notif.tipo].campos.indexOf('impacto') < 0;
+    $('notif-impacto').checked = N.llevaImpacto(notif.texto);
+    msgNotificacion('');
+  }
+
+  function msgNotificacion(texto, error) {
+    $('notif-msg').textContent = texto || '';
+    $('notif-msg').classList.toggle('inc-msg-error', !!error);
+  }
+
+  function abrirNotificacion(d) {
+    var N = raiz.NotificacionIncidentes, i = d.incidente, b = borradores[i.IdIncidente];
+    var datos = datosNotificacion(d, Date.now()), cambios = {}, igual = !!b && b.version === i.Version;
+    if (b) {
+      cambios = N.cambiosDe(b.tipo, b.datos, b.cambios, b.texto);
+      // La hora de un mensaje anterior no sirve para el siguiente.
+      delete cambios.estatus;
+      if (!igual) cambios = N.cambiosVigentes(cambios, b.datos, datos);
+    }
+    notif = borradores[i.IdIncidente] = {
+      d: d, version: i.Version, datos: datos, cambios: cambios,
+      tipo: igual ? b.tipo : tipoNotificacion(i.Estado, recienRegistrado === i.IdIncidente),
+    };
+    pintarNotificacion();
+    if (Object.keys(cambios).length) msgNotificacion('Se conservó lo que habías escrito. «Restablecer» vuelve a lo registrado.');
+    if (!$('notif').open) $('notif').showModal();
+    $('notif-copiar').focus();
+  }
+
+  function cambiarTipoNotificacion(tipo) {
+    notif.cambios = raiz.NotificacionIncidentes.cambiosDe(notif.tipo, notif.datos, notif.cambios, notif.texto);
+    // "30 min" escrito para un seguimiento contradiria a un Fin ("Último Estatus").
+    delete notif.cambios.proximo;
+    notif.datos = datosNotificacion(notif.d, Date.now());
+    notif.tipo = tipo;
+    pintarNotificacion();
+  }
+
+  function alternarImpacto(incluir) {
+    var N = raiz.NotificacionIncidentes, area = $('notif-texto');
+    if (!incluir) notif.impacto = N.leer(area.value).impacto;
+    area.value = notif.texto = N.conImpacto(area.value, incluir, notif.impacto || notif.datos.valores.impacto);
+    msgNotificacion('');
+  }
+
+  function copiarNotificacion() {
+    var area = $('notif-texto');
+    if (!area.value.trim()) { msgNotificacion('No hay texto que copiar.', true); return null; }
+    return raiz.NotificacionIncidentes.copiar(area).then(function () {
+      msgNotificacion('Notificación copiada correctamente. Puedes pegarla en Microsoft Teams.');
+    }, function () {
+      msgNotificacion('El navegador no permitió copiar. El texto quedó seleccionado: cópialo con Ctrl+C.', true);
+      area.focus();
+      area.select();
+    });
+  }
+
+  function conectarNotificacion() {
+    $('notif-tipos').addEventListener('change', function (ev) { cambiarTipoNotificacion(ev.target.value); });
+    $('notif-texto').addEventListener('input', function () {
+      notif.texto = $('notif-texto').value;
+      $('notif-impacto').checked = raiz.NotificacionIncidentes.llevaImpacto(notif.texto);
+      msgNotificacion('');   // lo copiado antes ya no es lo que se ve
+    });
+    $('notif-impacto').addEventListener('change', function () { alternarImpacto($('notif-impacto').checked); });
+    $('notif-copiar').addEventListener('click', copiarNotificacion);
+    $('notif-restablecer').addEventListener('click', function () {
+      notif.cambios = {};
+      notif.impacto = '';
+      notif.datos = datosNotificacion(notif.d, Date.now());
+      pintarNotificacion();
+    });
+    $('notif-cerrar').addEventListener('click', function () { $('notif').close(); });
   }
 
   // ------------------------------------------- causa raiz y atribucion
@@ -2069,6 +2224,8 @@
         if (!ev.target.closest) return;
         var b = ev.target.closest('[data-editar-cap]');
         if (b && detallesCap[b.getAttribute('data-editar-cap')]) abrirEdicion(detallesCap[b.getAttribute('data-editar-cap')]);
+        var t = ev.target.closest('[data-teams]');
+        if (t && detallesCap[t.getAttribute('data-teams')]) abrirNotificacion(detallesCap[t.getAttribute('data-teams')]);
         if (ev.target.closest('[data-editar-hist]')) abrirEdicionHistorico();
         if (ev.target.closest('[data-hist-cancelar]') && histEdicion) {
           $('hist-detalle').innerHTML = htmlDetalleHistorico(histEdicion.d);
@@ -2079,6 +2236,7 @@
         if (ev.target.matches && ev.target.matches('[data-notificar]')) notificar(ev.target);
       });
     });
+    conectarNotificacion();
     $('alta-form').addEventListener('submit', registrar);
     // El evento reset llega ANTES de que el navegador limpie los campos: lo
     // demas se ajusta despues, con los campos ya vacios.

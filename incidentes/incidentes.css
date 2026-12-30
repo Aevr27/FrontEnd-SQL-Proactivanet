@@ -205,7 +205,26 @@ header.top #inc-estado:empty { display: none; }
 }
 .inc-notificado { margin: 0 0 8px; font-size: 13px; }
 .inc-notificado label { font-weight: 700; cursor: pointer; }
-.inc-acciones-det { margin: 0 0 10px; }
+.inc-acciones-det { margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* ---- Notificacion para Teams ---- */
+/* margin: dashboard.css lo pone en 0 y el <dialog> perderia el centrado. */
+.inc-notif {
+  margin: auto;
+  width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 24px); box-sizing: border-box; overflow: auto;
+  padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card, #fff); color: var(--ink);
+}
+.inc-notif::backdrop { background: rgba(25, 25, 25, .45); }
+.inc-notif-aviso { margin: 0 0 10px; padding: 8px 12px; font-size: 12.5px; color: #8a4b00; background: #fff8ec; border-left: 4px solid #c77700; }
+.inc-notif-aviso[hidden], #inc-notif-impacto-campo[hidden] { display: none; }
+.inc-notif-tipos { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 8px; padding: 0; border: 0; font-size: 13px; }
+.inc-notif-tipos legend { padding: 0; margin-bottom: 4px; font-weight: 700; font-size: 12.5px; }
+.inc-notif-opciones { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 18px; font-size: 13px; }
+.inc-notif label { cursor: pointer; }
+.inc-notif textarea {
+  display: block; width: 100%; box-sizing: border-box; margin: 4px 0 10px; padding: 10px; resize: vertical;
+  max-height: 55vh; font: inherit; font-size: 13px; line-height: 1.5; border: 1px solid var(--ctrl-line, var(--line)); border-radius: 6px;
+}
 .inc-hist-edicion { margin-top: 8px; }
 
 /* Pestañas Incidentes / Roles del módulo (solo ADMIN del modulo). Mismo
