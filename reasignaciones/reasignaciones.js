@@ -211,7 +211,11 @@
       orden: numero(m.Orden) === null ? NULO : ('0' + m.Orden).slice(-Math.max(2, String(m.Orden).length)),
       fecha: fechaHora(m.FechaEvento),
       tipo: TIPOS[m.Clase] || oGuion(m.TipoCambio),
-      ruta: m.Clase === 'inicial' ? oGuion(destino) : oGuion(origen) + ' → ' + oGuion(destino),
+      origen: oGuion(origen),
+      destino: oGuion(destino),
+      // Entre tecnicos, el grupo va aparte: sin el no se sabe donde ocurrio.
+      grupoOrigen: tecnico ? texto(m.GrupoOrigen).trim() : '',
+      grupoDestino: tecnico ? texto(m.GrupoDestino).trim() : '',
       regreso: m.EsRegreso === true,
       detalle: [
         ['Responsable', oGuion(m.RealizadoPor)],
@@ -456,24 +460,33 @@
     $('m-cuerpo').innerHTML =
       '<div class="rea-m-id"><h3>' + esc(oGuion(t.CodigoTicket) + (titulo ? ' · ' + titulo : '')) + '</h3>' +
         '<span class="pill neutro">' + esc(oGuion(t.Estado)) + '</span>' + pill(t.EstadoSLA) + '</div>' +
-      linea('Categoría', oGuion(t.Categoria)) +
+      '<div class="rea-m-meta">' + linea('Categoría', oGuion(t.Categoria)) +
       // El detalle no trae el grupo inicial: es el de la fila elegida.
-      linea('Grupo inicial → grupo final', oGuion(fila.GrupoInicial) + ' → ' + oGuion(fila.GrupoFinal)) +
+      linea('Grupo inicial → grupo final', oGuion(fila.GrupoInicial) + ' → ' + oGuion(fila.GrupoFinal)) + '</div>' +
+      '<div class="rea-m-textos">' +
       plegable('Descripción', '<div class="rea-m-texto">' + esc(oGuion(t.Descripcion)) + '</div>') +
-      plegable('Solución registrada', '<div class="rea-m-texto">' + esc(oGuion(t.SolucionUsuario)) + '</div>') +
+      plegable('Solución registrada', '<div class="rea-m-texto">' + esc(oGuion(t.SolucionUsuario)) + '</div>') + '</div>' +
       plegable('Fechas del ticket', datos([
         ['Registro', fechaHora(t.FechaRegistro)],
         ['Resolución estimada', fechaHora(t.FechaEstimadaResolucion)],
         ['Firma de solución', fechaHora(t.FechaFirmaSolucion)],
         ['Firma de cierre', fechaHora(t.FechaFirmaCierre)],
       ])) +
-      '<p class="rea-m-resumen">' + esc(resumenMovimientos(d.resumen)) + '</p>' +
+      '<div class="rea-m-hist"><h3>Historial de movimientos</h3>' +
+        '<p class="rea-m-resumen">' + esc(resumenMovimientos(d.resumen)) + '</p></div>' +
       (d.regresosCoinciden === false
         ? '<div class="rea-aviso">No se pudo identificar qué movimientos son regresos; el total es el registrado en la base.</div>' : '') +
-      '<h3 class="rea-m-hist">Historial de movimientos</h3>' +
-      (movimientos.length ? '<ol class="rea-linea">' + movimientos.map(htmlMovimiento).join('') + '</ol>'
+      (movimientos.length ? ENCABEZADO_MOVS + '<ol class="rea-linea">' + movimientos.map(htmlMovimiento).join('') + '</ol>'
         : '<div class="vacio">Este ticket no tiene movimientos cargados.</div>');
     $('m-cuerpo').scrollTop = 0;
+  }
+
+  // Solo rotula columnas a la vista: cada movimiento ya se lee completo.
+  var ENCABEZADO_MOVS = '<div class="rea-mov-enc" aria-hidden="true"><span>#</span><span>Fecha y hora</span><span>Tipo</span>' +
+    '<span>Origen</span><span></span><span>Destino</span><span></span><span></span></div>';
+
+  function extremo(nombre, grupo) {
+    return '<span class="rea-mov-extremo">' + esc(nombre) + (grupo ? '<small>' + esc(grupo) + '</small>' : '') + '</span>';
   }
 
   function htmlMovimiento(m, i) {
@@ -483,7 +496,9 @@
         '<span class="rea-mov-orden">' + esc(v.orden) + '</span>' +
         '<span class="rea-mov-fecha">' + esc(v.fecha) + '</span>' +
         '<span class="rea-mov-tipo">' + esc(v.tipo) + '</span>' +
-        '<span class="rea-mov-ruta">' + esc(v.ruta) + (v.regreso ? '<span class="rea-regreso">Regreso</span>' : '') + '</span>' +
+        '<span class="rea-mov-ruta">' + extremo(v.origen, v.grupoOrigen) + '<span class="rea-mov-a">→</span>' +
+          extremo(v.destino, v.grupoDestino) + '</span>' +
+        '<span class="rea-mov-marca">' + (v.regreso ? '<span class="rea-regreso">Regreso</span>' : '') + '</span>' +
         '<span class="rea-mov-flecha" aria-hidden="true">▾</span></button>' +
       '<div class="rea-mov-detalle" id="rea-mov-' + i + '" hidden>' + datos(v.detalle) + '</div></div></li>';
   }

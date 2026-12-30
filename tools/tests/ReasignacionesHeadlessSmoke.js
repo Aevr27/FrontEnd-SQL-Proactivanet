@@ -198,15 +198,81 @@ function sonda() {
   })();
 }
 
+// El modal a varios tamaños de ventana: un iframe por tamaño, porque las media
+// queries y vw/vh responden a el. Ticket 1 = 2 movimientos, 2 = 10, 3 = 80 y
+// textos largos, 4 = sin datos opcionales.
+function sondaAnchos() {
+  var R = [], espera = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+  var LARGO = Array(120).join('texto largo de prueba ') + Array(300).join('x');
+  function detalle(D, n) {
+    var d = JSON.parse(JSON.stringify(D)), base = d.movimientos, total = [0, 2, 10, 80, 1][n];
+    d.movimientos = Array.from({ length: total }, function (_, i) { var m = JSON.parse(JSON.stringify(base[i % 5])); m.Orden = i + 1; return m; });
+    if (n === 3) {
+      d.ticket.Titulo = d.ticket.Descripcion = d.ticket.SolucionUsuario = d.ticket.Categoria = LARGO;
+      d.movimientos[1].GrupoOrigen = d.movimientos[1].GrupoDestino = Array(12).join('GRUPO_SIN_ESPACIOS');
+    }
+    if (n === 4) { d.ticket = { CodigoTicket: 'INC' }; d.resumen = null; d.movimientos = [{ Clase: 'otro' }]; }
+    return d;
+  }
+  (async function () {
+    for (var tam of [[1920, 1080], [1366, 768], [1024, 768], [768, 1024], [390, 844]]) {
+      var f = document.createElement('iframe');
+      f.style.cssText = 'border:0;width:' + tam[0] + 'px;height:' + tam[1] + 'px'; f.src = '__banco_anchos.html';
+      document.body.appendChild(f);
+      for (var t = 0; t < 250 && !(f.contentDocument && f.contentDocument.querySelector('.rea-ticket')); t++) await espera(20);
+      var w = f.contentWindow, doc = f.contentDocument, fetchBase = w.fetch, r = { tam: tam.join('x'), fallas: [] };
+      w.fetch = function (u) {
+        var n = Number((/detalle.*(\d)$/.exec(String(u)) || [])[1]);
+        if (!n) return fetchBase.apply(w, arguments);
+        return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(JSON.stringify(detalle(w.__D, n))); } });
+      };
+      for (var n = 1; n <= 4; n++) {
+        doc.querySelectorAll('.rea-ticket')[n - 1].click();
+        for (t = 0; t < 100 && !doc.querySelector('.rea-mov'); t++) await espera(20);
+        var modal = doc.getElementById('rea-modal'), c = doc.getElementById('rea-m-cuerpo'), caja = modal.getBoundingClientRect();
+        doc.querySelectorAll('.rea-m-plegable').forEach(function (p) { p.open = true; });
+        var movs = doc.querySelectorAll('.rea-mov-btn'); movs[movs.length - 1].click();
+        [modal, c].concat(Array.from(c.querySelectorAll('*'))).forEach(function (el) {
+          if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth) r.fallas.push(n + ':desborda ' + (el.className || el.tagName));
+        });
+        var ultimo = c.querySelector('.rea-mov:last-child .rea-mov-detalle');
+        ultimo.scrollIntoView({ block: 'end' });
+        if (ultimo.hidden || ultimo.getBoundingClientRect().bottom > caja.bottom + 1) r.fallas.push(n + ':ultimo detalle fuera de vista');
+        if (caja.left < 0 || caja.top < 0 || caja.right > tam[0] || caja.bottom > tam[1]) r.fallas.push(n + ':modal fuera de la ventana');
+        if (n === 2) {
+          r.modal = [Math.round(caja.width), Math.round(caja.height)];
+          var p = doc.querySelectorAll('.rea-m-textos > .rea-m-plegable'), X = function (el) { return Math.round(el.getBoundingClientRect().left); };
+          r.dosColumnas = Math.abs(p[0].getBoundingClientRect().top - p[1].getBoundingClientRect().top) < 1;
+          var enc = doc.querySelector('.rea-mov-enc'), fila = movs[4];
+          r.alineado = w.getComputedStyle(enc).display === 'none' ? null : [
+            [0, '.rea-mov-orden'], [1, '.rea-mov-fecha'], [2, '.rea-mov-tipo'], [3, '.rea-mov-extremo'], [5, '.rea-mov-a + .rea-mov-extremo'],
+          ].every(function (x) { return Math.abs(X(enc.children[x[0]]) - X(fila.querySelector(x[1]))) <= 1; });
+        }
+        modal.close(); await espera(40);
+      }
+      R.push(r); f.remove();
+    }
+    var pre = document.createElement('pre'); pre.id = '__res'; pre.textContent = JSON.stringify(R); document.body.appendChild(pre);
+  })().catch(function (e) { var pre = document.createElement('pre'); pre.id = '__res'; pre.textContent = JSON.stringify([{ fallas: [String(e.stack)] }]); document.body.appendChild(pre); });
+}
+
 var U = '/reasignaciones/__banco.html', paginas = {};
+paginas['/reasignaciones/__banco_anchos.html'] = Banco.pagina('reasignaciones/reasignaciones.html', 'reasignaciones.js',
+  STUB.replace('real = window.fetch;', 'real = window.fetch; window.__D = D;'), function () {});
+paginas['/reasignaciones/__anchos.html'] = '<!DOCTYPE html><meta charset="utf-8"><body><script>(' + sondaAnchos + ')();</script></body>';
 paginas[U] = Banco.pagina('reasignaciones/reasignaciones.html', 'reasignaciones.js', STUB, sonda);
 paginas['/__banco_dash.html'] = Banco.pagina('dashboard.html', 'dashboard.js', STUB, sonda);
 module.exports = { BASE: BASE, DETALLE: DETALLE, STUB: STUB, paginas: paginas };
 if (require.main !== module) return;
 
-Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#reasignaciones'], 60000).then(function (res) {
+Banco.correr(paginas, [U, U + '?falla=1', U + '?vacio=1', '/__banco_dash.html#reasignaciones', '/reasignaciones/__anchos.html'], 60000).then(function (res) {
   if (res.some(function (r) { return !r; })) { console.log('FAIL  la sonda no devolvio resultado: ' + res.map(Boolean)); process.exit(1); }
   var o = res[0], f = res[1], v = res[2], d = res[3], P1 = '1–25 de 60 tickets · página 1 de 3';
+  var anchos = res.pop();
+  Check('tamaños: nada desborda ni queda fuera (2, 10 y 80 movimientos, textos largos, sin datos)', [[], [], [], [], []], anchos.map(function (r) { return r.fallas; }));
+  Check('tamaños: ancho y alto del modal', [[1300, 950], [1202, 676], [901, 676], [736, 992], [374, 828]], anchos.map(function (r) { return r.modal; }));
+  Check('tamaños: descripcion y solucion lado a lado salvo en telefono', [true, true, true, true, false], anchos.map(function (r) { return r.dosColumnas; }));
+  Check('tamaños: encabezado de columnas alineado; oculto en tableta y telefono', [true, true, true, null, null], anchos.map(function (r) { return r.alineado; }));
   res.forEach(function (r, i) { Check('pagina ' + (i + 1) + ': sin excepciones ni errores de JavaScript', [undefined, []], [r.excepcion, r.errores]); });
 
   Check('KPI', ['50.00 %', '30 de 60 con historial completo'], o.kpi);

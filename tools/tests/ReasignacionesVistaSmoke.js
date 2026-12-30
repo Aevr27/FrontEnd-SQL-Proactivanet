@@ -82,10 +82,12 @@ Check('sin filas', [0, 0, 1], (function (p) { return [p.desde, p.hasta, p.pagina
 
 Check('resumen en singular y plural', '5 movimientos · 1 cambio de grupo · 0 regresos', D.resumenMovimientos({ TotalMovimientos: 5, CambiosGrupo: 1, Regresos: 0 }));
 Check('sin resumen', 'Sin historial de movimientos cargado', D.resumenMovimientos(null));
-function mov(m) { var v = D.vistaMovimiento(m); return [v.clase, v.orden, v.tipo, v.ruta, v.regreso]; }
-Check('inicial: solo destino', ['inicial', '01', 'Asignación inicial', 'Mesa', false], mov({ Clase: 'inicial', Orden: 1, GrupoDestino: 'Mesa', EsRegreso: false }));
+function mov(m) { var v = D.vistaMovimiento(m); return [v.clase, v.orden, v.tipo, v.origen + ' → ' + v.destino, v.regreso]; }
+Check('inicial: sin origen', ['inicial', '01', 'Asignación inicial', '— → Mesa', false], mov({ Clase: 'inicial', Orden: 1, GrupoDestino: 'Mesa', EsRegreso: false }));
 Check('grupo: ruta de grupos y regreso', ['grupo', '12', 'Reasignación de grupo', 'A → B', true], mov({ Clase: 'grupo', Orden: 12, GrupoOrigen: 'A', GrupoDestino: 'B', EsRegreso: true }));
 Check('tecnico: ruta de tecnicos', ['tecnico', '02', 'Reasignación de técnico', '— → Ana', false], mov({ Clase: 'tecnico', Orden: 2, GrupoOrigen: 'A', TecnicoDestino: 'Ana' }));
+Check('tecnico: con su grupo; los demas no lo repiten', ['A', '', '', ''], [{ Clase: 'tecnico', GrupoOrigen: 'A' }, { Clase: 'grupo', GrupoOrigen: 'A', GrupoDestino: 'B' }]
+  .reduce(function (r, m) { var v = D.vistaMovimiento(m); return r.concat(v.grupoOrigen, v.grupoDestino); }, []));
 Check('tipo desconocido: tal como llega', ['otro', '100', 'Algo nuevo', 'A → B', false], mov({ Clase: 'otro', TipoCambio: 'Algo nuevo', Orden: 100, GrupoOrigen: 'A', GrupoDestino: 'B' }));
 Check('detalle con NULL', true, D.vistaMovimiento({ Clase: 'grupo', Orden: 1 }).detalle.every(function (p) { return p[1] === '—'; }));
 
